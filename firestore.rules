@@ -555,12 +555,23 @@ service cloud.firestore {
     // by rank, which is the whole reason the Calendar runs a second query — but
     // everyone above participant sees participant-level Events without holding a
     // Role on them.
+    //
+    // ⚠ THE RUNG KEY GOES FIRST, AND THE ORDER IS LOAD-BEARING. A rules
+    // evaluation that runs past Firestore's per-request expression budget is
+    // REFUSED outright — it is not a false clause the next `||` can rescue.
+    // readsAsEditor() / readsAsElder() / isMember() each re-derive the rank
+    // from a saved permissions map several times over, and for an account
+    // holding a map (every account since the MS-776 backfill) that ran out
+    // before the cheap key at the end was ever reached. A member's whole
+    // Calendar came back "could not be read". The result is the same either
+    // way round; only the cost moved. test/emulator/calendar-read-rules.test.js
+    // runs the Calendar's real read as each kind of account.
     function rankCanSee(visibility) {
       return visibility == 'public'
-        || (visibility == 'member' && (isMember() || mapHas('visibility.rung.member')))
-        || (visibility == 'participant' && (readsAsEditor() || mapHas('visibility.rung.participant')))
-        || (visibility == 'editor' && (readsAsEditor() || mapHas('visibility.rung.editor')))
-        || (visibility == 'elder' && (readsAsElder() || mapHas('visibility.rung.elder')));
+        || (visibility == 'member' && (mapHas('visibility.rung.member') || isMember()))
+        || (visibility == 'participant' && (mapHas('visibility.rung.participant') || readsAsEditor()))
+        || (visibility == 'editor' && (mapHas('visibility.rung.editor') || readsAsEditor()))
+        || (visibility == 'elder' && (mapHas('visibility.rung.elder') || readsAsElder()));
     }
 
     // The one rung rank cannot answer, checked against the occurrence's own
@@ -639,9 +650,13 @@ service cloud.firestore {
         return !('seriesId' in occ) || occ.seriesId == null || occ.seriesId == '';
       }
 
-      allow read: if isKiosk()
+      // ⚠ THE PARTICIPANT CLAUSE FIRST, for the reason on rankCanSee: it is
+      // the cheapest clause here, and the Calendar's "Events I'm on" query is
+      // answered by it alone. Behind rankCanSee and isKiosk it was never
+      // reached for an account holding a permissions map.
+      allow read: if (stampedVisibility() == 'participant' && isEventParticipant())
         || rankCanSee(stampedVisibility())
-        || (stampedVisibility() == 'participant' && isEventParticipant());
+        || isKiosk();
       allow create, update, delete: if editsWith('calendar.events.edit');
 
       // Attendance (MS-318, ADR-0042): who was physically here. Written live
@@ -682,11 +697,11 @@ service cloud.firestore {
       // own visibility (plus the `participant` rung, the one rank alone cannot
       // answer). Only an editor may attach or remove one.
       match /attachments/{attachmentId} {
-        allow read: if isKiosk()
-          || rankCanSee(get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility)
-          || (get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility == 'participant'
+        allow read: if (get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility == 'participant'
               && request.auth != null
-              && myPersonId() in get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.participantIds);
+              && myPersonId() in get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.participantIds)
+          || rankCanSee(get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility)
+          || isKiosk();
         allow create, update, delete: if editsWith('calendar.events.edit');
       }
 
@@ -700,11 +715,11 @@ service cloud.firestore {
       // fails when they stop agreeing, which is the drift that would actually
       // happen — somebody tightens one tab's rule and not the other's.
       match /documents/{documentId} {
-        allow read: if isKiosk()
-          || rankCanSee(get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility)
-          || (get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility == 'participant'
+        allow read: if (get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility == 'participant'
               && request.auth != null
-              && myPersonId() in get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.participantIds);
+              && myPersonId() in get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.participantIds)
+          || rankCanSee(get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility)
+          || isKiosk();
         allow create, update, delete: if editsWith('calendar.events.edit');
       }
 
@@ -715,11 +730,11 @@ service cloud.firestore {
       // printed week count is readable on the same terms as the words.
       match /announcements/{announcementId} {
         allow read: if oneOffOccurrence()
-          && (isKiosk()
-            || rankCanSee(get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility)
-            || (get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility == 'participant'
+          && ((get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility == 'participant'
                 && request.auth != null
-                && myPersonId() in get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.participantIds));
+                && myPersonId() in get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.participantIds)
+            || rankCanSee(get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility)
+            || isKiosk());
         allow create, update, delete: if editsWith('calendar.events.edit') && oneOffOccurrence();
       }
 
@@ -727,11 +742,11 @@ service cloud.firestore {
         allow read: if oneOffOccurrence()
           && (isEditor()
               || (resource.data.way == 'printed'
-                  && (isKiosk()
-                      || rankCanSee(get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility)
-                      || (get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility == 'participant'
+                  && ((get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility == 'participant'
                           && request.auth != null
-                          && myPersonId() in get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.participantIds))));
+                          && myPersonId() in get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.participantIds)
+                      || rankCanSee(get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility)
+                      || isKiosk())));
         allow create, update, delete: if editsWith('calendar.events.edit') && oneOffOccurrence();
       }
     }

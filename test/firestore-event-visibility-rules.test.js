@@ -73,9 +73,9 @@ test('each rung is gated on the rank that owns it', () => {
     assert.match(body, /visibility == 'public'/, 'public needs no rank at all');
     // Rank, or the matching visibility.rung.* key. A saved map can open one
     // rung without carrying the whole rank.
-    assert.match(body, /visibility == 'member' && \(isMember\(\) \|\| mapHas\('visibility\.rung\.member'\)\)/);
-    assert.match(body, /visibility == 'editor' && \(readsAsEditor\(\) \|\| mapHas\('visibility\.rung\.editor'\)\)/);
-    assert.match(body, /visibility == 'elder' && \(readsAsElder\(\) \|\| mapHas\('visibility\.rung\.elder'\)\)/);
+    assert.match(body, /visibility == 'member' && \(mapHas\('visibility\.rung\.member'\) \|\| isMember\(\)\)/);
+    assert.match(body, /visibility == 'editor' && \(mapHas\('visibility\.rung\.editor'\) \|\| readsAsEditor\(\)\)/);
+    assert.match(body, /visibility == 'elder' && \(mapHas\('visibility\.rung\.elder'\) \|\| readsAsElder\(\)\)/);
 });
 
 test('a member cannot reach participant Events by rank alone', () => {
@@ -89,7 +89,7 @@ test('a member cannot reach participant Events by rank alone', () => {
 
 test('an editor and above sees participant Events without holding a Role', () => {
     assert.match(fnBody('rankCanSee'),
-        /visibility == 'participant' && \(readsAsEditor\(\) \|\| mapHas\('visibility\.rung\.participant'\)\)/);
+        /visibility == 'participant' && \(mapHas\('visibility\.rung\.participant'\) \|\| readsAsEditor\(\)\)/);
 });
 
 // ── Failing closed ────────────────────────────────────────────────────────────
