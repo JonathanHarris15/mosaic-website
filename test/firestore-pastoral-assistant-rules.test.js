@@ -288,10 +288,10 @@ test('a user cannot write pastoralAssistant on their own user doc', () => {
 
 test('rankCanSee admits a Pastoral Assistant to the editor and elder rungs', () => {
     const body = fnBody(firestore, 'rankCanSee');
-    assert.match(body, /visibility == 'member' && \(isMember\(\) \|\| mapHas\('visibility\.rung\.member'\)\)/);
-    assert.match(body, /visibility == 'participant' && \(readsAsEditor\(\) \|\| mapHas\('visibility\.rung\.participant'\)\)/);
-    assert.match(body, /visibility == 'editor' && \(readsAsEditor\(\) \|\| mapHas\('visibility\.rung\.editor'\)\)/);
-    assert.match(body, /visibility == 'elder' && \(readsAsElder\(\) \|\| mapHas\('visibility\.rung\.elder'\)\)/);
+    assert.match(body, /visibility == 'member' && \(mapHas\('visibility\.rung\.member'\) \|\| isMember\(\)\)/);
+    assert.match(body, /visibility == 'participant' && \(mapHas\('visibility\.rung\.participant'\) \|\| readsAsEditor\(\)\)/);
+    assert.match(body, /visibility == 'editor' && \(mapHas\('visibility\.rung\.editor'\) \|\| readsAsEditor\(\)\)/);
+    assert.match(body, /visibility == 'elder' && \(mapHas\('visibility\.rung\.elder'\) \|\| readsAsElder\(\)\)/);
 });
 
 test('storage restates the same helpers and admits a Pastoral Assistant on elder and editor reads', () => {

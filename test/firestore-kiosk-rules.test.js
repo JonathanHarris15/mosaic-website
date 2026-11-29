@@ -49,7 +49,8 @@ test('attendance is readable by the same floors as the roster, plus the kiosk', 
 
 test('a kiosk can read every event occurrence, ignoring the visibility ladder', () => {
     const block = blockFor(/match \/event_occurrences\/\{occurrenceId\}\s*\{([\s\S]*?)\n {6}match \/attendance/);
-    assert.match(block, /allow read: if isKiosk\(\)/);
+    // Last in the clause, behind the cheaper checks (see rankCanSee), but there.
+    assert.match(block, /allow read: if [^;]*\|\| isKiosk\(\);/);
 });
 
 test('a kiosk may create a Person and cannot delete one', () => {
