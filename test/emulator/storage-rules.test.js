@@ -34,6 +34,8 @@ const USERS = {
     superRoleOnly: 'uid-super-role-only',
     superBothFields: 'uid-super-both-fields',
     freshEditor: 'uid-fresh-editor',
+    memberMap: 'uid-member-map',
+    outsiderMap: 'uid-outsider-map',
 };
 
 function tinyPng() {
@@ -92,6 +94,21 @@ async function seedUsers(env) {
         await db.collection('event_occurrences').doc('occ-elder').set({
             visibility: 'elder',
             participantIds: [],
+        });
+        // A member as every account is stored since the MS-776 backfill: a
+        // saved permissions map. On a participant-only Event, and somebody who
+        // is not on it.
+        await db.collection('users').doc(USERS.memberMap).set({
+            personId: 'p-member-map',
+            ...AccountLevelsCore.userWriteFromLevel('level_member', null),
+        });
+        await db.collection('users').doc(USERS.outsiderMap).set({
+            personId: 'p-outsider',
+            ...AccountLevelsCore.userWriteFromLevel('level_member', null),
+        });
+        await db.collection('event_occurrences').doc('occ-participant').set({
+            visibility: 'participant',
+            participantIds: ['p-member-map'],
         });
     });
 }
@@ -235,6 +252,18 @@ test('event_attachments: visibility from Firestore', {skip: skipReason}, async (
     await readOk(signed(USERS.member).storage(), memberPath);
     await readDenied(signed(USERS.member).storage(), elderPath);
     await readOk(signed(USERS.elder).storage(), elderPath);
+});
+
+// The participant clause sits FIRST in rankOrParticipantSees: behind the rank
+// helpers, a member holding a saved map ran out of rules budget before it was
+// reached and could not open a file on an Event they serve on.
+test('event_attachments: a member on a participant-only Event opens its files', {skip: skipReason}, async () => {
+    const filePath = 'event_attachments/occ-participant/a1/f.pdf';
+    await testEnv.withSecurityRulesDisabled(async (c) => {
+        await putBytes(c.storage(), filePath, Buffer.from('p'));
+    });
+    await readOk(signed(USERS.memberMap).storage(), filePath);
+    await readDenied(signed(USERS.outsiderMap).storage(), filePath);
 });
 
 test('unknown prefix is denied', {skip: skipReason}, async () => {

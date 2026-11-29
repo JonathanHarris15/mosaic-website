@@ -265,18 +265,25 @@ service firebase.storage {
 
     // rankCanSee(), plus the one rung rank alone cannot answer: `participant`
     // is decided against the occurrence's own list of Person ids.
+    // ⚠ CHEAPEST FIRST, AND THE ORDER IS LOAD-BEARING — the same trap as
+    // rankCanSee in firestore.rules. An evaluation past the 1000-expression
+    // budget is refused outright, and the rank helpers re-derive the rank from
+    // a saved permissions map several times over. Behind them, a member
+    // holding a map never reached the participant clause and could not open a
+    // file on an Event they serve on. The answers are the same either way
+    // round; only the cost moved.
     function rankOrParticipantSees(occ, u) {
-      return (stampedVisibility(occ) == 'member'
-              && (isMemberAccount() || mapHas('visibility.rung.member')))
-        || (stampedVisibility(occ) == 'participant'
-              && (readsAsEditorAccount() || mapHas('visibility.rung.participant')))
-        || (stampedVisibility(occ) == 'editor'
-              && (readsAsEditorAccount() || mapHas('visibility.rung.editor')))
-        || (stampedVisibility(occ) == 'elder'
-              && (readsAsElderAccount() || mapHas('visibility.rung.elder')))
-        || (stampedVisibility(occ) == 'participant'
+      return (stampedVisibility(occ) == 'participant'
               && ('personId' in u) && ('participantIds' in occ)
-              && u.personId in occ.participantIds);
+              && u.personId in occ.participantIds)
+        || (stampedVisibility(occ) == 'member'
+              && (mapHas('visibility.rung.member') || isMemberAccount()))
+        || (stampedVisibility(occ) == 'participant'
+              && (mapHas('visibility.rung.participant') || readsAsEditorAccount()))
+        || (stampedVisibility(occ) == 'editor'
+              && (mapHas('visibility.rung.editor') || readsAsEditorAccount()))
+        || (stampedVisibility(occ) == 'elder'
+              && (mapHas('visibility.rung.elder') || readsAsElderAccount()));
     }
 
     // A public occurrence is answered without reading the asker at all, so a
