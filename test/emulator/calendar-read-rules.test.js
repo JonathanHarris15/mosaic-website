@@ -110,6 +110,22 @@ suite('Calendar read: what the rules let each account load', () => {
         await RT.assertSucceeds(occ.collection('documents').get());
     });
 
+    // isKiosk() sits LAST in these rules now, behind the cheap clauses. The
+    // church's kiosk account holds a saved map too, so it must still get there.
+    test('the kiosk still reads every Event, its attendance and its files', async () => {
+        await env.withSecurityRulesDisabled(async (c) => {
+            const db = c.firestore();
+            await db.doc('users/uid-kiosk').set(Levels.userWriteFromLevel('level_kiosk', null));
+            await db.doc('event_occurrences/s_elder__2026-12-09/attendance/p1').set({ markedAt: 1 });
+            await db.doc('event_occurrences/s_elder__2026-12-09/attachments/a1').set({ name: 'flyer.pdf' });
+        });
+        const db = env.authenticatedContext('uid-kiosk', { firebase: { sign_in_provider: 'password' } }).firestore();
+        await RT.assertSucceeds(Store.loadKioskOccurrences(db));
+        await RT.assertSucceeds(Store.loadKioskSeries(db));
+        await RT.assertSucceeds(db.collection('event_occurrences/s_elder__2026-12-09/attendance').get());
+        await RT.assertSucceeds(db.collection('event_occurrences/s_elder__2026-12-09/attachments').get());
+    });
+
     // ── Nothing widened ─────────────────────────────────────────────────────
 
     test('a member still cannot list participant-only Events they are not on', async () => {
