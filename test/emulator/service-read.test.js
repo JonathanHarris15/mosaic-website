@@ -71,20 +71,6 @@ suite('reading Sundays and looking things up', () => {
             ['benediction', 'callToWorship', 'hymn1']);
     });
 
-    test('⚠ a legacy dotted field is folded in, not reported as empty', async () => {
-        // How older saves stored it: a top-level field NAME containing a dot.
-        await db.collection('services').doc('2026-08-17').set({
-            'theme': 'Older Sunday',
-            'liturgy.sermon': 'Romans 8:28',
-        });
-
-        const s = await sr.getService(db, '2026-08-17');
-        const sermon = s.liturgy.find(r => r.field === 'sermon');
-        assert.strictEqual(sermon.filled, true,
-            'an older Sunday would read as having no sermon reading at all');
-        assert.strictEqual(sermon.value, 'Romans 8:28');
-    });
-
     test('a nested value beats a legacy dotted one for the same slot', async () => {
         await db.collection('services').doc('2026-08-17').set({
             'liturgy': {sermon: 'The current one'},

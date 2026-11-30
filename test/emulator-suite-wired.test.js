@@ -32,6 +32,17 @@ test('npm run test:emulator exists and points at the emulator suite', () => {
         'the old name is back, and `node --test` will run it as a test again');
 });
 
+// Locally the suite skips without a word; only CI runs it every time. Until it
+// did, the storage suite sat red on main for weeks and nobody saw.
+test('PR CI still runs the emulator suite', () => {
+    const ci = read('.github/workflows/pr-ci.yml');
+    assert.match(ci, /run: npm run test:emulator/,
+        'PR CI no longer runs the emulator suite, so it can go red unseen again');
+    assert.match(ci, /actions\/setup-java/, 'the emulator job needs Java');
+    assert.match(ci, /npm ci --prefix functions/,
+        'the emulator tests load functions/ code and need its dependencies');
+});
+
 test('the emulator suite still covers the MS-725 rules doors', () => {
     const writes = read('test/emulator/permission-key-writes.test.js');
     assert.match(writes, /saved map with the key revoked may not, even as editor/,

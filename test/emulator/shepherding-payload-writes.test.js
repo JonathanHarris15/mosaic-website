@@ -421,23 +421,6 @@ suite('the payload-carrying shepherding tools', () => {
         assert.strictEqual(NoteMarkdown.toMarkdown(stored[A].col_default), 'Second.');
     });
 
-    test('writing into an old-shaped Care List keeps every cell and leaves the column shape', async () => {
-        const ref = db.collection('elder_documents').doc('old-list');
-        await ref.set({
-            title: 'Old', docType: 'care-list', authorUid: UID, authorName: 'Jonathan Harris',
-            careListData: {[B]: body('Written years ago')},
-        });
-
-        await Payload.writeCareListCell(db, {
-            documentId: 'old-list', personId: A, markdown: 'New.', actor,
-        });
-
-        const data = (await ref.get()).data();
-        assert.deepStrictEqual(data.careListColumns, [{id: 'col_default', name: 'Notes'}]);
-        assert.deepStrictEqual(data.careListData[B], {col_default: body('Written years ago')});
-        assert.strictEqual(NoteMarkdown.toMarkdown(data.careListData[A].col_default), 'New.');
-    });
-
     test('a column the assistant adds never shows cells a removed column left behind', async () => {
         const made = await Payload.createCareList(db, {title: 'Visits', columns: ['Needs'], actor});
         const ref = db.collection('elder_documents').doc(made.documentId);

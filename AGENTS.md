@@ -64,7 +64,7 @@ CI exists so every PR runs the same two commands. Do **not** mass-reformat funct
 | Script | What it actually runs |
 | --- | --- |
 | `npm test` | `node --test` — unit tests in `test/` |
-| `npm run test:emulator` | `node scripts/run-emulator-tests.mjs` — needs Java + Firebase emulators; not PR CI |
+| `npm run test:emulator` | `node scripts/run-emulator-tests.mjs` — needs Java; runs in PR CI (Emulator tests job). Refuses if an emulator port is taken and names the holder |
 | `npm run check:design` | token + component build `--check`, then drift/component checks `--strict` |
 | `npm run check:types` | `tsc --strict --checkJs`, ratchet against `quality-baseline.json` |
 | `npm run check:eslint` | correctness eslint for `public/`, `scripts/`, `test/` (not `functions/`) |

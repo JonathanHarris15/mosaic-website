@@ -33,6 +33,7 @@ const USERS = {
     superStoredMember: 'uid-super-stored-member',
     superRoleOnly: 'uid-super-role-only',
     superBothFields: 'uid-super-both-fields',
+    superLadderOnly: 'uid-super-ladder-only',
     freshEditor: 'uid-fresh-editor',
     memberMap: 'uid-member-map',
     outsiderMap: 'uid-outsider-map',
@@ -48,10 +49,18 @@ async function seedUsers(env) {
     await env.withSecurityRulesDisabled(async (context) => {
         const db = context.firestore();
         const base = {pastoralAssistant: false};
-        await db.collection('users').doc(USERS.member).set({...base, permissionLevel: 'member'});
-        await db.collection('users').doc(USERS.editor).set({...base, permissionLevel: 'editor'});
-        await db.collection('users').doc(USERS.elder).set({...base, permissionLevel: 'elder'});
-        await db.collection('users').doc(USERS.admin).set({...base, permissionLevel: 'admin'});
+        // Each account as Admin → Accounts stores it since MS-776: a level id
+        // and the saved permissions map that level grants. `permissionLevel`
+        // alone grants nothing any more, so seeding it made every role here a
+        // signed-in nobody and the role tests failed for the wrong reason.
+        const atLevel = (preset) => ({
+            ...base,
+            ...AccountLevelsCore.userWriteFromLevel('level_' + preset, null),
+        });
+        await db.collection('users').doc(USERS.member).set(atLevel('member'));
+        await db.collection('users').doc(USERS.editor).set(atLevel('editor'));
+        await db.collection('users').doc(USERS.elder).set(atLevel('elder'));
+        await db.collection('users').doc(USERS.admin).set(atLevel('admin'));
         await db.collection('users').doc(USERS.fillMap).set({
             ...base,
             permissionLevel: 'member',
@@ -66,15 +75,26 @@ async function seedUsers(env) {
             accountLevelId: 'level_super_admin',
             permissions: {'system.super_admin': true},
         });
-        // The super-admin docs as they are in prod: `role` alone, or `role`
-        // and `permissionLevel` — no accountLevelId, no permissions map, and
-        // no pastoralAssistant field for a rule to trip over.
+        // The super-admin docs as they are in prod since the MS-776 backfill:
+        // the old `role` (and sometimes `permissionLevel`) still on them, next
+        // to the level and map the backfill wrote — and no pastoralAssistant
+        // field for a rule to trip over. The leftovers must not get in the way.
+        const superLevel = AccountLevelsCore.userWriteFromLevel('level_super_admin', null);
         await db.collection('users').doc(USERS.superRoleOnly).set({
             email: 'role-only@example.test',
             role: 'super_admin',
+            ...superLevel,
         });
         await db.collection('users').doc(USERS.superBothFields).set({
             email: 'both-fields@example.test',
+            permissionLevel: 'super_admin',
+            role: 'super_admin',
+            ...superLevel,
+        });
+        // The same doc as it was BEFORE the backfill. ADR 0084: the ladder
+        // grants nothing, so this one is a signed-in nobody.
+        await db.collection('users').doc(USERS.superLadderOnly).set({
+            email: 'ladder-only@example.test',
             permissionLevel: 'super_admin',
             role: 'super_admin',
         });
@@ -291,6 +311,7 @@ test('printable_assets: prod super-admin doc shapes and a fresh editor may write
     await writeOk(signed(USERS.superRoleOnly).storage(), dir + 'img1yn81_sing-02.png', tinyPng());
     await writeOk(signed(USERS.superBothFields).storage(), dir + 'img1yn82_sing-02.png', tinyPng());
     await writeOk(signed(USERS.freshEditor).storage(), dir + 'img1yn83_sing-02.png', tinyPng());
+    await writeDenied(signed(USERS.superLadderOnly).storage(), dir + 'img1yn86_sing-02.png', tinyPng());
     await writeDenied(nobody().storage(), dir + 'img1yn84_sing-02.png', tinyPng());
     await writeDenied(anon().storage(), dir + 'img1yn85_sing-02.png', tinyPng());
 });
