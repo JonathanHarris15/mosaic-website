@@ -53,6 +53,7 @@ window.RolesManager = () => ({
     // needs, its rules and its rest belong to those events now
     // (EventsCore.effectiveRole), and each one is a way through to them.
     allSeries: [],
+    seriesUnreadable: false,
     newRoleName: '',
 
     loading: true,
@@ -175,16 +176,24 @@ window.RolesManager = () => ({
     },
 
 
-    // Every event series. Failing to read them costs the "Runs in" column,
-    // never the page.
+    // Every event series this account may see. Failing to read them costs the
+    // "Runs in" column, never the page — and says so, rather than every Role
+    // claiming it is on no event.
+    //
+    // ⚠ Through EventsStore.loadVisibleSeries, never an open read of `events`.
+    // That collection is read by visibility rung, and Firestore refuses a whole
+    // list query when even one Event (an elders-only one, an unstamped one)
+    // would fail its rule — it does not return fewer rows.
     async loadAllSeries() {
         try {
-            const snap = await db.collection('events').get();
-            this.allSeries = snap.docs.map(d => Object.assign({ id: d.id }, d.data()))
-                .filter(s => Array.isArray(s.roleSlugs));
+            const rank = AccessCore.permissionLevelOf(this.account || this.currentPermissionLevel);
+            const all = await EventsStore.loadVisibleSeries(db, { rank: rank });
+            this.allSeries = all.filter(s => Array.isArray(s.roleSlugs));
+            this.seriesUnreadable = false;
         } catch (e) {
             console.error('Could not read the events:', e);
             this.allSeries = [];
+            this.seriesUnreadable = true;
         }
     },
 

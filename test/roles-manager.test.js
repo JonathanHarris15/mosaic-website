@@ -41,8 +41,22 @@ function fakeDb(seed = {}, { deny = [], failWrites = false } = {}) {
                 // rows. The shared-records rule is modelled here so an
                 // unconstrained relationship query blows up in the test exactly
                 // as it would in production.
-                const rows = docsOf(name).filter(doc => filters.every(f => doc.data()[f.field] === f.value));
+                const matches = (doc, f) => (f.op === 'in'
+                    ? f.value.includes(doc.data()[f.field])
+                    : doc.data()[f.field] === f.value);
+                const rows = docsOf(name).filter(doc => filters.every(f => matches(doc, f)));
                 if (name === 'relationship_types' && rows.some(doc => doc.data().sharedWithEditors !== true)) {
+                    const e = new Error('Missing or insufficient permissions.');
+                    e.code = 'permission-denied';
+                    throw e;
+                }
+                // The events rule (firestore.rules): the Sunday Service by name,
+                // anything else only by a rung an editor can see. An Event with
+                // no stamp, or an elders-only one, fails the WHOLE list query.
+                const editorSees = ['public', 'member', 'participant', 'editor'];
+                if (name === 'events' && rows.some(doc => (
+                    doc.id !== 'sunday_service' && !editorSees.includes(doc.data().visibility)
+                ))) {
                     const e = new Error('Missing or insufficient permissions.');
                     e.code = 'permission-denied';
                     throw e;
@@ -99,6 +113,7 @@ global.window = global;
 global.AccessCore = require('../public/access-core.js');
 const Roles = require('../public/roles-core.js');
 require('../public/events-core.js');
+global.EventsStore = require('../public/events-store.js');
 require('../public/relationship-core.js');
 require('../public/role-editor-core.js');
 require('../public/roles-manager.js');
@@ -1140,6 +1155,31 @@ test('the ledger says where each Role runs, through to that event\'s rules', asy
     assert.equal(uses[0].count, '1 person', 'the event\'s own answer wins');
     assert.equal(uses[1].count, 'Not set up', 'the Role\'s own old slots are never read');
     assert.match(rolesManagerHtml(), /recurring-events\.html\?series=' \+ encodeURIComponent\(use\.id\) \+ '&role='/);
+});
+
+test('an Event the editor may not see does not empty every Role\'s "Runs in"', async () => {
+    // An elders-only Event, and an old one never stamped with a visibility.
+    // Asking for every event at once is refused outright when either exists,
+    // and every Role then claimed it was on no event at all.
+    const page = await mountPage({
+        roles: { r1: kidsDefinition() },
+        events: {
+            sunday_service: { name: 'Sunday Service', roleSlugs: ['kids_ministry'] },
+            midweek: { name: 'Midweek', visibility: 'member', roleSlugs: ['kids_ministry'] },
+            elders_retreat: { name: 'Elders Retreat', visibility: 'elder', roleSlugs: ['kids_ministry'] },
+            old_event: { name: 'Old', roleSlugs: ['kids_ministry'] },
+        },
+    });
+    assert.equal(page.seriesUnreadable, false);
+    assert.deepStrictEqual(page.usesOf('kids_ministry').map(u => u.id), ['sunday_service', 'midweek']);
+});
+
+test('when the events cannot be read, a Role does not claim to be on none', async () => {
+    const page = await mountPage({ roles: { r1: kidsDefinition() } }, { deny: ['events'] });
+    assert.equal(page.seriesUnreadable, true);
+    const html = rolesManagerHtml();
+    assert.match(html, /x-show="!seriesUnreadable && !usesOf\(role\.slug\)\.length"/);
+    assert.match(html, /x-show="seriesUnreadable"/);
 });
 
 // ── Doesn't serve, for a whole tag or group (ADR 0086) ──────────────────────
