@@ -138,6 +138,10 @@
             today: todayStr(),
 
             occurrences: [],
+            // The Sundays' service records across the rail, for the liturgy
+            // (MS-828): it is fields on these, not Assignments on the
+            // occurrences, so "what am I down for" has to read both.
+            services: /** @type {Array<any>} */ ([]),
             people: [],
             hiddenSeries: [],       // series unticked in the "Show" filters
 
@@ -318,25 +322,32 @@
                     // note on `railAnchor`.
                     const range = this.railRange;
                     this.loadedRange = range;
-                    const rows = await Store.loadCalendar(db, {
-                        rank: this.account || this.rank,
-                        personId: this.personId,
-                        from: range.from,
-                        to: range.to,
-                        // An editor is shown the places still to fill, and that
-                        // cannot be answered from the occurrence document — so
-                        // the dates from today on that already have somebody on
-                        // them bring their rosters with them. Dates nobody is on
-                        // need no read: every place on them is open already.
-                        staffingFrom: this.isEditor ? this.today : null,
-                    });
+                    const [rows, services] = await Promise.all([
+                        Store.loadCalendar(db, {
+                            rank: this.account || this.rank,
+                            personId: this.personId,
+                            from: range.from,
+                            to: range.to,
+                            // An editor is shown the places still to fill, and that
+                            // cannot be answered from the occurrence document — so
+                            // the dates from today on that already have somebody on
+                            // them bring their rosters with them. Dates nobody is on
+                            // need no read: every place on them is open already.
+                            staffingFrom: this.isEditor ? this.today : null,
+                        }),
+                        this.loadServices(range),
+                    ]);
+                    this.services = services;
+                    /** @type {Object<string, any>} */
+                    const serviceOn = {};
+                    services.forEach((/** @type {any} */ s) => { serviceOn[s.date] = s; });
 
                     // Each row is annotated once, here, so no template ever has
                     // to work out what kind of thing it is looking at.
                     this.occurrences = rows.map(o => Object.assign({}, o, {
                         isPast: o.date < this.today,
                         isSunday: o.seriesId === Core.SUNDAY_SERVICE_ID,
-                        mine: this.myRoleOn(o),
+                        mine: this.myRoleOn(o, o.seriesId === Core.SUNDAY_SERVICE_ID ? serviceOn[o.date] : null),
                         // Two flags, not one (MS-207). `needsAttention` still
                         // means "a place here is declined"; the split says
                         // whether that is the editor's to fill today or is
@@ -380,6 +391,22 @@
                 }
             },
 
+            // ⚠ NOT WHEN THERE IS NOBODY TO BE "MINE". The records are only
+            // read for the liturgy a Person holds, so a signed-out visitor, or
+            // an account with no Person, pays for nothing. A failure leaves the
+            // liturgy off rather than failing the Calendar: the month still
+            // draws, it just knows less about you, which is how it read before.
+            /** @param {{ from: string, to: string }} range @return {Promise<Array<any>>} */
+            async loadServices(range) {
+                if (!this.personId) return [];
+                try {
+                    return await Store.loadServices(db, range.from, range.to);
+                } catch (e) {
+                    console.warn('Calendar: the Sundays\' liturgy could not be read', e);
+                    return [];
+                }
+            },
+
             async loadPeople() {
                 try {
                     // The same `people` read the app warms at launch, so on a
@@ -397,12 +424,16 @@
 
             // The Role this person holds here, if any. Read off the event itself
             // rather than a parallel list, so "Only mine" can never disagree with
-            // what the event says.
-            myRoleOn(occurrence) {
+            // what the event says. On a Sunday that includes its liturgy
+            // (MS-828), which lives on the service record rather than the
+            // occurrence — an Assignment still wins the chip, since it is the
+            // one with a state worth showing.
+            /** @param {any} occurrence @param {any=} service */
+            myRoleOn(occurrence, service) {
                 if (!this.personId) return null;
                 const mine = ((occurrence && occurrence.assignments) || [])
                     .find(a => a.personId === this.personId);
-                if (!mine) return null;
+                if (!mine) return View.liturgicalRoleOn(service, this.personId);
                 return {
                     label: mine.label || mine.roleSlug,
                     state: mine.state || Core.STATES.PENDING,
@@ -616,9 +647,13 @@
             // something a display filter over a different stretch of time should
             // be able to hide from you.
             get myCommitments() {
+                const month = monthRange(this.month);
                 return View.myCommitments(
                     this.occurrences.filter(o => onInMonth(o, this.month)),
-                    this.personId, this.roleDefinitions);
+                    this.personId, this.roleDefinitions, {
+                        services: this.services.filter((/** @type {any} */ s) => s.date >= month.from && s.date <= month.to),
+                        today: this.today,
+                    });
             },
             get mySentence() { return View.myCommitmentsSentence(this.myCommitments); },
 

@@ -235,7 +235,7 @@
                             from: from, to: to,
                             rank: this.rank, personId: this.personId,
                         }),
-                        this.loadServices(from, to),
+                        window.EventsStore.loadServices(db, from, to),
                     ]);
 
                     // Whether each Event can reach the open list. A place on a
@@ -315,13 +315,6 @@
                 return dt.getDate() + ' ' + MONTHS[dt.getMonth()];
             },
 
-            async loadServices(from, to) {
-                const snap = await db.collection('services')
-                    .where(firebase.firestore.FieldPath.documentId(), '>=', from)
-                    .where(firebase.firestore.FieldPath.documentId(), '<=', to)
-                    .get();
-                return snap.docs.map(d => Object.assign({ date: d.id }, d.data()));
-            },
 
             // ── Shaping one row ──────────────────────────────────────────────
 

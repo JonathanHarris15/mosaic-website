@@ -1449,6 +1449,22 @@
     // two lists together — the same trade the Sunday Service id already makes.
     const COLOUR_SLUGS = ['steel', 'ocean', 'navy', 'green', 'gold', 'amber', 'plum', 'rose'];
 
+    // Every Sunday's service record between two dates, inclusive, each with its
+    // `date` (the document id). The liturgy lives on these, so this is what
+    // "what am I down for" reads beside the occurrences (MS-20, MS-828). ONE
+    // loader for the Commitments page and the Calendar, so the two cannot
+    // drift about which Sundays they looked at. `services` is readable by
+    // everyone (firestore.rules), so this cannot be refused by rank.
+    /** @param {any} db @param {string} from @param {string} to @return {Promise<Array<any>>} */
+    async function loadServices(db, from, to) {
+        const byId = firebase.firestore.FieldPath.documentId();
+        const snap = await db.collection('services')
+            .where(byId, '>=', String(from || ''))
+            .where(byId, '<=', String(to || ''))
+            .get();
+        return snap.docs.map((/** @type {any} */ d) => Object.assign({ date: d.id }, d.data()));
+    }
+
     // Who already holds a liturgical Role on this Sunday. Read from the SERVICE
     // document, because that is where a Sunday's liturgy lives — the fields the
     // printed booklet reads, not Assignments.
@@ -2090,6 +2106,7 @@
         setSeriesColour,
         loadSeries,
         loadLiturgicalHolders,
+        loadServices,
         ensureSundayService,
         setSeriesRoles,
         setSeriesCrossRoleRules,
