@@ -1062,14 +1062,21 @@
                                         <span class="material-symbols-outlined text-[18px]">close</span>
                                     </button>
                                 </div>
-                                <div x-show="c.state !== 'pending'" class="shrink-0 flex items-center gap-1.5 pt-0.5">
-                                    <!-- The liturgy has no state, so no dot: a
-                                         booklet says where it lives (MS-828). -->
-                                    <span x-show="c.liturgical"
-                                          class="material-symbols-outlined text-[14px] text-on-surface-variant">menu_book</span>
+                                <!-- The liturgy has no state, so no dot and no
+                                     words: just the booklet (MS-828). The rail
+                                     is too narrow for "On the booklet" beside a
+                                     Role name — it cut "Music Helper" to "Music
+                                     He…" — and the sentence above already says
+                                     it. The words stay for a screen reader. -->
+                                <span x-show="c.liturgical" title="On the booklet"
+                                      class="shrink-0 pt-0.5 flex items-center text-on-surface-variant">
+                                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">menu_book</span>
+                                    <span class="sr-only">On the booklet</span>
+                                </span>
+                                <div x-show="c.state !== 'pending' && !c.liturgical" class="shrink-0 flex items-center gap-1.5 pt-0.5">
                                 <!-- Pending is a hollow ring: the resting
                                          state, and quiet on purpose. -->
-                                    <span x-show="!c.liturgical" class="w-[7px] h-[7px] rounded-full"
+                                    <span class="w-[7px] h-[7px] rounded-full"
                                           :class="{
                                             'border-[1.5px] border-outline': c.tone === 'calm',
                                             'bg-success': c.tone === 'good',
@@ -1077,7 +1084,7 @@
                                           }"></span>
                                     <span class="text-[10px] font-label-md tracking-[.12em] uppercase"
                                           :class="{
-                                            'text-on-surface-variant': c.tone === 'calm' || c.liturgical,
+                                            'text-on-surface-variant': c.tone === 'calm',
                                             'text-success': c.tone === 'good',
                                             'text-error': c.tone === 'attention'
                                           }"
