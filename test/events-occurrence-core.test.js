@@ -640,8 +640,8 @@ test('the people holding liturgical Roles on a Sunday are read off the Service',
     const held = Core.liturgicalHolders(service);
     assert.deepStrictEqual(held.map(h => h.personId).sort(),
         ['p1', 'p2', 'p3', 'p4', 'p5', 'p7', 'p8']);
-    assert.strictEqual(held.find(h => h.personId === 'p2').roleSlug, 'preacher');
-    assert.strictEqual(held.find(h => h.personId === 'p4').roleSlug, 'worship_helper');
+    assert.strictEqual((held.find(h => h.personId === 'p2') || {}).roleSlug, 'preacher');
+    assert.strictEqual((held.find(h => h.personId === 'p4') || {}).roleSlug, 'worship_helper');
 });
 
 test('an empty or half-filled Service holds nobody', () => {
@@ -819,4 +819,79 @@ test('an unstamped occurrence is coverable by nobody — fails closed', () => {
 
 test('an unrecognised rung is coverable by nobody either', () => {
     assert.strictEqual(Core.canBeCovered({ visibility: 'staff' }), false);
+});
+
+// ── Setting a liturgical Role: who would it double-book? (MS-830) ────────────
+//
+// The other direction from the Servant picker above. The service handed in is
+// the Sunday WITHOUT the place being filled, so a Person never clashes with
+// the very place they are being put in.
+
+const SUNDAY_ROSTER = [
+    { personId: 'p9', roleSlug: 'sound_desk', slotId: 's1' },
+    { personId: 'p1', roleSlug: 'welcome', slotId: 's1' },
+];
+
+test('every liturgical place is listed, a Person in two of them twice', () => {
+    const held = Core.liturgicalPlaces({
+        preacherId: 'p2', musicLeaderId: 'p2',
+        musicHelpers: [{ id: 'p4' }, { id: 'p4' }],
+        carriedBy: { prayerOfPraise: { id: 'p2', name: 'Sam' } },
+    });
+    assert.deepStrictEqual(held.filter(h => h.personId === 'p2').map(h => h.roleSlug).sort(),
+        ['prayer', 'preacher', 'worship_leader']);
+    assert.strictEqual(held.filter(h => h.personId === 'p4').length, 2);
+    // liturgicalHolders still lists each Person once.
+    assert.strictEqual(Core.liturgicalHolders({ preacherId: 'p2', musicLeaderId: 'p2' }).length, 1);
+});
+
+test('a Servant Role that Sunday clashes with any liturgical Role, Prayer too', () => {
+    const clash = (/** @type {string} */ role) => Core.liturgicalClashes({
+        personId: 'p9', roleSlug: role, service: {}, roster: SUNDAY_ROSTER,
+    });
+    assert.deepStrictEqual(clash('preacher'), [{ roleSlug: 'sound_desk', liturgical: false }]);
+    assert.deepStrictEqual(clash('prayer'), [{ roleSlug: 'sound_desk', liturgical: false }]);
+});
+
+test('two liturgical Roles on one Person clash, unless one of them is Prayer', () => {
+    const service = { preacherId: 'p2', carriedBy: { prayerOfConfession: { id: 'p3' } } };
+    const clash = (/** @type {string} */ personId, /** @type {string} */ role) => Core.liturgicalClashes({ personId, roleSlug: role, service, roster: [] });
+    assert.deepStrictEqual(clash('p2', 'worship_leader'), [{ roleSlug: 'preacher', liturgical: true }]);
+    // Prayer on top of another liturgical Role is normal here — both ways.
+    assert.deepStrictEqual(clash('p2', 'prayer'), []);
+    assert.deepStrictEqual(clash('p3', 'service_leader'), []);
+});
+
+test('the same Person twice in Music Helpers clashes', () => {
+    const service = { musicHelpers: [{ id: 'p4' }] };
+    assert.deepStrictEqual(
+        Core.liturgicalClashes({ personId: 'p4', roleSlug: 'worship_helper', service, roster: [] }),
+        [{ roleSlug: 'worship_helper', liturgical: true }]);
+});
+
+test('nobody, a missing Sunday and an empty roster clash with nothing', () => {
+    assert.deepStrictEqual(Core.liturgicalClashes({ personId: null, roleSlug: 'preacher', service: { preacherId: 'p2' } }), []);
+    assert.deepStrictEqual(Core.liturgicalClashes({ personId: 'p2', roleSlug: 'preacher' }), []);
+    assert.deepStrictEqual(Core.liturgicalClashes({ personId: 'p2', roleSlug: 'preacher', service: null, roster: undefined }), []);
+});
+
+test('one clash per Role, however many places it is in', () => {
+    const roster = [
+        { personId: 'p9', roleSlug: 'sound_desk', slotId: 's1' },
+        { personId: 'p9', roleSlug: 'sound_desk', slotId: 's2' },
+    ];
+    assert.strictEqual(
+        Core.liturgicalClashes({ personId: 'p9', roleSlug: 'preacher', service: {}, roster }).length, 1);
+});
+
+test('a clash reads the same wherever it is shown', () => {
+    const names = { sound_desk: 'Sound desk', preacher: 'Preacher' };
+    const nameOf = (/** @type {string} */ slug) => names[/** @type {'sound_desk'|'preacher'} */ (slug)];
+    assert.strictEqual(Core.clashSentence([
+        { roleSlug: 'preacher', liturgical: true },
+        { roleSlug: 'sound_desk', liturgical: false },
+    ], nameOf), 'Already Preacher · Already on Sound desk');
+    assert.strictEqual(Core.clashSentence([], nameOf), '');
+    // An unnamed Role still says something rather than nothing.
+    assert.strictEqual(Core.clashSentence([{ roleSlug: 'mystery', liturgical: false }], () => ''), 'Already on mystery');
 });

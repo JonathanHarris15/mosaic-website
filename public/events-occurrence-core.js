@@ -537,31 +537,107 @@
     // no id is not a person — a visiting speaker typed in by hand blocks nobody,
     // because there is nobody to block.
     function liturgicalHolders(service) {
-        const doc = service || {};
         const seen = new Set();
+        return liturgicalPlaces(service).filter(h => {
+            if (seen.has(h.personId)) return false;
+            seen.add(h.personId);
+            return true;
+        });
+    }
+
+    // Every liturgical PLACE on this Service and who is in it — a Person in two
+    // places is listed twice. `liturgicalHolders` answers "who is tied up" and
+    // wants each Person once; a double-booking check needs the places (MS-830).
+    // Same rule about names: an id-less name is nobody.
+    // `catalog` is the church's Liturgy catalog, so a prayer that exists only
+    // in its own Liturgy Order still counts; without it, the standard one.
+    /** @param {any} service @param {any=} catalog @return {Array<{ personId: string, roleSlug: string }>} */
+    function liturgicalPlaces(service, catalog) {
+        const doc = service || {};
+        /** @type {Array<{ personId: string, roleSlug: string }>} */
         const held = [];
 
         LITURGICAL_SERVICE_FIELDS.forEach(f => {
             const ids = f.list
-                ? (Array.isArray(doc[f.field]) ? doc[f.field] : []).map(h => h && h.id)
+                ? (Array.isArray(doc[f.field]) ? doc[f.field] : []).map((/** @type {any} */ h) => h && h.id)
                 : [doc[f.field]];
-
-            ids.filter(Boolean).forEach(personId => {
-                if (seen.has(personId)) return;
-                seen.add(personId);
+            ids.filter(Boolean).forEach((/** @type {string} */ personId) => {
                 held.push({ personId: personId, roleSlug: f.roleSlug });
             });
         });
 
         if (Involvement && typeof Involvement.prayerCarriedByInvolvement === 'function') {
-            Involvement.prayerCarriedByInvolvement(doc, null).forEach((rec) => {
-                if (!rec || !rec.personId || seen.has(rec.personId)) return;
-                seen.add(rec.personId);
+            Involvement.prayerCarriedByInvolvement(doc, catalog || null).forEach((/** @type {any} */ rec) => {
+                if (!rec || !rec.personId) return;
                 held.push({ personId: rec.personId, roleSlug: rec.type });
             });
         }
 
         return held;
+    }
+
+    // Who would putting this Person in this liturgical Role double-book (MS-830)?
+    // The other direction from the Servant picker, which already reads the
+    // liturgy as busy. A Warning, never a refusal (ADR-0021): the caller shows
+    // it and the editor decides.
+    //
+    //   personId — who is being placed. Nobody, or an id-less name, clashes
+    //              with nothing.
+    //   roleSlug — the liturgical Role being set.
+    //   service  — the Sunday's service record WITHOUT the place being filled,
+    //              so nobody clashes with the very place they are going into.
+    //   roster   — that Sunday's Sunday Service roster [{ personId, roleSlug }].
+    //   catalog  — optional: the church's Liturgy catalog, for its own prayers.
+    //
+    // ⚠ PRAYER IS THE ONE EXCEPTION, AND ONLY BETWEEN LITURGICAL ROLES. Leading
+    // a prayer on top of preaching or leading is normal here (decided
+    // 2026-11-30). A Servant Role still clashes with Prayer: you cannot be at
+    // the sound desk and at the lectern at once.
+    //
+    // One clash per Role: two sound-desk places are one reason, not two.
+    /**
+     * @param {{ personId?: ?string, roleSlug?: string, service?: any, roster?: Array<any>, catalog?: any }} spec
+     * @return {Array<{ roleSlug: string, liturgical: boolean }>}
+     */
+    function liturgicalClashes(spec) {
+        const s = spec || {};
+        if (!s.personId) return [];
+        const PRAYER = 'prayer';
+        /** @type {Array<{ roleSlug: string, liturgical: boolean }>} */
+        const out = [];
+        const seen = new Set();
+        const add = (/** @type {string} */ roleSlug, /** @type {boolean} */ liturgical) => {
+            const key = (liturgical ? 'l:' : 's:') + roleSlug;
+            if (seen.has(key)) return;
+            seen.add(key);
+            out.push({ roleSlug: roleSlug, liturgical: liturgical });
+        };
+
+        liturgicalPlaces(s.service, s.catalog).forEach(h => {
+            if (h.personId !== s.personId) return;
+            if (h.roleSlug === PRAYER || s.roleSlug === PRAYER) return;
+            add(h.roleSlug, true);
+        });
+        (s.roster || []).forEach(seat => {
+            if (!seat || seat.personId !== s.personId || !seat.roleSlug) return;
+            add(seat.roleSlug, false);
+        });
+        return out;
+    }
+
+    // The words for those clashes, one sentence for every door that shows
+    // them: "Already Preacher · Already on Sound desk". `nameOf` turns a Role
+    // slug into its name (RolesCore.roleBySlug at the caller, which knows the
+    // stored definitions this module does not). '' when there is nothing.
+    /**
+     * @param {Array<{ roleSlug: string, liturgical: boolean }>} clashes
+     * @param {(slug: string) => string} nameOf
+     */
+    function clashSentence(clashes, nameOf) {
+        return (clashes || []).map(c => {
+            const name = nameOf(c.roleSlug) || c.roleSlug;
+            return c.liturgical ? 'Already ' + name : 'Already on ' + name;
+        }).join(' · ');
     }
 
     // ── Merging computed dates with sparse stored records ─────────────────────
@@ -1015,6 +1091,9 @@
         parseOccurrenceId,
         LITURGICAL_SERVICE_FIELDS,
         liturgicalHolders,
+        liturgicalPlaces,
+        liturgicalClashes,
+        clashSentence,
         notHappening,
         timeOf,
         locationOf,

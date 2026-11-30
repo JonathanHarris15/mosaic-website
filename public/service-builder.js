@@ -623,6 +623,10 @@ function serviceForm() {
         // actually focused the field — otherwise every visit to the page
         // opens with a uniqueness readout nobody asked to see yet.
         themeFieldFocused: false,
+        // This Sunday's Sunday Service roster and the Role definitions that
+        // name it, read once for the double-booking warning (MS-830).
+        sundayRoster: /** @type {Array<any>} */ ([]),
+        roleDefinitions: /** @type {Array<any>} */ ([]),
         service: {
             theme: '',
             keyVerse: '',
@@ -1263,6 +1267,10 @@ function serviceForm() {
             // Before load(): see liturgyCatalog.
             await this.loadLiturgyCatalog();
             await this.load();
+            // Who else serves this Sunday, for the double-booking warning
+            // (MS-830). Not awaited: the page is usable without it, and until
+            // it lands nobody is warned about, which is how it read before.
+            this.loadClashContext();
             // Score whatever theme this Sunday already has, so returning to
             // a drafted service shows the readout immediately rather than
             // only after the next keystroke.
@@ -1426,6 +1434,96 @@ function serviceForm() {
                 console.log("Saving service after auto-linking hymns...");
                 await this.save();
             }
+        },
+
+        // ── Double-booking (MS-830) ─────────────────────────────────────────
+        //
+        // Putting somebody in a liturgical Role warns when they already serve
+        // that Sunday: in a Servant Role, or in another liturgical Role except
+        // Prayer. EventsOccurrenceCore.liturgicalClashes decides; this only
+        // gathers what it needs and words the answer. A Warning, never a
+        // refusal (ADR-0021): the pick still goes through.
+        async loadClashContext() {
+            const [roster, roles] = await Promise.all([
+                window.EventsStore.loadSundayRoster(db, this.date),
+                window.EventsStore.loadRoleDefinitions(db),
+            ]);
+            this.sundayRoster = roster;
+            this.roleDefinitions = roles;
+        },
+
+        // Which liturgical Role a picker fills, told by WHICH object it edits —
+        // the prayer pickers carry no field name, but each is bound to its own
+        // `carriedBy` entry. Null for anything that is not liturgy.
+        /** @param {any} ref @return {?string} */
+        liturgicalSlugOf(ref) {
+            const s = this.service;
+            if (!ref) return null;
+            if (ref === s.serviceLeader) return 'service_leader';
+            if (ref === s.musicLeader) return 'worship_leader';
+            if (ref === s.preacher) return 'preacher';
+            if ((s.musicHelpers || []).indexOf(ref) !== -1) return 'worship_helper';
+            /** @type {Object<string, any>} */
+            const carried = s.carriedBy || {};
+            const key = Object.keys(carried).find(k => carried[k] === ref);
+            return key && this.isPrayerPlace(key) ? 'prayer' : null;
+        },
+
+        // `carriedBy` holds every carried element, not just prayers — a reading
+        // has a carrier too, and that is no liturgical Role. Whether this key is
+        // a prayer is asked of the same code that credits prayers as serving
+        // (ServiceInvolvementCore), by putting a stand-in there alone and
+        // seeing whether it counts.
+        /** @param {string} key */
+        isPrayerPlace(key) {
+            const Involvement = /** @type {any} */ (window).ServiceInvolvementCore;
+            if (!Involvement) return false;
+            /** @type {Object<string, any>} */
+            const only = {};
+            only[key] = { id: '__probe__', name: '' };
+            const probe = flattenServiceForSave(Object.assign({}, this.service, { carriedBy: only }));
+            return Involvement.prayerCarriedByInvolvement(probe, this.liturgyCatalog || null).length > 0;
+        },
+
+        // The Sunday as it would be saved, minus the one place `ref` fills, so
+        // nobody clashes with the place they are being put in.
+        /** @param {any} ref */
+        serviceWithout(ref) {
+            const live = this.service;
+            /** @type {Object<string, any>} */
+            const carried = live.carriedBy || {};
+            /** @type {Object<string, any>} */
+            const carriedBy = {};
+            Object.keys(carried).forEach(k => {
+                if (carried[k] !== ref) carriedBy[k] = carried[k];
+            });
+            const blank = { id: null, name: '' };
+            return flattenServiceForSave(Object.assign({}, live, {
+                serviceLeader: live.serviceLeader === ref ? blank : live.serviceLeader,
+                musicLeader: live.musicLeader === ref ? blank : live.musicLeader,
+                preacher: live.preacher === ref ? blank : live.preacher,
+                musicHelpers: (live.musicHelpers || []).filter((/** @type {any} */ h) => h !== ref),
+                carriedBy: carriedBy,
+            }));
+        },
+
+        // "Already on Sound desk" / "Already Preacher", or '' when putting
+        // `personId` in the place `ref` fills double-books nobody.
+        /** @param {any} ref @param {?string} personId @return {string} */
+        clashTextFor(ref, personId) {
+            const roleSlug = this.liturgicalSlugOf(ref);
+            if (!roleSlug || !personId) return '';
+            const clashes = window.EventsOccurrenceCore.liturgicalClashes({
+                personId: personId,
+                roleSlug: roleSlug,
+                service: this.serviceWithout(ref),
+                roster: this.sundayRoster,
+                catalog: this.liturgyCatalog,
+            });
+            return window.EventsOccurrenceCore.clashSentence(clashes, (/** @type {string} */ slug) => {
+                const def = window.RolesCore.roleBySlug(slug, this.roleDefinitions);
+                return (def && def.name) || slug;
+            });
         },
 
         async load() {
@@ -2864,6 +2962,15 @@ function personPicker(personRef, parent = null, suggestionsKey = null, field = n
         parent: parent,
         suggestionsKey: suggestionsKey,
         field: field,
+        // Who this candidate would double-book (MS-830), read off the page
+        // that owns the Sunday. '' when nothing clashes or this is no
+        // liturgical place.
+        /** @param {any} candidate */
+        clashLabelFor(candidate) {
+            const page = /** @type {any} */ (this.parent);
+            if (!page || typeof page.clashTextFor !== 'function' || !candidate || candidate.isNew) return '';
+            return page.clashTextFor(this.personRef, candidate.id);
+        },
         usageLabelFor(candidate) {
             if (!UsageStats.isTrackedField(this.field)) return '';
             return UsageStats.formatLabel(UsageStats.personStatFor(candidate, this.field));

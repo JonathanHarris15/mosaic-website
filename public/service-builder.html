@@ -517,10 +517,17 @@
                                         <span x-show="p.isNew" class="material-symbols-outlined text-[16px] text-primary">person_add</span>
                                     </div>
                                     <p x-show="!p.isNew" class="text-[10px] text-on-surface-variant/60" x-text="usageLabelFor(p)"></p>
+                                    <p x-show="clashLabelFor(p)" class="text-[10px] text-error flex items-center gap-1"><span class="material-symbols-outlined text-[12px]" aria-hidden="true">warning</span><span x-text="clashLabelFor(p)"></span></p>
                                 </button>
                             </template>
                         </div>
                     </div>
+                    <!-- A Warning, not a refusal (MS-830, ADR-0021): it stays while the
+                         clash does, and the pick stands. -->
+                    <p x-show="clashTextFor(service.serviceLeader, (service.serviceLeader || {}).id)" class="mt-1 text-[11px] text-error flex items-start gap-1 max-w-[230px]">
+                        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">warning</span>
+                        <span x-text="clashTextFor(service.serviceLeader, (service.serviceLeader || {}).id)"></span>
+                    </p>
                 </div>
 
                 <!-- Music Leader (+ helpers) — ONE box (MS-277). The helpers are
@@ -566,10 +573,17 @@
                                         <span x-show="p.isNew" class="material-symbols-outlined text-[16px] text-primary">person_add</span>
                                     </div>
                                     <p x-show="!p.isNew" class="text-[10px] text-on-surface-variant/60" x-text="usageLabelFor(p)"></p>
+                                    <p x-show="clashLabelFor(p)" class="text-[10px] text-error flex items-center gap-1"><span class="material-symbols-outlined text-[12px]" aria-hidden="true">warning</span><span x-text="clashLabelFor(p)"></span></p>
                                 </button>
                             </template>
                         </div>
                     </div>
+                    <!-- A Warning, not a refusal (MS-830, ADR-0021): it stays while the
+                         clash does, and the pick stands. -->
+                    <p x-show="clashTextFor(service.musicLeader, (service.musicLeader || {}).id)" class="mt-1 text-[11px] text-error flex items-start gap-1 max-w-[230px]">
+                        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">warning</span>
+                        <span x-text="clashTextFor(service.musicLeader, (service.musicLeader || {}).id)"></span>
+                    </p>
                     <!-- Music Helpers.
                          KEYED BY THE HELPER, NOT BY THE ROW. Keyed by position,
                          Alpine reused a row and left its picker wired to the
@@ -596,10 +610,17 @@
                                                 <span x-show="p.isNew" class="material-symbols-outlined text-[14px] text-primary">person_add</span>
                                             </div>
                                             <p x-show="!p.isNew" class="text-[10px] text-on-surface-variant/60" x-text="usageLabelFor(p)"></p>
+                                            <p x-show="clashLabelFor(p)" class="text-[10px] text-error flex items-center gap-1"><span class="material-symbols-outlined text-[12px]" aria-hidden="true">warning</span><span x-text="clashLabelFor(p)"></span></p>
                                         </button>
                                     </template>
                                 </div>
                             </div>
+                            <!-- A Warning, not a refusal (MS-830, ADR-0021): it stays while the
+                                 clash does, and the pick stands. -->
+                            <p x-show="clashTextFor(hlp, (hlp || {}).id)" class="mt-1 text-[11px] text-error flex items-start gap-1">
+                                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">warning</span>
+                                <span x-text="clashTextFor(hlp, (hlp || {}).id)"></span>
+                            </p>
                         </div>
                     </template>
                     <button x-show="canEdit" @click="takeMusicBox() && addMusicHelper()" :disabled="!!heldByMusic" class="mt-2 text-[10px] font-label-md uppercase tracking-wider text-secondary/50 hover:text-primary transition-colors flex items-center gap-1">
@@ -628,10 +649,17 @@
                                         <span x-show="p.isNew" class="material-symbols-outlined text-[16px] text-primary">person_add</span>
                                     </div>
                                     <p x-show="!p.isNew" class="text-[10px] text-on-surface-variant/60" x-text="usageLabelFor(p)"></p>
+                                    <p x-show="clashLabelFor(p)" class="text-[10px] text-error flex items-center gap-1"><span class="material-symbols-outlined text-[12px]" aria-hidden="true">warning</span><span x-text="clashLabelFor(p)"></span></p>
                                 </button>
                             </template>
                         </div>
                     </div>
+                    <!-- A Warning, not a refusal (MS-830, ADR-0021): it stays while the
+                         clash does, and the pick stands. -->
+                    <p x-show="clashTextFor(service.preacher, (service.preacher || {}).id)" class="mt-1 text-[11px] text-error flex items-start gap-1 max-w-[230px]">
+                        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">warning</span>
+                        <span x-text="clashTextFor(service.preacher, (service.preacher || {}).id)"></span>
+                    </p>
                 </div>
             </div>
 
@@ -977,6 +1005,7 @@
                                                                                     <span x-show="p.isNew" class="material-symbols-outlined text-[16px] text-primary">person_add</span>
                                                                                 </div>
                                                                                 <p x-show="!p.isNew" class="text-[10px] text-on-surface-variant/60" x-text="usageLabelFor(p)"></p>
+                                                                                <p x-show="clashLabelFor(p)" class="text-[10px] text-error flex items-center gap-1"><span class="material-symbols-outlined text-[12px]" aria-hidden="true">warning</span><span x-text="clashLabelFor(p)"></span></p>
                                                                             </button>
                                                                         </template>
                                                                     </div>
@@ -1090,10 +1119,15 @@
                                                                     <template x-for="p in results" :key="p.id">
                                                                         <button @click="select(p)" type="button" class="w-full text-left px-4 py-2 hover:bg-primary-fixed transition-colors border-b last:border-0">
                                                                             <p class="font-label-md text-sm" x-text="optionLabel(p)"></p>
+                                                                            <p x-show="clashLabelFor(p)" class="text-[10px] text-error flex items-center gap-1"><span class="material-symbols-outlined text-[12px]" aria-hidden="true">warning</span><span x-text="clashLabelFor(p)"></span></p>
                                                                         </button>
                                                                     </template>
                                                                 </div>
                                                             </div>
+                                                            <p x-show="clashTextFor(service.carriedBy[item.key], (service.carriedBy[item.key] || {}).id)" class="mt-1 text-[11px] text-error flex items-start gap-1">
+                                                                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">warning</span>
+                                                                <span x-text="clashTextFor(service.carriedBy[item.key], (service.carriedBy[item.key] || {}).id)"></span>
+                                                            </p>
                                                         </div>
                                                     </template>
                                                     <button x-show="canEdit && !prayerLeaderOpen(item.key)" type="button" @click.stop="addPrayerLeader(item.key)" class="m-btn m-btn--quiet m-btn--sm">
