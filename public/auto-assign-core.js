@@ -360,9 +360,12 @@
     // rearranges itself while it is being reviewed cannot be reviewed, the same
     // reasoning that kept the solve deterministic (ADR-0020 §6). This is the
     // button that does it on purpose.
+    //
+    // Anything else the draft carries — a Sunday's liturgy, set by hand
+    // (MS-831) — comes through untouched: redrawing never fills liturgy.
     function redraftFrom(previous, index, options) {
         const kept = ((previous || {}).dates || []).slice(0, index + 1);
-        return run(options, kept.length, kept);
+        return Object.assign({}, previous, run(options, kept.length, kept));
     }
 
     // ── Filling the gaps on one date ──────────────────────────────────────────

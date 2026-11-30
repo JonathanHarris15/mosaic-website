@@ -24,11 +24,11 @@ const NAMES = {
     p1: 'Bethany Croft', p2: 'Dave Okonkwo', p3: 'Ruth Bell', p4: 'Sam Idowu',
 };
 
-function build(overrides) {
+function build(/** @type {any} */ overrides) {
     const o = Object.assign({
         dates: DATES,
         roles: ROLES,
-        nameOf: id => NAMES[id] || 'Someone',
+        nameOf: (/** @type {any} */ id) => NAMES[id] || 'Someone',
         cancelledAt: () => false,
         oneOffsAt: () => [],
         assignmentsAt: () => [],
@@ -40,12 +40,12 @@ function build(overrides) {
 
 test('a Role with two places draws two, even when only one is filled', () => {
     const grid = build({
-        assignmentsAt: date => (date === '2026-08-09'
+        assignmentsAt: (/** @type {any} */ date) => (date === '2026-08-09'
             ? [{ roleSlug: 'setup_teardown', slotId: 's1', personId: 'p1', state: 'pending' }]
             : []),
     });
 
-    const row = grid.roleRows.find(r => r.slug === 'setup_teardown');
+    const row = grid.roleRows.find((/** @type {any} */ r) => r.slug === 'setup_teardown');
     const cell = row.cells[0];
 
     assert.strictEqual(cell.places.length, 2, 'the unfilled place vanished from the grid');
@@ -56,12 +56,12 @@ test('a Role with two places draws two, even when only one is filled', () => {
 
 test('a place carries the person, their initials and their state', () => {
     const grid = build({
-        assignmentsAt: date => (date === '2026-08-09'
+        assignmentsAt: (/** @type {any} */ date) => (date === '2026-08-09'
             ? [{ roleSlug: 'coffee', slotId: 's1', personId: 'p1', state: 'confirmed' }]
             : []),
     });
 
-    const card = grid.roleRows.find(r => r.slug === 'coffee').cells[0].places[0].card;
+    const card = grid.roleRows.find((/** @type {any} */ r) => r.slug === 'coffee').cells[0].places[0].card;
     assert.strictEqual(card.name, 'Bethany Croft');
     assert.strictEqual(card.initials, 'BC');
     assert.strictEqual(card.state, 'confirmed');
@@ -85,7 +85,7 @@ test("an assignment to a slot the Role no longer has does not appear", () => {
         assignmentsAt: () => [{ roleSlug: 'coffee', slotId: 's9', personId: 'p1' }],
     });
 
-    const cell = grid.roleRows.find(r => r.slug === 'coffee').cells[0];
+    const cell = grid.roleRows.find((/** @type {any} */ r) => r.slug === 'coffee').cells[0];
     assert.strictEqual(cell.places.length, 1);
     assert.strictEqual(cell.places[0].filled, false);
 });
@@ -94,7 +94,7 @@ test("an assignment to a slot the Role no longer has does not appear", () => {
 
 test('a cancelled date counts no holes', () => {
     // Otherwise it sends an editor chasing people for a Sunday that is not on.
-    const grid = build({ cancelledAt: date => date === '2026-08-16' });
+    const grid = build({ cancelledAt: (/** @type {any} */ date) => date === '2026-08-16' });
 
     assert.strictEqual(grid.columns[1].cancelled, true);
     assert.strictEqual(grid.columns[1].empty, 0, 'a cancelled date reported holes to fill');
@@ -105,8 +105,8 @@ test('a cancelled date counts no holes', () => {
 
 test('a one-off job is applicable on its own date and nowhere else', () => {
     const grid = build({
-        oneOffsAt: date => (date === '2026-08-23' ? [{ id: 'o1', label: 'Unlock the hall' }] : []),
-        assignmentsAt: date => (date === '2026-08-23'
+        oneOffsAt: (/** @type {any} */ date) => (date === '2026-08-23' ? [{ id: 'o1', label: 'Unlock the hall' }] : []),
+        assignmentsAt: (/** @type {any} */ date) => (date === '2026-08-23'
             ? [{ oneOffId: 'o1', roleSlug: 'o1', personId: 'p3', state: 'pending' }]
             : []),
     });
@@ -123,8 +123,8 @@ test('a one-off adds to what is filled but never to the places wanted', () => {
     // Otherwise a date reads as more complete for having an extra job on it.
     const bare = build({});
     const withJob = build({
-        oneOffsAt: date => (date === '2026-08-09' ? [{ id: 'o1', label: 'Unlock' }] : []),
-        assignmentsAt: date => (date === '2026-08-09'
+        oneOffsAt: (/** @type {any} */ date) => (date === '2026-08-09' ? [{ id: 'o1', label: 'Unlock' }] : []),
+        assignmentsAt: (/** @type {any} */ date) => (date === '2026-08-09'
             ? [{ oneOffId: 'o1', roleSlug: 'o1', personId: 'p3' }] : []),
     });
 
@@ -137,7 +137,7 @@ test('a one-off adds to what is filled but never to the places wanted', () => {
 
 test('a column counts what is filled, what is wanted and what is left', () => {
     const grid = build({
-        assignmentsAt: date => (date === '2026-08-09' ? [
+        assignmentsAt: (/** @type {any} */ date) => (date === '2026-08-09' ? [
             { roleSlug: 'coffee', slotId: 's1', personId: 'p1' },
             { roleSlug: 'setup_teardown', slotId: 's1', personId: 'p2' },
         ] : []),
@@ -300,9 +300,9 @@ const ROSTERED = {
     ],
 };
 
-const wipe = (selected, today) => Core.wipeFor(selected, {
+const wipe = (/** @type {any} */ selected, /** @type {any} */ today) => Core.wipeFor(selected, {
     today: today || '2026-08-01',
-    assignmentsAt: date => ROSTERED[date] || [],
+    assignmentsAt: (/** @type {any} */ date) => ROSTERED[date] || [],
 });
 
 test('emptying takes the dates that were ticked and not one more', () => {
@@ -385,7 +385,7 @@ test('the dates come back in order however they were ticked', () => {
 // Not the grid. A member is not staffing anything, so opening a series answers
 // the two questions they came with: when does it next fall, and am I on it.
 
-function upcoming(overrides) {
+function upcoming(/** @type {any} */ overrides) {
     return Core.upcoming(Object.assign({
         dates: DATES,
         from: '2026-08-09',
@@ -396,7 +396,7 @@ function upcoming(overrides) {
 
 test('opening a recurring event lists the dates it falls on from today forward', () => {
     const rows = upcoming({ from: '2026-08-16' });
-    assert.deepStrictEqual(rows.map(r => r.date),
+    assert.deepStrictEqual(rows.map((/** @type {any} */ r) => r.date),
         ['2026-08-16', '2026-08-23', '2026-08-30'],
         'a date already gone was offered as something coming up');
 });
@@ -410,10 +410,10 @@ test('the list is capped when asked, and uncapped when not', () => {
 // list that quietly left it out. It is shown, and it says so.
 test('a cancelled date is kept and marked rather than dropped', () => {
     const rows = upcoming({
-        occurrenceAt: date => date === '2026-08-16' ? { cancelled: true } : null,
+        occurrenceAt: (/** @type {any} */ date) => date === '2026-08-16' ? { cancelled: true } : null,
     });
-    assert.deepStrictEqual(rows.map(r => r.date), DATES, 'a cancelled date vanished');
-    assert.deepStrictEqual(rows.filter(r => r.cancelled).map(r => r.date), ['2026-08-16']);
+    assert.deepStrictEqual(rows.map((/** @type {any} */ r) => r.date), DATES, 'a cancelled date vanished');
+    assert.deepStrictEqual(rows.filter((/** @type {any} */ r) => r.cancelled).map((/** @type {any} */ r) => r.date), ['2026-08-16']);
 });
 
 // ⚠ Answered against the person id, never "does this date have a roster". The
@@ -425,9 +425,9 @@ test('“you are on this one” is answered against the person, not the roster�
         '2026-08-09': { assignments: [{ personId: 'p2' }, { personId: 'p3' }] },
         '2026-08-23': { assignments: [{ personId: 'p3' }, { personId: 'p1' }] },
     };
-    const rows = upcoming({ occurrenceAt: date => roster[date] || null });
+    const rows = upcoming({ occurrenceAt: (/** @type {any} */ date) => roster[date] || null });
 
-    assert.deepStrictEqual(rows.filter(r => r.mine).map(r => r.date), ['2026-08-23']);
+    assert.deepStrictEqual(rows.filter((/** @type {any} */ r) => r.mine).map((/** @type {any} */ r) => r.date), ['2026-08-23']);
 });
 
 test('nobody signed in to a Person is on nothing, rather than on everything', () => {
@@ -435,11 +435,67 @@ test('nobody signed in to a Person is on nothing, rather than on everything', ()
         personId: null,
         occurrenceAt: () => ({ assignments: [{ personId: 'p2' }] }),
     });
-    assert.ok(rows.every(r => !r.mine), 'someone with no Person was told they were serving');
+    assert.ok(rows.every((/** @type {any} */ r) => !r.mine), 'someone with no Person was told they were serving');
 });
 
 test('a date nobody has touched is a date, not a gap', () => {
     const rows = upcoming();
     assert.strictEqual(rows.length, DATES.length);
-    assert.ok(rows.every(r => !r.cancelled && !r.mine));
+    assert.ok(rows.every((/** @type {any} */ r) => !r.cancelled && !r.mine));
+});
+
+// ── The liturgy, read-only (MS-831) ──────────────────────────────────────────
+
+test('a Sunday draws one read-only row per liturgical Role, above the Servant ones', () => {
+    const Occ = require('../public/events-occurrence-core.js');
+    const services = {
+        '2026-08-09': { preacher: 'Dave Okonkwo', preacherId: 'p2', musicHelpers: [{ id: 'p1', name: 'Bethany Croft' }, { id: 'p3', name: 'Ruth Bell' }] },
+    };
+    const names = { service_leader: 'Service Leader', preacher: 'Preacher', worship_leader: 'Music Leader', worship_helper: 'Music Helper' };
+    const grid = build({
+        liturgyPlacesAt: (/** @type {any} */ date) => Occ.liturgyPlaceList(services[date] || {}),
+        roleNameOf: (/** @type {any} */ slug) => names[slug] || slug,
+        cancelledAt: (/** @type {any} */ date) => date === '2026-08-30',
+    });
+
+    const liturgy = grid.rows.filter(r => r.kind === 'liturgy');
+    // The Standard order has no prayer, so there is no Prayer row.
+    assert.deepStrictEqual(liturgy.map(r => r.name), ['Service Leader', 'Preacher', 'Music Leader', 'Music Helper']);
+    assert.strictEqual(grid.rows[0].kind, 'liturgy');
+    assert.ok(liturgy.every(r => r.readOnly));
+
+    const preacher = liturgy[1].cells[0].places[0];
+    assert.strictEqual(preacher.card.name, 'Dave Okonkwo');
+    // Several helpers in one cell; nobody yet is one empty place.
+    assert.deepStrictEqual(liturgy[3].cells[0].places.map((/** @type {any} */ p) => p.card.name), ['Bethany Croft', 'Ruth Bell']);
+    assert.deepStrictEqual(liturgy[3].cells[1].places.map((/** @type {any} */ p) => p.filled), [false]);
+    assert.strictEqual(liturgy[0].cells[1].places[0].filled, false);
+    assert.strictEqual(liturgy[0].cells[3].applicable, false, 'a cancelled Sunday is not a hole');
+
+    // The columns count Servant places only.
+    assert.strictEqual(grid.columns[0].places, 3);
+    assert.strictEqual(grid.columns[0].filled, 0);
+});
+
+test('a prayer place per prayer in the order, labelled with the prayer', () => {
+    const Occ = require('../public/events-occurrence-core.js');
+    const Liturgy = require('../public/liturgy-order-core.js');
+    const made = Liturgy.placeKind(Liturgy.standardCatalog(), 'standard', 'prayer', 0, {
+        name: 'Prayer of Praise', prayedByOther: true,
+    });
+    const service = { carriedBy: { [made.element.id]: { id: 'p4', name: 'Sam Idowu' } } };
+    const grid = build({
+        dates: ['2026-08-09'],
+        liturgyPlacesAt: () => Occ.liturgyPlaceList(service, made.catalog),
+    });
+    const prayer = grid.rows.filter(r => r.slug === 'prayer')[0];
+    assert.strictEqual(prayer.cells[0].places[0].label, 'Prayer of Praise');
+    assert.strictEqual(prayer.cells[0].places[0].card.name, 'Sam Idowu');
+});
+
+test('a Sunday whose service record could not be read draws its liturgy as unknown, not empty', () => {
+    const grid = build({ dates: ['2026-08-09'], liturgyPlacesAt: () => null });
+    const liturgy = grid.rows.filter(r => r.kind === 'liturgy');
+    assert.ok(liturgy.length > 0);
+    assert.ok(liturgy.every(r => !r.cells[0].applicable && !r.cells[0].places.length));
 });

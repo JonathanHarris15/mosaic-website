@@ -123,11 +123,55 @@
 `;
 
     const ROLES = `
+                    <!-- ── Liturgy (MS-831) ───────────────────────────────── -->
+                    <!-- A Sunday's liturgical Roles, beside its Servant Roles.
+                         They are the Service's own fields — the ones the booklet
+                         prints — set through the same writer the other doors
+                         use, never an Assignment. Not drawn on the Order of
+                         Service's own Roles tab (showsLiturgy), which edits them
+                         in its own model. Read-only without the Order of
+                         Service's permission, with the way there. -->
+                    <section x-show="isEditor && isSunday && showsLiturgy && liturgyService" class="mb-lg">
+                        <div class="flex items-baseline justify-between gap-md">
+                            <h2 class="font-display text-[19px] text-primary">Liturgy</h2>
+                            <a :href="orderOfServiceHref"
+                               class="text-[12px] text-secondary font-label-md cal-focus rounded"
+                               x-text="canEditLiturgy ? 'Order of Service' : 'Change in the Order of Service'"></a>
+                        </div>
+                        <div class="mt-sm bg-surface-container-lowest rounded-lg border border-outline-variant overflow-hidden">
+                            <template x-for="row in liturgyRows" :key="row.slug">
+                                <div class="flex items-start gap-sm px-md py-2.5 border-b border-outline-variant last:border-b-0">
+                                    <span class="text-[13.5px] text-on-surface w-[130px] shrink-0 pt-1" x-text="row.name"></span>
+                                    <div class="flex flex-col gap-1 flex-grow min-w-0">
+                                        <template x-for="p in row.places" :key="row.slug + (p.key || p.index || '')">
+                                            <div class="cal-row flex items-center gap-2 min-w-0">
+                                                <span x-show="p.label" class="text-[11.5px] text-on-surface-variant shrink-0" x-text="p.label + ':'"></span>
+                                                <button type="button" @click="openLiturgyPicker(p)" :disabled="!canEditLiturgy"
+                                                        class="text-left text-[14px] truncate rounded cal-focus disabled:cursor-default"
+                                                        :class="(p.personId || p.name) ? 'text-on-surface' : 'text-on-surface-variant italic'"
+                                                        x-text="p.name || 'Nobody yet'"></button>
+                                                <button type="button" x-show="canEditLiturgy && (p.personId || p.name)"
+                                                        @click="setLiturgy(p, null)"
+                                                        class="material-symbols-outlined text-[16px] text-on-surface-variant hover:text-error cal-focus rounded"
+                                                        title="Take them off">close</button>
+                                            </div>
+                                        </template>
+                                        <button type="button" x-show="row.canAdd && canEditLiturgy"
+                                                @click="openLiturgyPicker({ roleSlug: row.slug, index: row.addIndex, label: '' })"
+                                                class="self-start text-[12px] text-secondary font-label-md cal-focus rounded flex items-center gap-1">
+                                            <span class="material-symbols-outlined text-[15px]">add</span>
+                                            Add a helper
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </section>
+
                     <!-- ── Roles ──────────────────────────────────────────── -->
-                    <!-- A Sunday gets this too. It only ever draws NON-liturgical
-                         Roles — the liturgical ones are filled in the order of
-                         service and print in the booklet, so a fillable card here
-                         would be a second, silent way to set one. Hiding the whole
+                    <!-- A Sunday gets this too. Its Servant Roles are cards; the
+                         liturgical ones are the Liturgy rows above (and, on the
+                         Order of Service, its own order tab). Hiding the whole
                          section on a Sunday, as this once did, meant the welcome
                          team and the sound desk had nowhere to be asked at all. -->
                     <section x-show="isEditor">
@@ -138,10 +182,9 @@
                                        (oneOffRoles.length ? ' · ' + oneOffRoles.length + ' just for this one' : '')"></p>
                         </div>
 
-                        <p x-show="isSunday" class="text-[12.5px] text-on-surface-variant mt-1 leading-snug">
-                            Preacher, reader and the rest are set when you build this Sunday's
-                            order of service — not here. This is everything else: welcome team,
-                            sound desk, coffee.
+                        <p x-show="isSunday && !showsLiturgy" class="text-[12.5px] text-on-surface-variant mt-1 leading-snug">
+                            Preacher, music and prayer are set on the order tab. This is
+                            everything else: welcome team, sound desk, coffee.
                         </p>
 
                         <p x-show="isEditor && !managedRoles.length && !oneOffRoles.length"
@@ -551,7 +594,50 @@
     </div>
 `;
 
-    const MARKUP = { banner: BANNER, roles: ROLES, attendance: ATTENDANCE, picker: PICKER };
+    // Who fills one liturgy place (MS-831). Everyone is offered; somebody
+    // already serving that Sunday carries the double-booking Warning, which
+    // advises and never refuses (ADR-0021).
+    const LITURGY_PICKER = `
+    <div x-show="liturgyPicker.open" @keydown.escape.window="closeLiturgyPicker()"
+         class="fixed inset-0 z-[70] bg-on-surface/30 flex items-start justify-center overflow-y-auto p-4">
+        <div class="bg-surface-container-lowest rounded-lg border border-outline-variant w-full max-w-[520px] mt-[6vh]">
+            <div class="px-md py-md border-b border-outline-variant">
+                <div class="m-label" x-text="liturgyPickerTitle"></div>
+                <h3 class="font-display text-[21px] text-primary mt-1">Who's taking this place?</h3>
+            </div>
+            <div class="px-md py-sm border-b border-outline-variant">
+                <div class="flex items-center gap-2 rounded-lg border border-outline-variant bg-surface px-3 py-2">
+                    <span class="material-symbols-outlined text-[18px] text-outline">search</span>
+                    <input x-model="liturgyPicker.query" placeholder="Search people"
+                           class="flex-grow bg-transparent border-0 text-[14px] cal-focus" />
+                </div>
+            </div>
+            <div class="max-h-[45vh] overflow-y-auto">
+                <template x-for="c in (liturgyPicker.open ? liturgyCandidates : [])" :key="c.personId">
+                    <button @click="setLiturgy(liturgyPicker.place, c)" :disabled="liturgyPicker.saving"
+                            class="w-full text-left flex items-center gap-sm px-md py-2.5 border-b border-outline-variant cal-motion hover:bg-surface-container-low">
+                        <span class="w-[30px] h-[30px] rounded-full bg-surface-container-high flex items-center
+                                     justify-center text-[11px] font-label-md shrink-0"
+                              x-text="initials(c.name)"></span>
+                        <div class="min-w-0 flex-grow">
+                            <div class="text-[14px] text-on-surface truncate" x-text="c.name"></div>
+                            <div x-show="c.warning" class="text-[12px] text-error truncate" x-text="c.warning"></div>
+                        </div>
+                        <span x-show="c.warning" class="material-symbols-outlined text-[18px] text-error shrink-0">warning</span>
+                    </button>
+                </template>
+            </div>
+            <div class="px-md py-md border-t border-outline-variant flex items-center justify-between gap-md">
+                <p class="text-[12.5px] text-error" x-text="liturgyPicker.error"></p>
+                <button @click="closeLiturgyPicker()"
+                        class="px-md py-2 rounded-lg font-label-md text-xs uppercase tracking-wider
+                               text-on-surface-variant cal-motion cal-focus hover:bg-surface-container">Cancel</button>
+            </div>
+        </div>
+    </div>
+`;
+
+    const MARKUP = { banner: BANNER, roles: ROLES, attendance: ATTENDANCE, picker: PICKER + LITURGY_PICKER };
 
     // Fill every placeholder this page carries. A missing one is not an error —
     // a page shows the parts of the panel it wants.

@@ -96,6 +96,10 @@
             // a date nobody has touched is simply absent, which is the answer
             // rather than a gap in the data (ADR-0018 §3).
             occurrences: {},
+            // A Sunday's service records in the window (date → record) and
+            // the church's Liturgy catalog, for the read-only liturgy rows.
+            liturgyServices: null,
+            liturgyCatalog: null,
 
             // Every date the rule produces across the reach, and the slice of it
             // on screen. Paging moves the anchor, never the reach.
@@ -661,12 +665,16 @@
                 this.gridLoading = true;
                 this.error = '';
                 try {
-                    this.occurrences = await Store.loadSeriesWindow(db, this.seriesId, {
-                        rank: this.rank,
-                        personId: this.personId,
-                        from: dates[0],
-                        to: dates[dates.length - 1],
-                    });
+                    const [occurrences] = await Promise.all([
+                        Store.loadSeriesWindow(db, this.seriesId, {
+                            rank: this.rank,
+                            personId: this.personId,
+                            from: dates[0],
+                            to: dates[dates.length - 1],
+                        }),
+                        this.loadLiturgyWindow(dates),
+                    ]);
+                    this.occurrences = occurrences;
                 } catch (e) {
                     console.error('Could not read this rota:', e);
                     // The dates are still real and still worth drawing — the
@@ -678,6 +686,23 @@
                 } finally {
                     this.gridLoading = false;
                 }
+            },
+
+            // The liturgy is fields on each Sunday's service record, not the
+            // roster, so it is read beside it. A refused read leaves those
+            // cells unknown ("·") rather than failing the rota — or drawing
+            // every Sunday as nobody preaching.
+            async loadLiturgyWindow(dates) {
+                this.liturgyServices = null;
+                if (!this.showsLiturgyRows) return;
+                const read = await Store.loadSundayLiturgy(db, dates[0], dates[dates.length - 1],
+                    window.LiturgyOrderStore ? window.LiturgyOrderStore.loadCatalog : null);
+                this.liturgyServices = read.services;
+                this.liturgyCatalog = read.catalog;
+            },
+
+            get showsLiturgyRows() {
+                return this.seriesId === Core.SUNDAY_SERVICE_ID && this.hasLiturgy;
             },
 
             // ── Paging ───────────────────────────────────────────────────────
@@ -713,8 +738,8 @@
 
             // The Roles this series carries, minus the liturgical ones. Those
             // are not in the roster at all — they are fields on the Service
-            // document, filled in the order of service — so a row for them here
-            // would sit empty and read as "nobody is preaching".
+            // document — so they are drawn as read-only rows of their own from
+            // each Sunday's service record (MS-831), not as Roles here.
             // Who a Role needs, its rules and its rest belong to the Event that
             // runs it, so this page reads the open Event's version of each.
             get roleDefinitions() {
@@ -752,13 +777,22 @@
                     cancelledAt: date => !!(this.occurrences[date] || {}).cancelled,
                     oneOffsAt: date => (this.occurrences[date] || {}).oneOffRoles || [],
                     assignmentsAt: date => (this.occurrences[date] || {}).assignments || [],
+                    // Read-only liturgy rows on a Sunday (MS-831).
+                    liturgyPlacesAt: this.showsLiturgyRows
+                        ? (/** @type {string} */ date) => (this.liturgyServices
+                            ? Core.liturgyPlaceList(this.liturgyServices[date] || {}, this.liturgyCatalog)
+                            : null)
+                        : null,
+                    roleNameOf: (/** @type {string} */ slug) => this.roleName(slug),
                 });
             },
 
             // A series carrying no Roles has nothing to lay out, and an empty
             // table with date headings reads as a failed load rather than as a
             // thing nobody has set up yet.
-            get hasRoles() { return this.gridRoles.length > 0; },
+            // The Sunday Service's liturgy is rows of its own (MS-831), so a
+            // Sunday carrying only liturgy still has a rota to show.
+            get hasRoles() { return this.gridRoles.length > 0 || this.showsLiturgyRows; },
 
             // ── Roles & rules (the table) ────────────────────────────────────
             //
@@ -1477,9 +1511,9 @@
             },
 
             roleCountOf(s) {
-                const slugs = (s.roleSlugs || [])
-                    .filter(slug => Roles.LITURGICAL_SLUGS.indexOf(slug) === -1);
-                if (!slugs.length) return 'No roles yet';
+                const all = s.roleSlugs || [];
+                const slugs = all.filter(slug => Roles.LITURGICAL_SLUGS.indexOf(slug) === -1);
+                if (!slugs.length) return all.length ? 'Liturgy only' : 'No roles yet';
                 return slugs.length + (slugs.length === 1 ? ' role' : ' roles');
             },
 
@@ -1739,9 +1773,8 @@
             // Liturgical ones are SHOWN and locked: an editor needs to see the
             // whole shape of a Sunday, but those are filled in the order of
             // service and print in the booklet, so this screen can never drop
-            // one. They are also never a row on the grid — a row for a Role
-            // nobody assigns here would sit empty and read as "nobody is
-            // preaching".
+            // one. On the Rota grid they are read-only rows drawn from each
+            // Sunday's service record (MS-831), never Roles assigned here.
 
             // Which dates of this Event have people in a Role, and who.
             //

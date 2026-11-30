@@ -28,25 +28,25 @@ const PEOPLE = {
 
 // The injected lookups, all defaulted to "nothing to report" so a test only has
 // to say the one thing it is about.
-function options(overrides) {
+function options(/** @type {any} */ overrides) {
     return Object.assign({
         dates: [],
         roles: [COFFEE],
         windowSize: 12,
-        nameOf: id => PEOPLE[id] || 'Someone',
-        roleNameOf: slug => ({ coffee: 'Coffee', welcome: 'Welcome', preacher: 'Preacher' })[slug] || slug,
-        labelOf: date => date,
+        nameOf: (/** @type {any} */ id) => PEOPLE[id] || 'Someone',
+        roleNameOf: (/** @type {any} */ slug) => ({ coffee: 'Coffee', welcome: 'Welcome', preacher: 'Preacher' })[slug] || slug,
+        labelOf: (/** @type {any} */ date) => date,
         loadAt: () => 0,
         recencyAt: () => null,
         warningAt: () => null,
         liturgicalAt: () => [],
         oneOffsAt: () => [],
         oneOffPeopleAt: () => [],
-        reasonText: reason => 'because: ' + (reason && reason.reason),
+        reasonText: (/** @type {any} */ reason) => 'because: ' + (reason && reason.reason),
     }, overrides || {});
 }
 
-const day = (date, seats, gaps) => ({
+const day = (/** @type {any} */ date, /** @type {any} */ seats, /** @type {any} */ gaps) => ({
     date: date, skipped: false, seats: seats || [], gaps: gaps || [],
 });
 
@@ -63,8 +63,8 @@ test('a Role with three places shows three, however few the solve filled', () =>
 
     const places = grid.roleRows[0].cells[0].places;
     assert.equal(places.length, 3, 'the two nobody filled are the whole reason to draft ahead');
-    assert.deepEqual(places.map(p => p.filled), [true, false, false]);
-    assert.deepEqual(places.map(p => p.slotId), ['s1', 's2', 's3']);
+    assert.deepEqual(places.map((/** @type {any} */ p) => p.filled), [true, false, false]);
+    assert.deepEqual(places.map((/** @type {any} */ p) => p.slotId), ['s1', 's2', 's3']);
 });
 
 test('an empty place the solve tried and failed says why', () => {
@@ -85,7 +85,7 @@ test('a date the editor left alone reports no reasons — nothing was attempted'
 
     const cell = grid.roleRows[0].cells[0];
     assert.equal(cell.skipped, true);
-    assert.deepEqual(cell.places.map(p => p.reason), [null, null],
+    assert.deepEqual(cell.places.map((/** @type {any} */ p) => p.reason), [null, null],
         'inventing a reason for a place nobody tried to fill would be a lie');
 });
 
@@ -112,7 +112,7 @@ test('a card carries initials, load against budget, and time since that Role', (
 test('somebody at or past their budget is marked over budget', () => {
     const grid = Grid.gridFrom(options({
         windowSize: 12,
-        loadAt: (date, personId) => (personId === 'p1' ? 12 : 11),
+        loadAt: (/** @type {any} */ date, /** @type {any} */ personId) => (personId === 'p1' ? 12 : 11),
         dates: [day('2026-10-04', [
             { roleSlug: 'coffee', slotId: 's1', personId: 'p1', recency: 4 },
             { roleSlug: 'coffee', slotId: 's2', personId: 'p2', recency: 4 },
@@ -129,7 +129,7 @@ test('somebody at or past their budget is marked over budget', () => {
 // pick would be the only card on the grid with no history on it.
 test('a held place gets its recency looked up rather than left blank', () => {
     const grid = Grid.gridFrom(options({
-        recencyAt: (date, roleSlug, personId) => (personId === 'p1' ? 2 : null),
+        recencyAt: (/** @type {any} */ date, /** @type {any} */ roleSlug, /** @type {any} */ personId) => (personId === 'p1' ? 2 : null),
         dates: [day('2026-10-04', [
             { roleSlug: 'coffee', slotId: 's1', personId: 'p1', held: true, state: 'confirmed' },
         ])],
@@ -144,7 +144,7 @@ test('a held place gets its recency looked up rather than left blank', () => {
 
 test('a card that breaks a rule carries the reason', () => {
     const grid = Grid.gridFrom(options({
-        warningAt: (date, roleSlug, slotId) => (
+        warningAt: (/** @type {any} */ date, /** @type {any} */ roleSlug, /** @type {any} */ slotId) => (
             slotId === 's2' ? { reason: 'relationshipConflict' } : null
         ),
         dates: [day('2026-10-04', [
@@ -187,7 +187,7 @@ test('a Role that may be held alongside another is marked on its row header', ()
 
 test('the liturgy row shows who is preaching, and cannot be edited', () => {
     const grid = Grid.gridFrom(options({
-        liturgicalAt: date => (date === '2026-10-04'
+        liturgicalAt: (/** @type {any} */ date) => (date === '2026-10-04'
             ? [{ personId: 'p3', roleSlug: 'preacher' }]
             : []),
         dates: [day('2026-10-04'), day('2026-10-11')],
@@ -214,10 +214,10 @@ test('an Event with no liturgy at all draws no liturgy row', () => {
 test('a one-off Role is fillable on its own date and not-applicable elsewhere', () => {
     const grid = Grid.gridFrom(options({
         dates: [day('2026-10-04'), day('2026-10-11')],
-        oneOffsAt: date => (date === '2026-10-11'
+        oneOffsAt: (/** @type {any} */ date) => (date === '2026-10-11'
             ? [{ id: 'j1', label: 'Move the piano' }]
             : []),
-        oneOffPeopleAt: date => (date === '2026-10-11'
+        oneOffPeopleAt: (/** @type {any} */ date) => (date === '2026-10-11'
             ? [{ oneOffId: 'j1', personId: 'p2', state: 'pending' }]
             : []),
     }));
@@ -250,9 +250,9 @@ test('each date gets a tick counting empty places, tired people and problems', (
     const grid = Grid.gridFrom(options({
         roles: [COFFEE, WELCOME],
         windowSize: 12,
-        loadAt: (date, personId) => (personId === 'p1' ? 12 : 0),
-        warningAt: (date, roleSlug) => (roleSlug === 'welcome' ? { reason: 'sexMismatch' } : null),
-        labelOf: date => 'the ' + date,
+        loadAt: (/** @type {any} */ date, /** @type {any} */ personId) => (personId === 'p1' ? 12 : 0),
+        warningAt: (/** @type {any} */ date, /** @type {any} */ roleSlug) => (roleSlug === 'welcome' ? { reason: 'sexMismatch' } : null),
+        labelOf: (/** @type {any} */ date) => 'the ' + date,
         dates: [
             day('2026-10-04', [
                 { roleSlug: 'coffee', slotId: 's1', personId: 'p1', recency: 1 },
