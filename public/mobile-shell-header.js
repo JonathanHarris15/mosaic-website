@@ -146,7 +146,8 @@
 
     var avatar = document.createElement("span");
     avatar.setAttribute("data-drawer-part", "avatar");
-    avatar.style.cssText = "width:36px;height:36px;border-radius:9999px;background:var(--primary-fixed);color:var(--primary);" +
+    avatar.style.cssText = "width:36px;height:36px;min-width:0;border-radius:9999px;overflow:hidden;clip-path:circle(50%);" +
+      "background:var(--primary-fixed);color:var(--primary);" +
       "display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" +
       "font-family:var(--font-sans, sans-serif);font-weight:700;font-size:14px;";
 
@@ -192,7 +193,7 @@
         var img = document.createElement("img");
         img.src = user.photoUrl;
         img.alt = "";
-        img.style.cssText = "width:100%;height:100%;" +
+        img.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;" +
           (window.PersonPhotoCore ? window.PersonPhotoCore.frameStyle(user.photoCrop) : "object-fit:cover");
         avatar.appendChild(img);
       } else {
