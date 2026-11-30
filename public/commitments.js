@@ -96,6 +96,9 @@
             // an offer somebody made me sit together, even though I began
             // neither, and the things I am waiting on sit lower down.
             trades: [],
+            // Your own Away stretches (ADR-0023), so an ask to cover can say
+            // you marked that day away. Only you and editors may read them.
+            away: [],
             people: [],
             hidingTags: [],
             // Which occurrences can reach the open cover list at all. The
@@ -238,6 +241,7 @@
                     // exactly the place it did before.
                     const roleNames = this.loadRoleDefinitions();
                     const swaps = this.loadTrades();
+                    const away = this.loadAway();
 
                     const [occurrences, services] = await Promise.all([
                         window.EventsStore.loadCalendar(db, {
@@ -269,6 +273,7 @@
                     }).map(r => this.decorate(r));
 
                     await swaps;
+                    await away;
                     // ⚠ NOT LAZILY. Every swap row names somebody — "Bob asked
                     // you" — so the directory is needed to draw the page, not
                     // just to open the picker. Loading it on first tap left
@@ -413,6 +418,29 @@
                 }
             },
 
+            async loadAway() {
+                try {
+                    this.away = await window.AwayStore.loadStretches(db, this.personId);
+                } catch (e) {
+                    // A context line, not the page. Missing it must not empty
+                    // anything else.
+                    console.warn('Away days unavailable:', e);
+                    this.away = [];
+                }
+            },
+
+            // What else you have on the date somebody is asking you to cover.
+            /** @param {*} swap */
+            alsoThatDay(swap) {
+                const date = swap && swap.date;
+                return Commitments.alsoThatDay({
+                    date: date,
+                    occurrenceId: swap && swap.assignment && swap.assignment.occurrenceId,
+                    commitments: this.rows,
+                    away: window.AwayCore.isAwayOn(this.away, date),
+                });
+            },
+
             async loadPeople() {
                 if (this.people.length) return;
                 try {
@@ -472,8 +500,10 @@
                     nameOf: id => this.nameOf(id),
                 });
             },
-            get needsYou() { return this.swapRows.yours; },
-            get waitingOnThem() { return this.swapRows.theirs; },
+            // One swap per place: your asks about one place are one card.
+            get swapPlaces() { return TradeView.byPlace(this.swapRows); },
+            get needsYou() { return this.swapPlaces.yours; },
+            get waitingOnThem() { return this.swapPlaces.theirs; },
             get hasSwaps() { return this.swapRows.all.length > 0; },
 
             // What ended while I was not looking (MS-212). Not a thing to

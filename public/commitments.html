@@ -108,6 +108,8 @@
     <script src="trade-core.js"></script>
     <script src="trades-store.js"></script>
     <script src="trades-view.js"></script>
+    <script src="away-core.js"></script>
+    <script src="away-store.js"></script>
     <script src="commitments.js"></script>
     <script defer src="vendor/alpine-3.15.12.min.js"></script>
 </head>
@@ -176,7 +178,7 @@
                 :class="tab === 'swaps' && 'm-tabs__tab--current'"
                 @click="selectTab('swaps')">
             Swaps
-            <span x-show="swapRows.all.length" class="tab-count" x-text="swapRows.all.length"></span>
+            <span x-show="swapPlaces.count" class="tab-count" x-text="swapPlaces.count"></span>
             <span x-show="needsYou.length" class="m-tabs__dot" title="A swap wants your answer"></span>
         </button>
     </div>
@@ -483,89 +485,153 @@
             <div>
                 <div class="text-[11px] uppercase tracking-[.14em] text-warning">Waiting on you</div>
                 <div class="mt-2 flex flex-col gap-2.5">
-                    <template x-for="swap in needsYou" :key="swap.key">
+                    <template x-for="group in needsYou" :key="group.key">
                         <div class="rounded-lg border-l-4 border-l-warning border border-outline-variant
-                                    bg-surface-container-lowest p-[18px]">
-                            <!--
-                                 ⚠ WHICH KIND IT IS, FIRST. "Ian will swap" is
-                                 somebody answering YOUR ask — the date below is
-                                 yours. "Ben asked you" is somebody asking YOU —
-                                 the date below is theirs. They want opposite
-                                 things of you and, unmarked, read as one card.
-                                 Different word, glyph and colour, so the kind is
-                                 clear before a word of the sentence is read.
-                            -->
-                            <div x-show="swap.kind"
-                                 class="mb-3 inline-flex items-center gap-1.5 rounded-full pl-2 pr-3 py-1
-                                        text-[12.5px] font-semibold"
-                                 :class="swap.kind === 'answer'
-                                     ? 'bg-tertiary-container text-on-tertiary-container'
-                                     : 'bg-warning-container text-on-warning-container'">
-                                <span class="material-symbols-outlined text-[17px]" aria-hidden="true" x-text="swap.kindIcon"></span>
-                                <span x-text="swap.kindLabel"></span>
+                                    bg-surface-container-lowest overflow-hidden">
+                            <!-- ⚠ ONE CARD PER PLACE OF YOURS, however many people
+                                 you asked about it: one place looking for
+                                 somebody is one swap. The place is said once,
+                                 here; each line below is one person. -->
+                            <div x-show="group.mine"
+                                 class="px-[18px] pt-3.5 pb-3 border-b border-outline-variant bg-surface-container-low/40">
+                                <div class="text-[15px] font-semibold text-on-surface">
+                                    <span x-text="roleNameFor(group.roleName)"></span> ·
+                                    <span x-text="longDateOf(group.date)"></span>
+                                </div>
+                                <div class="mt-0.5 text-[12px] text-on-surface-variant">
+                                    <span class="font-semibold text-on-surface">Your date</span> ·
+                                    <span x-text="group.eventName"></span> ·
+                                    <span x-text="group.rows.length === 1 ? 'with 1 person' : 'with ' + group.rows.length + ' people'"></span>
+                                </div>
                             </div>
-                            <div class="flex items-center gap-3">
-                                <!-- The person asking, not an avatar for its own
-                                     sake: this row is one half of a conversation
-                                     and knowing whose is most of the answer. -->
-                                <span class="shrink-0 w-9 h-9 rounded-full overflow-hidden
-                                             bg-surface-container flex items-center justify-center">
-                                    <img x-show="personById(swap.otherId) && personById(swap.otherId).photoUrl"
-                                         :src="personById(swap.otherId) && personById(swap.otherId).photoUrl"
-                                         alt="" loading="lazy" class="w-full h-full"
-                                         :style="photoStyle(personById(swap.otherId))" />
-                                    <span x-show="!(personById(swap.otherId) && personById(swap.otherId).photoUrl)"
-                                          class="font-headline-lg text-[13px] text-on-surface-variant"
-                                          x-text="initialsOf(personById(swap.otherId))"></span>
-                                </span>
-                                <div class="text-[15px] text-on-surface" x-text="swap.headline"></div>
-                            </div>
-                            <p class="mt-1 font-serif text-[15.5px] leading-[1.45] text-on-surface-variant"
-                               x-text="swap.detail"></p>
-                            <!-- Whose date this is, said in so many words: the
-                                 same line means your place on one card and
-                                 theirs on the next. -->
-                            <div class="mt-1 text-[12px] text-on-surface-variant">
-                                <span class="font-semibold text-on-surface" x-text="swap.placeLabel"></span> ·
-                                <span x-text="swap.eventName"></span> ·
-                                <span x-text="roleNameFor(swap.roleName)"></span> ·
-                                <span x-text="longDateOf(swap.date)"></span>
-                            </div>
-                            <!-- What you are being asked to take on (MS-222).
-                                 Somebody has asked you personally, and this may
-                                 be a Role you have never done — which is why
-                                 they asked. -->
-                            <p x-show="descriptionFor(swap.roleName)"
-                               class="mt-1.5 font-serif text-[13.5px] leading-[1.45] text-on-surface-variant"
-                               x-text="descriptionFor(swap.roleName)"></p>
+                            <template x-for="swap in group.rows" :key="swap.key">
+                                <div class="border-b border-outline-variant last:border-b-0">
+                                    <template x-if="swap.waitingOnYou">
+                                        <div class="p-[18px]">
+                                        <!--
+                                             ⚠ WHICH KIND IT IS, FIRST. "Ian will swap" is
+                                             somebody answering YOUR ask — the date below is
+                                             yours. "Ben asked you" is somebody asking YOU —
+                                             the date below is theirs. They want opposite
+                                             things of you and, unmarked, read as one card.
+                                             Different word, glyph and colour, so the kind is
+                                             clear before a word of the sentence is read.
+                                        -->
+                                        <div x-show="swap.kind"
+                                             class="mb-3 inline-flex items-center gap-1.5 rounded-full pl-2 pr-3 py-1
+                                                    text-[12.5px] font-semibold"
+                                             :class="swap.kind === 'answer'
+                                                 ? 'bg-tertiary-container text-on-tertiary-container'
+                                                 : 'bg-warning-container text-on-warning-container'">
+                                            <span class="material-symbols-outlined text-[17px]" aria-hidden="true" x-text="swap.kindIcon"></span>
+                                            <span x-text="swap.kindLabel"></span>
+                                        </div>
+                                        <div class="flex items-center gap-3">
+                                            <!-- The person asking, not an avatar for its own
+                                                 sake: this row is one half of a conversation
+                                                 and knowing whose is most of the answer. -->
+                                            <span class="shrink-0 w-9 h-9 rounded-full overflow-hidden
+                                                         bg-surface-container flex items-center justify-center">
+                                                <img x-show="personById(swap.otherId) && personById(swap.otherId).photoUrl"
+                                                     :src="personById(swap.otherId) && personById(swap.otherId).photoUrl"
+                                                     alt="" loading="lazy" class="w-full h-full"
+                                                     :style="photoStyle(personById(swap.otherId))" />
+                                                <span x-show="!(personById(swap.otherId) && personById(swap.otherId).photoUrl)"
+                                                      class="font-headline-lg text-[13px] text-on-surface-variant"
+                                                      x-text="initialsOf(personById(swap.otherId))"></span>
+                                            </span>
+                                            <div class="text-[15px] text-on-surface" x-text="swap.headline"></div>
+                                        </div>
+                                        <p class="mt-1 font-serif text-[15.5px] leading-[1.45] text-on-surface-variant"
+                                           x-text="swap.detail"></p>
+                                        <!-- Whose date this is, said in so many words: the
+                                             same line means your place on one card and
+                                             theirs on the next. -->
+                                        <div x-show="!group.mine" class="mt-1 text-[12px] text-on-surface-variant">
+                                            <span class="font-semibold text-on-surface" x-text="swap.placeLabel"></span> ·
+                                            <span x-text="swap.eventName"></span> ·
+                                            <span x-text="roleNameFor(swap.roleName)"></span> ·
+                                            <span x-text="longDateOf(swap.date)"></span>
+                                        </div>
+                                        <!-- What else you have that day, before you answer
+                                             an ask to cover: Away, then each place you hold
+                                             in whatever state. Facts, not a verdict — a
+                                             morning place and an evening one may both work. -->
+                                        <ul x-show="swap.kind === 'ask' && alsoThatDay(swap).length"
+                                            class="mt-2.5 flex flex-col gap-1 rounded-md bg-warning/10 px-3 py-2">
+                                            <template x-for="line in alsoThatDay(swap)" :key="line.text">
+                                                <li class="flex items-start gap-2 text-[12.5px] leading-[1.45] text-on-surface">
+                                                    <span class="material-symbols-outlined text-[16px] text-warning mt-[1px]" aria-hidden="true"
+                                                          x-text="line.kind === 'away' ? 'flight' : 'event_busy'"></span>
+                                                    <span x-text="line.text"></span>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                        <!-- What you are being asked to take on (MS-222).
+                                             Somebody has asked you personally, and this may
+                                             be a Role you have never done — which is why
+                                             they asked. -->
+                                        <p x-show="descriptionFor(swap.roleName)"
+                                           class="mt-1.5 font-serif text-[13.5px] leading-[1.45] text-on-surface-variant"
+                                           x-text="descriptionFor(swap.roleName)"></p>
 
-                            <div class="mt-3.5 flex flex-wrap gap-2">
-                                <!-- Replying and refusing are the same weight,
-                                     for the same reason Confirm and Decline are:
-                                     a screen that makes yes prettier than no
-                                     collects agreements people cannot keep. -->
-                                <button x-show="swap.can.offer" type="button"
-                                        @click="openReply(swap)"
-                                        class="press min-h-[44px] px-[18px] rounded-lg border border-outline-variant
-                                               text-on-surface text-[11.5px] uppercase tracking-[.12em]">
-                                    Answer
-                                </button>
-                                <button x-show="swap.can.accept" type="button"
-                                        @click="openChoose(swap)"
-                                        class="press min-h-[44px] px-[18px] rounded-lg border border-outline-variant
-                                               text-on-surface text-[11.5px] uppercase tracking-[.12em]">
-                                    See what they offered
-                                </button>
-                                <button x-show="swap.can.refuse" type="button"
-                                        :disabled="busy" @click="refuseSwap(swap)"
-                                        class="press min-h-[44px] px-[18px] rounded-lg border border-outline-variant
-                                               flex items-center gap-2 disabled:opacity-50
-                                               text-on-surface text-[11.5px] uppercase tracking-[.12em]"
-                                        :style="busy === swap.id ? 'opacity: 1' : ''">
-                                    <template x-if="busy === swap.id"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
-                                    No
-                                </button>
-                            </div>
+                                        <div class="mt-3.5 flex flex-wrap gap-2">
+                                            <!-- Replying and refusing are the same weight,
+                                                 for the same reason Confirm and Decline are:
+                                                 a screen that makes yes prettier than no
+                                                 collects agreements people cannot keep. -->
+                                            <button x-show="swap.can.offer" type="button"
+                                                    @click="openReply(swap)"
+                                                    class="press min-h-[44px] px-[18px] rounded-lg border border-outline-variant
+                                                           text-on-surface text-[11.5px] uppercase tracking-[.12em]">
+                                                Answer
+                                            </button>
+                                            <button x-show="swap.can.accept" type="button"
+                                                    @click="openChoose(swap)"
+                                                    class="press min-h-[44px] px-[18px] rounded-lg border border-outline-variant
+                                                           text-on-surface text-[11.5px] uppercase tracking-[.12em]">
+                                                See what they offered
+                                            </button>
+                                            <button x-show="swap.can.refuse" type="button"
+                                                    :disabled="busy" @click="refuseSwap(swap)"
+                                                    class="press min-h-[44px] px-[18px] rounded-lg border border-outline-variant
+                                                           flex items-center gap-2 disabled:opacity-50
+                                                           text-on-surface text-[11.5px] uppercase tracking-[.12em]"
+                                                    :style="busy === swap.id ? 'opacity: 1' : ''">
+                                                <template x-if="busy === swap.id"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
+                                                No
+                                            </button>
+                                        </div>
+                                        </div>
+                                    </template>
+                                    <!-- Somebody you asked who has not answered
+                                         yet: a quiet line, the same as below. -->
+                                    <template x-if="!swap.waitingOnYou">
+                                        <div class="flex flex-col md:flex-row md:items-center gap-2 md:gap-4
+                                                    px-[18px] py-3.5 border-b border-outline-variant last:border-b-0">
+                                            <div class="flex-grow min-w-0">
+                                                <div class="text-[14.5px] text-on-surface" x-text="swap.headline"></div>
+                                                <div x-show="!group.mine" class="text-[12px] text-on-surface-variant mt-[2px]">
+                                                    <span x-text="swap.placeLabel"></span> ·
+                                                    <span x-text="roleNameFor(swap.roleName)"></span> ·
+                                                    <span x-text="longDateOf(swap.date)"></span>
+                                                </div>
+                                                <div x-show="swap.textLine" class="text-[12px] text-on-surface-variant mt-[2px]"
+                                                     x-text="swap.textLine"></div>
+                                            </div>
+                                            <button x-show="swap.can.withdraw" type="button"
+                                                    :disabled="busy" @click="withdrawSwap(swap)"
+                                                    class="press shrink-0 self-start md:self-auto min-h-[40px] px-4 rounded-lg border border-outline-variant
+                                                           flex items-center gap-2 disabled:opacity-50
+                                                           text-on-surface-variant text-[11px] uppercase tracking-[.12em]"
+                                                    :style="busy === swap.id ? 'opacity: 1' : ''">
+                                                <template x-if="busy === swap.id"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
+                                                <span x-text="busy === swap.id ? 'Taking it back' : 'Take it back'"></span>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
                         </div>
                     </template>
                 </div>
@@ -627,29 +693,49 @@
         <template x-if="waitingOnThem.length">
             <div>
                 <div class="text-[11px] uppercase tracking-[.14em] text-on-surface-variant">Waiting on them</div>
-                <div class="mt-2 bg-surface-container-lowest border border-outline-variant rounded-lg overflow-hidden">
-                    <template x-for="swap in waitingOnThem" :key="swap.key">
-                        <div class="flex flex-col md:flex-row md:items-center gap-2 md:gap-4
-                                    px-[18px] py-3.5 border-b border-outline-variant last:border-b-0">
-                            <div class="flex-grow min-w-0">
-                                <div class="text-[14.5px] text-on-surface" x-text="swap.headline"></div>
-                                <div class="text-[12px] text-on-surface-variant mt-[2px]">
-                                    <span x-text="swap.placeLabel"></span> ·
-                                    <span x-text="roleNameFor(swap.roleName)"></span> ·
-                                    <span x-text="longDateOf(swap.date)"></span>
+                <div class="mt-2 flex flex-col gap-2.5">
+                    <template x-for="group in waitingOnThem" :key="group.key">
+                        <div class="bg-surface-container-lowest border border-outline-variant rounded-lg overflow-hidden">
+                            <!-- ⚠ ONE CARD PER PLACE OF YOURS, however many people
+                                 you asked about it: one place looking for
+                                 somebody is one swap. The place is said once,
+                                 here; each line below is one person. -->
+                            <div x-show="group.mine"
+                                 class="px-[18px] pt-3.5 pb-3 border-b border-outline-variant bg-surface-container-low/40">
+                                <div class="text-[15px] font-semibold text-on-surface">
+                                    <span x-text="roleNameFor(group.roleName)"></span> ·
+                                    <span x-text="longDateOf(group.date)"></span>
                                 </div>
-                                <div x-show="swap.textLine" class="text-[12px] text-on-surface-variant mt-[2px]"
-                                     x-text="swap.textLine"></div>
+                                <div class="mt-0.5 text-[12px] text-on-surface-variant">
+                                    <span class="font-semibold text-on-surface">Your date</span> ·
+                                    <span x-text="group.eventName"></span> ·
+                                    <span x-text="group.rows.length === 1 ? 'with 1 person' : 'with ' + group.rows.length + ' people'"></span>
+                                </div>
                             </div>
-                            <button x-show="swap.can.withdraw" type="button"
-                                    :disabled="busy" @click="withdrawSwap(swap)"
-                                    class="press shrink-0 self-start md:self-auto min-h-[40px] px-4 rounded-lg border border-outline-variant
-                                           flex items-center gap-2 disabled:opacity-50
-                                           text-on-surface-variant text-[11px] uppercase tracking-[.12em]"
-                                    :style="busy === swap.id ? 'opacity: 1' : ''">
-                                <template x-if="busy === swap.id"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
-                                <span x-text="busy === swap.id ? 'Taking it back' : 'Take it back'"></span>
-                            </button>
+                            <template x-for="swap in group.rows" :key="swap.key">
+                                <div class="flex flex-col md:flex-row md:items-center gap-2 md:gap-4
+                                            px-[18px] py-3.5 border-b border-outline-variant last:border-b-0">
+                                    <div class="flex-grow min-w-0">
+                                        <div class="text-[14.5px] text-on-surface" x-text="swap.headline"></div>
+                                        <div x-show="!group.mine" class="text-[12px] text-on-surface-variant mt-[2px]">
+                                            <span x-text="swap.placeLabel"></span> ·
+                                            <span x-text="roleNameFor(swap.roleName)"></span> ·
+                                            <span x-text="longDateOf(swap.date)"></span>
+                                        </div>
+                                        <div x-show="swap.textLine" class="text-[12px] text-on-surface-variant mt-[2px]"
+                                             x-text="swap.textLine"></div>
+                                    </div>
+                                    <button x-show="swap.can.withdraw" type="button"
+                                            :disabled="busy" @click="withdrawSwap(swap)"
+                                            class="press shrink-0 self-start md:self-auto min-h-[40px] px-4 rounded-lg border border-outline-variant
+                                                   flex items-center gap-2 disabled:opacity-50
+                                                   text-on-surface-variant text-[11px] uppercase tracking-[.12em]"
+                                            :style="busy === swap.id ? 'opacity: 1' : ''">
+                                        <template x-if="busy === swap.id"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
+                                        <span x-text="busy === swap.id ? 'Taking it back' : 'Take it back'"></span>
+                                    </button>
+                                </div>
+                            </template>
                         </div>
                     </template>
                 </div>

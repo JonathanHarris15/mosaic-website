@@ -162,8 +162,53 @@
         return 'scheduled';
     }
 
+    // ── What else you have that day ─────────────────────────────────────────
+    //
+    // Somebody asks you to cover their place. Before you answer, the card says
+    // what you already have on that date: being Away (ADR-0023), then each place
+    // you hold, whatever its state. Facts only — whether two things clash is the
+    // reader's call (a morning place and an evening one may both be fine).
+    //
+    //   date, occurrenceId — the place you are being asked to take.
+    //   commitments        — your rows, each with `roleName` (or label / slug).
+    //   away               — whether you said you are Away that day. The page
+    //                        asks AwayCore.isAwayOn; this only words it.
+    /**
+     * @param {{date: string, occurrenceId?: ?string, commitments?: Array<*>, away?: boolean}} spec
+     * @return {Array<{kind: string, text: string}>}
+     */
+    function alsoThatDay(spec) {
+        const s = spec || {};
+        if (!s.date) return [];
+        const out = [];
+        if (s.away === true) {
+            out.push({ kind: 'away', text: 'You marked yourself away that day.' });
+        }
+        (s.commitments || []).forEach(r => {
+            if (!r || r.date !== s.date) return;
+            const role = r.roleName || r.label || r.roleSlug || 'a Role';
+            const where = r.occurrenceId && r.occurrenceId === s.occurrenceId
+                ? ' at this same Event.'
+                : ' at ' + (r.eventName || 'another Event') + ' that day.';
+            if (r.liturgical === true) {
+                out.push({ kind: 'booklet', text: 'You are on the booklet as ' + role + where });
+            } else if (r.state === Core.STATES.CONFIRMED) {
+                out.push({ kind: 'confirmed', text: 'You confirmed ' + role + where });
+            } else if (r.state === Core.STATES.DECLINED) {
+                out.push({ kind: 'declined', text: 'You declined ' + role + where });
+            } else {
+                out.push({
+                    kind: 'pending',
+                    text: 'You have ' + role + where.replace(/\.$/, ', not confirmed yet.'),
+                });
+            }
+        });
+        return out;
+    }
+
     const CommitmentsCore = {
         commitmentsFor,
+        alsoThatDay,
         openingTab,
         tabNamed,
         TABS,
