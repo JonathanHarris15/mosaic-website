@@ -246,3 +246,26 @@ test('a declined Commitment carries whether it is off the open list', () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].quiet, true);
 });
+
+// ── Which tab the page opens on ──────────────────────────────────────────────
+//
+// Pending, Scheduled, Swaps. The page opens where something wants you, so a
+// text about a swap does not land you on a list of answered Sundays.
+
+test('a link that names a tab opens that tab', () => {
+    assert.strictEqual(Commitments.openingTab({ hash: '#swaps', unanswered: 3 }), 'swaps');
+    assert.strictEqual(Commitments.openingTab({ hash: '#scheduled', unanswered: 3 }), 'scheduled');
+});
+
+test('a link naming no real tab is ignored', () => {
+    assert.strictEqual(Commitments.openingTab({ hash: '#nonsense', unanswered: 1 }), 'pending');
+});
+
+test('with nothing named it opens where an answer is wanted, places before swaps', () => {
+    assert.strictEqual(Commitments.openingTab({ unanswered: 2, swapsWaiting: 1 }), 'pending');
+    assert.strictEqual(Commitments.openingTab({ unanswered: 0, swapsWaiting: 1 }), 'swaps');
+});
+
+test('with nothing wanting you it opens on what you are down for', () => {
+    assert.strictEqual(Commitments.openingTab({}), 'scheduled');
+});

@@ -867,7 +867,10 @@
     // One row per open problem, in plain sentences. Both kinds come from the
     // same place so the rail cannot disagree with the calendar cells.
 
-    function needsSorting(occurrences, people) {
+    // `roleDefinitions` for the same reason as the card: a Role keeps the slug
+    // it was first saved under when it is renamed, so the slug is no name.
+    /** @param {Array<any>} occurrences @param {Array<any>} people @param {Array<any>=} roleDefinitions */
+    function needsSorting(occurrences, people, roleDefinitions) {
         const rows = [];
         (occurrences || []).forEach(o => {
             ((o && o.assignments) || []).forEach(a => {
@@ -877,7 +880,8 @@
                     occurrenceId: o.id,
                     icon: 'error',
                     sentence: nameOf(people, a.personId) + ' declined ' +
-                        (a.label || a.roleSlug) + '. The place still needs someone.',
+                        (a.label || roleNameOf(a.roleSlug, roleDefinitions)) +
+                        '. The place still needs someone.',
                 });
             });
 
@@ -944,6 +948,7 @@
         openPlaces,
         placesToFillLabel,
         needsSorting,
+        roleNameOf,
     };
 
     if (typeof module !== 'undefined' && module.exports) {

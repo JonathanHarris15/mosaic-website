@@ -112,10 +112,19 @@
             declining: null,  // decline: quietly, or ask the church?
             picked: [],
 
+            // The tab somebody picked, or one a link named (`#swaps`). Null
+            // until then, so the page can open where something wants you once
+            // the commitments and swaps have arrived.
+            chosenTab: /** @type {string|null} */ (null),
+
             // ── Boot ─────────────────────────────────────────────────────────
 
             async init() {
                 this.pinSheetsToViewport();
+                this.chosenTab = Commitments.tabNamed(location.hash);
+                window.addEventListener('hashchange', () => {
+                    this.chosenTab = Commitments.tabNamed(location.hash) || this.chosenTab;
+                });
                 this.rank = await this.resolveRank();
                 await this.load();
             },
@@ -362,6 +371,22 @@
             get isEmpty() { return !this.loading && !this.rows.length; },
             get hasUnanswered() { return this.unanswered.length > 0; },
             get hasSettled() { return this.settled.length > 0; },
+
+            // ── Tabs: Pending · Scheduled · Swaps ────────────────────────────
+
+            get tab() {
+                return this.chosenTab || Commitments.openingTab({
+                    unanswered: this.unanswered.length,
+                    swapsWaiting: this.needsYou.length,
+                });
+            },
+
+            // The tab goes in the address so a reload, or Back from the
+            // Calendar, lands on the same one.
+            selectTab(name) {
+                this.chosenTab = name;
+                try { history.replaceState(null, '', '#' + name); } catch (e) { /* file:// */ }
+            },
 
             get headline() {
                 const n = this.unanswered.length;
@@ -782,8 +807,11 @@
 
             // Changing your mind puts the row back among the unanswered, which
             // is the honest place for it: it is a thing wanting an answer again.
+            // Change reopens the question, so the row leaves Scheduled for
+            // Pending. Follow it there — left behind, it simply vanished.
             change(row) {
                 this.setRowState(row.key, Core.STATES.PENDING);
+                this.selectTab('pending');
             },
 
             say(message) {

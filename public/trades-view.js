@@ -215,6 +215,24 @@
         return TEXT_LINES[status] || null;
     }
 
+    // Which kind of "waiting on you" a row is. Both want your answer and they
+    // mean opposite things: somebody answering YOUR ask (the date is yours,
+    // the one you would give away) and somebody asking YOU (the date is
+    // theirs, the one you would take on). Read side by side as the same card,
+    // so the screen marks them apart. Null for a row that is not your move.
+    const KINDS = Object.freeze({
+        answer: { label: 'Answer to your ask', icon: 'swap_horiz' },
+        ask: { label: 'Asking you to cover', icon: 'front_hand' },
+    });
+
+    /** @param {*} trade @param {string} personId @return {?string} */
+    function kindOf(trade, personId) {
+        const holder = trade.holderId === personId;
+        if (trade.state === Core.STATES.OFFERED && holder) return 'answer';
+        if (trade.state === Core.STATES.INVITED && !holder) return 'ask';
+        return null;
+    }
+
     // One Trade as a row. `today` decides whether it is still live at all.
     /**
      * @param {*} trade
@@ -226,6 +244,7 @@
         const personId = opts.personId;
         const waiting = Core.waitingOn(trade);
         const words = wordingFor(trade, personId, opts.nameOf);
+        const kind = kindOf(trade, personId);
 
         return {
             id: trade.id,
@@ -237,6 +256,12 @@
             over: waiting === null,
             headline: words.headline,
             detail: words.detail,
+            kind: kind,
+            kindLabel: kind ? KINDS[kind].label : null,
+            kindIcon: kind ? KINDS[kind].icon : null,
+            // The Trade's place is always the holder's — so from the holder's
+            // end it is yours, and from the other end it is theirs.
+            placeLabel: trade.holderId === personId ? 'Your date' : 'Their date',
             can: actionsFor(trade, personId),
             offered: trade.offered || [],
             assignment: trade.assignment,
