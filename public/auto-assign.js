@@ -103,7 +103,12 @@
             history: [],
             existing: {},           // date → assignments already there
             occurrences: {},        // date → the occurrence, for its one-off jobs
-            liturgical: {},         // date → [{ personId, roleSlug }]
+            // A Sunday's service records as stored (date → record), and the
+            // church's Liturgy catalog that says which prayers each has. The
+            // draft holds its own edits of them (draft.liturgy, MS-831).
+            liturgyServices: {},
+            liturgyCatalog: null,
+            liturgyFailed: [],      // Sundays whose liturgy did not save on accept
             drafting: false,
 
             draft: null,
@@ -510,7 +515,8 @@
                     // own word and then had it pointed out is a draft the editor
                     // has to redo by hand.
                     await this.loadAway();
-                    this.draft = Loop.draft(this.draftOptions());
+                    this.draft = null;
+                    this.draft = this.withLiturgy(Loop.draft(this.draftOptions()));
                     this.byHand = false;
                     this.displaced = [];
                     // Out is about a range of dates; a new range is a new
@@ -558,7 +564,8 @@
                     // nothing here seats anybody. It is read anyway: the editor
                     // is about to, and the screen has to be able to say so.
                     await this.loadAway();
-                    this.draft = Loop.blank(this.draftOptions());
+                    this.draft = null;
+                    this.draft = this.withLiturgy(Loop.blank(this.draftOptions()));
                     this.byHand = true;
                     this.displaced = [];
                     this.out = {};
@@ -701,16 +708,66 @@
             },
 
             // Liturgy is fields on the Service document rather than Assignments,
-            // so it cannot come back with the roster and has to be read per date.
-            // Only a Sunday has any.
+            // so it cannot come back with the roster and has to be read from
+            // the services. Only a Sunday has any. A refused read is nobody on
+            // the liturgy, never a failed draft.
             async loadLiturgy(dates) {
-                this.liturgical = {};
-                if (this.seriesId !== Core.SUNDAY_SERVICE_ID) return;
+                this.liturgyServices = {};
+                if (!this.isSunday || !dates.length) return;
 
-                const holders = await Promise.all(dates.map(date =>
-                    Store.loadLiturgicalHolders(db, date).catch(() => [])
-                ));
-                dates.forEach((date, i) => { this.liturgical[date] = holders[i] || []; });
+                const [services, catalog] = await Promise.all([
+                    Store.loadServices(db, dates[0], dates[dates.length - 1]).catch(() => []),
+                    window.LiturgyOrderStore
+                        ? window.LiturgyOrderStore.loadCatalog(db).catch(() => null)
+                        : Promise.resolve(null),
+                ]);
+                const byDate = {};
+                services.forEach(s => { byDate[s.date] = s; });
+                dates.forEach(date => { this.liturgyServices[date] = byDate[date] || {}; });
+                this.liturgyCatalog = catalog;
+            },
+
+            get isSunday() {
+                return this.seriesId === Core.SUNDAY_SERVICE_ID;
+            },
+
+            // The liturgy is the Order of Service's to change, so it is
+            // editable here with the same permission (services.builder.edit).
+            get canEditLiturgy() {
+                return !!(window.AccessCore && this.account
+                    && window.AccessCore.canFixSundayService(this.account));
+            },
+
+            // A draft, carrying the Sunday liturgy as it stands now — and the
+            // edits the draft it replaces had made to it, which a redraw keeps.
+            withLiturgy(next) {
+                if (!this.isSunday || !next) return next;
+                const carried = this.draft && this.draft.liturgy;
+                return Edit.rebaseLiturgy(
+                    Object.assign({}, next, carried ? { liturgy: carried } : {}), this.liturgyServices);
+            },
+
+            // Who holds liturgy on a date: the draft's version once there is
+            // one, so somebody dragged onto Preacher is busy for that Sunday.
+            liturgicalAt(date) {
+                if (!this.isSunday) return [];
+                return this.draft && this.draft.liturgy
+                    ? Edit.liturgicalHolders(this.draft, date, this.liturgyCatalog)
+                    : Core.liturgicalHolders(this.liturgyServices[date] || {}, this.liturgyCatalog);
+            },
+
+            // The double-booking Warning on a liturgy card (MS-830): the
+            // draft's own seats that date are the roster.
+            liturgyWarning(date, place, personId) {
+                const day = ((this.draft && this.draft.dates) || []).filter(d => d.date === date)[0];
+                const clashes = Core.placeClashes({
+                    personId: personId,
+                    place: place,
+                    service: Edit.liturgyAt(this.draft, date),
+                    roster: (day && day.seats) || [],
+                    catalog: this.liturgyCatalog,
+                });
+                return Core.clashSentence(clashes, slug => this.roleName(slug)) || null;
             },
 
             // ── Wiring the loop ──────────────────────────────────────────────
@@ -783,7 +840,7 @@
                     // over somebody's own word.
                     awayOn: date => this.awayOn(date),
                     liturgicalSlugs: Roles.LITURGICAL_SLUGS,
-                    liturgicalHoldersFor: date => (this.liturgical[date] || []).map(h => h.personId),
+                    liturgicalHoldersFor: date => this.liturgicalAt(date).map(h => h.personId),
                     relationships: this.relationships,
                     groups: this.groups,
                 };
@@ -838,7 +895,7 @@
                         people: this.people,
                         relationships: this.relationships,
                         groups: this.groups,
-                        liturgicalHolders: this.liturgical[day.date] || [],
+                        liturgicalHolders: this.liturgicalAt(day.date),
                         crossRoleRules: this.crossRoleRules,
                     });
 
@@ -877,7 +934,16 @@
                             w.roleSlug === roleSlug && w.slotId === slotId
                         ))[0] || null
                     ),
-                    liturgicalAt: date => this.liturgical[date] || [],
+                    liturgicalAt: date => this.liturgicalAt(date),
+                    // One row per liturgical Role on a Sunday (MS-831).
+                    liturgyPlacesAt: (this.isSunday && this.draft.liturgy)
+                        ? date => {
+                            const now = Edit.liturgyAt(this.draft, date);
+                            return now ? Core.liturgyPlaces(now, this.liturgyCatalog) : null;
+                        }
+                        : null,
+                    liturgyEditable: this.canEditLiturgy,
+                    liturgyWarningAt: (date, place, personId) => this.liturgyWarning(date, place, personId),
                     oneOffsAt: date => ((this.occurrences[date] || {}).oneOffRoles) || [],
                     oneOffPeopleAt: date => (this.existing[date] || []).filter(a => a.oneOffId),
                     reasonText: (detail, ctx) => this.reasonWords(detail, ctx),
@@ -915,7 +981,31 @@
             // ── The range strip ──────────────────────────────────────────────
 
             get columns() { return (this.grid && this.grid.columns) || []; },
-            get rows() { return (this.grid && this.grid.rows) || []; },
+            // Folded, the liturgy rows give way to the one line of names.
+            get rows() {
+                const rows = (this.grid && this.grid.rows) || [];
+                if (this.liturgyOpen || !this.grid || !this.grid.liturgyRows.length) return rows;
+                return [this.grid.liturgy].concat(rows.filter(r => r.kind !== 'liturgy'));
+            },
+
+            // Where a place is, as the edit core reads it — liturgy included.
+            placeRef(date, place) {
+                return {
+                    date: date,
+                    roleSlug: place.roleSlug,
+                    slotId: place.slotId,
+                    oneOffId: place.oneOffId || null,
+                    liturgy: !!place.liturgy,
+                    key: place.key || null,
+                    index: (typeof place.index === 'number') ? place.index : null,
+                };
+            },
+
+            // A liturgy place takes a card only from an editor who may change
+            // the order of service.
+            canDropOn(place) {
+                return !place.liturgy || this.canEditLiturgy;
+            },
 
             // Alpine cannot bind x-ref dynamically, so the column is found by
             // attribute. `block: 'nearest'` keeps the vertical scroll where the
@@ -1087,6 +1177,7 @@
 
             dragOver(key, date, place) {
                 if (!this.dragging) return;
+                if (place && !this.canDropOn(place)) return;
                 if (this.over === key) return;      // dragover fires constantly
                 this.over = key;
                 this.aimAt(date, place);
@@ -1113,7 +1204,7 @@
                 return Edit.canSwap(this.draft, {
                     personId: held.personId,
                     from: held.from,
-                    to: { date: date, roleSlug: place.roleSlug, slotId: place.slotId },
+                    to: this.placeRef(date, place),
                 }) ? 'swap' : 'displace';
             },
 
@@ -1246,6 +1337,8 @@
                 this.clearDwell();
                 if (!held || !this.draft) return;
                 this.dragging = null;
+                if (!this.canDropOn(place)) return;
+                const nameOf = id => this.personName(id);
 
                 // A trade, if that is what was on offer when they let go. It
                 // re-checks rather than trusting the hover: the answer is the
@@ -1255,12 +1348,8 @@
                     const traded = Edit.swap(this.draft, {
                         personId: held.personId,
                         from: held.from,
-                        to: {
-                            date: date,
-                            roleSlug: place.roleSlug,
-                            slotId: place.slotId,
-                            oneOffId: place.oneOffId || null,
-                        },
+                        to: this.placeRef(date, place),
+                        nameOf: nameOf,
                     });
                     if (traded.swapped) {
                         this.draft = traded.draft;
@@ -1275,12 +1364,8 @@
                 const result = Edit.place(this.draft, {
                     personId: held.personId,
                     from: held.from,
-                    to: {
-                        date: date,
-                        roleSlug: place.roleSlug,
-                        slotId: place.slotId,
-                        oneOffId: place.oneOffId || null,
-                    },
+                    to: this.placeRef(date, place),
+                    nameOf: nameOf,
                 });
 
                 this.draft = result.draft;
@@ -1503,7 +1588,7 @@
                             this.roleDefinitions.filter(d => d.slug === x.roleSlug)[0]
                         ),
                     }))
-                    .concat((this.liturgical[s.date] || []).map(h => ({
+                    .concat(this.liturgicalAt(s.date).map(h => ({
                         personId: h.personId, roleSlug: h.roleSlug, allowsAnotherRole: false,
                     })));
 
@@ -1994,7 +2079,10 @@
 
             resumeDraft() {
                 if (!this.offered || this.offerStale.length) return;
-                this.draft = this.offered.draft;
+                // Laid over the Sundays as they stand now, so a preacher the
+                // order of service has changed since is not resurrected.
+                this.draft = null;
+                this.draft = this.withLiturgy(Object.assign({}, this.offered.draft));
                 this.displaced = this.offered.displaced || [];
                 this.nudges = this.offered.nudges || {};
                 // `read()` normalises legacy `away` → `out` once (MS-803).
@@ -2137,6 +2225,20 @@
                         // place is new, rather than a row copied from elsewhere.
                         actor: { actorUid: (auth.currentUser && auth.currentUser.uid) || null, at: new Date().toISOString() },
                     });
+                    // The liturgy is the Sundays' own service records, not
+                    // the roster (ADR-0018 §2): one write per Sunday changed.
+                    // One that fails is named, not hidden — the roster above
+                    // has landed either way.
+                    this.liturgyFailed = [];
+                    const today = Dates.todayStr();
+                    for (const change of Edit.liturgyChanges(this.draft)) {
+                        try {
+                            await Store.saveLiturgy(db, change.date, change.patch, { today: today });
+                        } catch (e) {
+                            console.error('Could not save the liturgy for ' + change.date + ':', e);
+                            this.liturgyFailed.push(change.date);
+                        }
+                    }
                     this.accepted = out;
                     this.forgetDraft();
                 } catch (e) {
@@ -2170,7 +2272,7 @@
             // from the history as it stands now.
             redraftAll() {
                 if (!this.draft) return;
-                this.draft = Loop.draft(this.draftOptions());
+                this.draft = this.withLiturgy(Loop.draft(this.draftOptions()));
                 // Every date on it has now been drafted, so the header stops
                 // calling it a grid the editor filled in. Re-drafting from ONE
                 // column does not clear it — the columns before that one are

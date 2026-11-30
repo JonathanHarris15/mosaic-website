@@ -39,12 +39,109 @@
 // somebody who had CONFIRMED one Role into a different one does not carry
 // their yes across — they never agreed to the new job (ADR-0018 §5).
 //
+// ── Liturgy (MS-831) ────────────────────────────────────────────────────────
+//
+// On a Sunday the draft also holds that Sunday's liturgy — Service Leader,
+// Preacher, Music Leader, Music Helpers, Prayer — as `draft.liturgy[date]`:
+// `{ was, now }`, the Sunday as it stood when the draft opened and as the
+// editor has left it. A liturgical place is dragged onto exactly like a
+// Servant one, but it is NEVER a seat: it is the Service's own fields, and
+// accepting writes the difference to them, not an Assignment (ADR-0018 §2).
+// A place says it is liturgy with `liturgy: true`, plus the `key` (prayer)
+// or `index` (helper) EventsOccurrenceCore.liturgyPatch reads.
+//
 // Loaded as a classic <script> (window.AutoAssignEditCore) and exported for Node.
 
 (function (global) {
     'use strict';
 
+    const Occ = (typeof require !== 'undefined' && typeof module !== 'undefined' && module.exports)
+        ? require('./events-occurrence-core.js')
+        : global.EventsOccurrenceCore;
+
     const keyOf = place => String(place.roleSlug) + '|' + String(place.slotId);
+
+    // ── The draft's liturgy ──────────────────────────────────────────────────
+
+    const NOBODY = Object.freeze({ id: null, name: '' });
+
+    function liturgyAt(draft, date) {
+        const entry = ((draft && draft.liturgy) || {})[date];
+        return entry ? entry.now : null;
+    }
+
+    function withLiturgyAt(draft, date, now) {
+        const all = Object.assign({}, (draft && draft.liturgy) || {});
+        all[date] = Object.assign({}, all[date], { now: now });
+        return Object.assign({}, draft, { liturgy: all });
+    }
+
+    // A cleared Music Helper is left as a hole while a move is in flight, so
+    // the places after it keep their numbers; this closes the holes after.
+    function tidy(draft, dates) {
+        let next = draft;
+        dates.forEach(date => {
+            const now = liturgyAt(next, date);
+            if (!now || !Array.isArray(now.musicHelpers)) return;
+            const kept = now.musicHelpers.filter(h => h && (h.id || h.name));
+            if (kept.length !== now.musicHelpers.length) {
+                next = withLiturgyAt(next, date, Object.assign({}, now, { musicHelpers: kept }));
+            }
+        });
+        return next;
+    }
+
+    function liturgyPut(draft, place, person) {
+        const now = liturgyAt(draft, place.date);
+        if (!now) return draft;
+        return withLiturgyAt(draft, place.date,
+            Occ.applyLiturgyPatch(now, Occ.liturgyPatch(now, place, person)));
+    }
+
+    // Who the draft has in a liturgical place, shaped like a seat.
+    function liturgySeat(draft, place) {
+        const who = Occ.liturgyHolderAt(liturgyAt(draft, place.date), place);
+        return (who && who.id)
+            ? { personId: who.id, roleSlug: place.roleSlug, slotId: place.slotId }
+            : null;
+    }
+
+    // Everyone the draft has in this Sunday's liturgy — who fairness must
+    // leave out of the Servant Roles that date, and who the warnings read.
+    function liturgicalHolders(draft, date, catalog) {
+        const now = liturgyAt(draft, date);
+        return now ? Occ.liturgicalHolders(now, catalog) : [];
+    }
+
+    // The draft's liturgy laid over the Sundays as they stand NOW (`services`:
+    // date → service record). A fresh draft starts from them untouched; a
+    // draft picked back up keeps the editor's own changes but takes whatever
+    // the order of service has changed since everywhere else — so it never
+    // shows, or reasons from, a preacher who has since been replaced.
+    function rebaseLiturgy(draft, services) {
+        const old = (draft && draft.liturgy) || {};
+        const all = {};
+        Object.keys(services || {}).forEach(date => {
+            const fresh = Occ.liturgyOf(services[date]);
+            const mine = old[date] ? Occ.liturgyChanges(old[date].was, old[date].now) : {};
+            all[date] = { was: fresh, now: Occ.applyLiturgyPatch(fresh, mine) };
+        });
+        return Object.assign({}, draft, { liturgy: all });
+    }
+
+    // What accepting has to write: one liturgy patch per Sunday the editor
+    // changed, against the Sunday as it stood when the draft opened — so a
+    // field somebody else changed meanwhile, and nobody touched here, is left
+    // as they left it.
+    function liturgyChanges(draft) {
+        const out = [];
+        const all = (draft && draft.liturgy) || {};
+        Object.keys(all).sort().forEach(date => {
+            const patch = Occ.liturgyChanges(all[date].was, all[date].now);
+            if (Object.keys(patch).length) out.push({ date: date, patch: patch });
+        });
+        return out;
+    }
 
     const sameSeat = (seat, place) => (
         seat.roleSlug === place.roleSlug && String(seat.slotId) === String(place.slotId)
@@ -67,6 +164,7 @@
     }
 
     function seatAt(draft, place) {
+        if (place.liturgy) return liturgySeat(draft, place);
         const day = dayAt(draft, place.date);
         if (!day) return null;
         return (day.seats || []).filter(seat => sameSeat(seat, place))[0] || null;
@@ -91,7 +189,10 @@
     // ⚠ ONE PERSON, ONE PLACE PER ROLE, PER DATE. Without this, dragging
     // somebody onto a second place in the SAME Role leaves them in both and the
     // rota asks one person to be in two spots at once.
-    function withPersonIn(draft, place, personId) {
+    function withPersonIn(draft, place, personId, nameOf) {
+        if (place.liturgy) {
+            return liturgyPut(draft, place, { id: personId, name: nameOf ? nameOf(personId) : '' });
+        }
         const day = dayAt(draft, place.date);
         if (!day) return draft;
 
@@ -107,6 +208,20 @@
     // Clear a place. Returns the draft and whoever was in it — the caller
     // decides whether that person is displaced or simply gone.
     function clear(draft, place) {
+        const out = clearKeepingHoles(draft, place);
+        return { draft: tidy(out.draft, [place.date]), removed: out.removed };
+    }
+
+    function clearKeepingHoles(draft, place) {
+        if (place.liturgy) {
+            const seat = liturgySeat(draft, place);
+            const who = Occ.liturgyHolderAt(liturgyAt(draft, place.date), place);
+            if (!who) return { draft: draft, removed: null };
+            return {
+                draft: liturgyPut(draft, place, NOBODY),
+                removed: seat ? { personId: seat.personId, date: place.date } : null,
+            };
+        }
         const day = dayAt(draft, place.date);
         if (!day) return { draft: draft, removed: null };
 
@@ -145,16 +260,18 @@
         // Out of the old place first, so a move WITHIN one date cannot leave a
         // copy behind — and so a swap onto the seat they just left works.
         if (m.from && m.from.date) {
-            next = clear(next, m.from).draft;
+            next = clearKeepingHoles(next, m.from).draft;
         }
 
-        const target = clear(next, m.to);
+        const target = clearKeepingHoles(next, m.to);
         next = target.draft;
 
         if (!dayAt(next, m.to.date)) return { draft: draft, displaced: null };
+        if (m.to.liturgy && !liturgyAt(next, m.to.date)) return { draft: draft, displaced: null };
 
+        const dates = (m.from && m.from.date) ? [m.from.date, m.to.date] : [m.to.date];
         return {
-            draft: withPersonIn(next, m.to, m.personId),
+            draft: tidy(withPersonIn(next, m.to, m.personId, m.nameOf), dates),
             // Somebody knocked out by their own move is not displaced — they
             // are just where they went.
             displaced: (target.removed && target.removed.personId !== m.personId)
@@ -168,6 +285,15 @@
     // Whether this person already sits in that Role on that date, ignoring the
     // two seats the swap itself is about.
     function holdsOther(draft, personId, at, ignoring) {
+        // Liturgy: only the Music Helpers have more than one place, and
+        // nobody is a helper twice. Leading two prayers is allowed.
+        if (at.liturgy) {
+            if (at.roleSlug !== 'worship_helper') return false;
+            const helpers = (liturgyAt(draft, at.date) || {}).musicHelpers || [];
+            return helpers.some((h, i) => h && h.id === personId && !ignoring.some(p => (
+                p.liturgy && p.date === at.date && p.roleSlug === 'worship_helper' && p.index === i
+            )));
+        }
         const day = dayAt(draft, at.date);
         if (!day) return false;
 
@@ -208,12 +334,15 @@
         const m = move;
         const theirs = seatAt(draft, m.to);
 
-        let next = clear(draft, m.from).draft;
-        next = clear(next, m.to).draft;
-        next = withPersonIn(next, m.to, m.personId);
-        next = withPersonIn(next, m.from, theirs.personId);
+        let next = clearKeepingHoles(draft, m.from).draft;
+        next = clearKeepingHoles(next, m.to).draft;
+        next = withPersonIn(next, m.to, m.personId, m.nameOf);
+        next = withPersonIn(next, m.from, theirs.personId, m.nameOf);
 
-        return { draft: next, swapped: { personId: theirs.personId, date: m.from.date } };
+        return {
+            draft: tidy(next, [m.from.date, m.to.date]),
+            swapped: { personId: theirs.personId, date: m.from.date },
+        };
     }
 
     // ── The displaced rail ───────────────────────────────────────────────────
@@ -242,6 +371,11 @@
         swap,
         seatAt,
         addDisplaced,
+        // liturgy (MS-831)
+        liturgyAt,
+        rebaseLiturgy,
+        liturgicalHolders,
+        liturgyChanges,
         removeDisplaced,
     };
 

@@ -681,7 +681,7 @@
                                             <!-- Liturgy is read-only and three names a date, so
                                                  it is the first thing worth folding away when the
                                                  grid runs out of room. -->
-                                            <button type="button" x-show="row.kind === 'liturgy'"
+                                            <button type="button" x-show="row.key === 'liturgy' || row.key === 'liturgy:service_leader'"
                                                     @click="toggleLiturgy()"
                                                     :aria-expanded="liturgyOpen ? 'true' : 'false'"
                                                     :aria-label="liturgyOpen ? 'Fold the liturgy away' : 'Show the liturgy'"
@@ -691,10 +691,14 @@
                                                     >expand_more</button>
                                             <span x-text="row.name"></span>
                                         </span>
-                                        <span class="aa-fold" x-show="row.kind === 'liturgy'"
+                                        <span class="aa-fold" x-show="row.key === 'liturgy'"
                                               :class="liturgyOpen ? 'aa-fold-open' : ''">
                                             <span class="block text-[11px] text-on-surface-variant">Set in the order of service</span>
                                         </span>
+                                        <!-- Liturgy rows an editor without the Order of
+                                             Service's permission can read but not change. -->
+                                        <span x-show="row.kind === 'liturgy' && row.key !== 'liturgy' && row.readOnly"
+                                              class="block text-[11px] text-on-surface-variant">Set in the order of service</span>
                                         <!-- Without this the same face twice in one
                                              column reads as a bug rather than as allowed. -->
                                         <span x-show="row.allowsAnotherRole"
@@ -715,7 +719,7 @@
                                              and there is nothing to animate between two elements
                                              that never coexist. They fold past each other
                                              instead. -->
-                                        <template x-if="row.kind === 'liturgy'">
+                                        <template x-if="row.key === 'liturgy'">
                                             <div>
                                                 <div class="aa-fold" :class="liturgyOpen ? 'aa-fold-open' : ''">
                                                     <div class="flex flex-col gap-1">
@@ -750,19 +754,23 @@
                                              else reads as not-applicable rather than
                                              blank, which would look like a place
                                              somebody forgot to fill. -->
-                                        <template x-if="row.kind !== 'liturgy' && !cell.applicable">
+                                        <template x-if="row.key !== 'liturgy' && !cell.applicable">
                                             <div class="h-full min-h-[38px] flex items-center justify-center">
                                                 <span class="text-[18px] leading-none text-outline-variant">·</span>
                                             </div>
                                         </template>
 
-                                        <template x-if="row.kind !== 'liturgy' && cell.applicable">
+                                        <template x-if="row.key !== 'liturgy' && cell.applicable">
                                             <div class="flex flex-col gap-1.5">
+                                                <!-- Read-only liturgy: where it is changed. -->
+                                                <a x-show="row.kind === 'liturgy' && row.readOnly && row.slug === 'service_leader'"
+                                                   :href="'service-builder.html?date=' + cell.date"
+                                                   class="text-[10.5px] text-primary hover:underline">Change in the Order of Service</a>
                                                 <template x-for="place in cell.places"
                                                           :key="place.slotId || place.card.personId">
-                                                    <div @dragover.prevent="dragOver(cellKey(cell.date, place), cell.date, place)"
+                                                    <div @dragover.prevent="!row.readOnly && dragOver(cellKey(cell.date, place), cell.date, place)"
                                                          @dragleave="dragOut($event)"
-                                                         @drop.prevent="dropOn(cell.date, place)"
+                                                         @drop.prevent="row.readOnly ? endDrag() : dropOn(cell.date, place)"
                                                          :class="over === cellKey(cell.date, place) ? 'aa-target' : ''"
                                                          class="relative">
                                                         <!-- The consequence, while it can still be
@@ -793,11 +801,15 @@
                                                                   x-text="aimCard ? aimCard.name : ''"></span>
                                                         </div>
                                                         <!-- Somebody in it. -->
+                                                        <!-- Which prayer a prayer place is. -->
+                                                        <span x-show="place.liturgy && place.label"
+                                                              class="block text-[10.5px] text-on-surface-variant truncate mb-0.5"
+                                                              x-text="place.label"></span>
                                                         <template x-if="place.filled">
-                                                            <div class="aa-card" draggable="true"
-                                                                 @click="selectPlace(cell.date, place)"
-                                                                 @dragstart="startDrag($event, place.card.personId,
-                                                                     { date: cell.date, roleSlug: place.roleSlug, slotId: place.slotId })"
+                                                            <div class="aa-card"
+                                                                 :draggable="(!row.readOnly && place.card.personId) ? 'true' : 'false'"
+                                                                 @click="place.liturgy ? (place.card.personId && selectPerson(place.card.personId)) : selectPlace(cell.date, place)"
+                                                                 @dragstart="startDrag($event, place.card.personId, placeRef(cell.date, place))"
                                                                  @dragend="endDrag()"
                                                                  :class="[
                                                                      isSelected(cell.date, place) ? 'aa-picked' : '',
@@ -824,6 +836,7 @@
                                                                      to read; a bar you can compare down a
                                                                      whole column at a glance. -->
                                                                 <div class="mt-1.5 flex items-center gap-1.5"
+                                                                     x-show="!place.card.typed"
                                                                      :title="place.card.load + ' of ' + place.card.budget + ' weeks of rest owed'">
                                                                     <span class="aa-load flex-grow">
                                                                         <span class="aa-load-fill"
@@ -847,7 +860,9 @@
                                                         <template x-if="!place.filled">
                                                             <div class="aa-empty">
                                                                 <span class="text-[11.5px] text-on-surface-variant"
-                                                                      >Anyone</span>
+                                                                      x-text="!place.liturgy ? 'Anyone'
+                                                                          : (row.readOnly ? 'Nobody yet'
+                                                                          : (place.roleSlug === 'worship_helper' && place.index > 0 ? 'Add a helper' : 'Drop someone here'))"></span>
                                                                 <p x-show="place.reason"
                                                                    class="text-[10.5px] text-on-surface-variant/80 leading-snug mt-0.5"
                                                                    x-text="place.reason"></p>
@@ -1357,6 +1372,11 @@
                     Saved. <span x-text="accepted && accepted.assignments"></span> places across
                     <span x-text="accepted && accepted.occurrences"></span> dates. Everybody is
                     Pending until they answer.
+                    <!-- The liturgy is written Sunday by Sunday; one that
+                         failed is named, because the roster above landed. -->
+                    <span x-show="liturgyFailed.length" class="block text-error mt-0.5"
+                          x-text="'The liturgy did not save for ' + liturgyFailed.map(d => pretty(d)).join(', ') +
+                              '. Set it in the Order of Service, or accept again.'"></span>
                 </p>
                 <p class="text-[13px] flex-grow" x-show="acceptError" x-text="acceptError"></p>
                 <a href="calendar.html" x-show="!acceptError"
@@ -1387,8 +1407,11 @@
 <script src="non-serving.js"></script>
 <script src="family-core.js"></script>
 <script src="events-core.js"></script>
+<script src="liturgy-order-core.js"></script>
+<script src="service-involvement-core.js"></script>
 <script src="events-occurrence-core.js"></script>
 <script src="events-store.js"></script>
+<script src="liturgy-order-store.js"></script>
     <script src="away-core.js"></script>
     <script src="away-store.js"></script>
 <script src="fairness-core.js"></script>

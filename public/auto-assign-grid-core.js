@@ -14,10 +14,15 @@
 //
 // ── Three kinds of row, and why ──────────────────────────────────────────────
 //
-//   Liturgy      read-only, at the top. Not fillable here — it is set in the
-//                order of service (ADR-0018 §2) — but shown, because holding
-//                one of those jobs is WHY somebody is missing from every row
-//                below, and an absence with no reason reads as a bug.
+//   Liturgy      at the top, one row per liturgical Role (MS-831). Its
+//                places take a dragged card like any other, but what fills
+//                them is the Service's own fields, never a seat (ADR-0018
+//                §2) — and nothing drafts them: the solve is never handed a
+//                liturgical Role. Shown because holding one of those jobs is
+//                WHY somebody is missing from every row below. Read-only for
+//                an editor who cannot change the order of service. Folded,
+//                they become the one line of names the older read-only row
+//                was (`liturgy`).
 //   Managed      the body. One row per Role the series carries.
 //   One-off      below a divider. A one-off belongs to exactly one date, so its
 //                row is fillable in one column and not-applicable in the rest.
@@ -167,6 +172,82 @@
         };
     }
 
+    // ── The liturgy, one row per Role (MS-831) ───────────────────────────────
+
+    const LITURGY_ORDER = ['service_leader', 'preacher', 'worship_leader', 'worship_helper', 'prayer'];
+
+    // A liturgical place's identity on the grid — unique per date, and never
+    // a Servant slot id.
+    function liturgySlotId(p) {
+        if (p.roleSlug === 'prayer') return 'liturgy:prayer:' + p.key;
+        if (p.roleSlug === 'worship_helper') return 'liturgy:worship_helper:' + p.index;
+        return 'liturgy:' + p.roleSlug;
+    }
+
+    function liturgyPlace(p, o, date) {
+        const place = {
+            roleSlug: p.roleSlug,
+            slotId: liturgySlotId(p),
+            liturgy: true,
+            key: p.key || null,
+            index: (typeof p.index === 'number') ? p.index : null,
+            label: p.label || '',
+            filled: !!(p.personId || p.name),
+            card: null,
+            reason: null,
+        };
+        if (p.personId) {
+            place.card = cardFor({
+                personId: p.personId, slotId: place.slotId, held: false, state: null, recency: null,
+            }, o, date, p.roleSlug);
+            // The double-booking Warning (MS-830), not a Servant rule.
+            place.card.warning = o.liturgyWarningAt ? (o.liturgyWarningAt(date, place, p.personId) || null) : null;
+        } else if (p.name) {
+            // A name typed into the order of service with nobody behind it —
+            // a visiting speaker. Shown, but there is nobody to drag.
+            place.card = {
+                personId: null, name: p.name, initials: initialsOf(p.name), typed: true,
+                load: 0, budget: o.windowSize, spent: false, recency: null, recencyLabel: '',
+                held: false, state: null, warning: null,
+            };
+        }
+        return place;
+    }
+
+    function liturgyRows(o) {
+        const editable = o.liturgyEditable === true;
+        const byDate = o.dates.map(day => o.liturgyPlacesAt(day.date) || null);
+
+        return LITURGY_ORDER.map(slug => {
+            const cells = o.dates.map((day, i) => {
+                const all = byDate[i];
+                const mine = (all || []).filter(p => p.roleSlug === slug);
+                const places = mine.map(p => liturgyPlace(p, o, day.date));
+                // Music Helpers can always take one more.
+                if (all && editable && slug === 'worship_helper') {
+                    places.push(liturgyPlace({ roleSlug: slug, index: mine.length }, o, day.date));
+                }
+                return {
+                    date: day.date,
+                    skipped: !!day.skipped,
+                    // A Sunday whose order has no prayer has no prayer place.
+                    applicable: !!all && (slug !== 'prayer' || places.length > 0),
+                    places: places,
+                };
+            });
+            return {
+                kind: 'liturgy',
+                key: 'liturgy:' + slug,
+                slug: slug,
+                name: o.roleNameOf(slug),
+                readOnly: !editable,
+                allowsAnotherRole: false,
+                placeCount: null,
+                cells: cells,
+            };
+        }).filter(row => row.slug !== 'prayer' || row.cells.some(cell => cell.applicable));
+    }
+
     function roleRows(o) {
         return (o.roles || []).map(role => ({
             kind: 'role',
@@ -278,13 +359,16 @@
         }
 
         const liturgy = liturgyRow(o);
+        const liturgical = o.liturgyPlacesAt ? liturgyRows(o) : [];
         const managed = roleRows(o);
         const oneOffs = oneOffRows(o);
-        const rows = (liturgy.occupied ? [liturgy] : []).concat(managed, oneOffs);
+        const top = liturgical.length ? liturgical : (liturgy.occupied ? [liturgy] : []);
+        const rows = top.concat(managed, oneOffs);
 
         return {
             rows: rows,
             liturgy: liturgy,
+            liturgyRows: liturgical,
             roleRows: managed,
             oneOffRows: oneOffs,
             columns: columns(o, rows),

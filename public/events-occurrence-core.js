@@ -541,9 +541,10 @@
     // Everyone holding a liturgical Role on this Service, once each. A NAME with
     // no id is not a person — a visiting speaker typed in by hand blocks nobody,
     // because there is nobody to block.
-    function liturgicalHolders(service) {
+    /** @param {any} service @param {any=} catalog */
+    function liturgicalHolders(service, catalog) {
         const seen = new Set();
-        return liturgicalPlaces(service).filter(h => {
+        return liturgicalPlaces(service, catalog).filter(h => {
             if (seen.has(h.personId)) return false;
             seen.add(h.personId);
             return true;
@@ -731,6 +732,35 @@
         prayerPlaces(doc, catalog).forEach(p => {
             const ref = personRef(carried[p.key]);
             out.push({ roleSlug: PRAYER_SLUG, key: p.key, index: null, label: p.name, personId: ref.id, name: ref.name });
+        });
+        return out;
+    }
+
+    // Who is in one place now, or null. Same names-and-ids rule as the rest:
+    // a typed-in name with no id is somebody, just nobody the app knows.
+    /** @param {any} service @param {any} place @return {?{ id: ?string, name: string }} */
+    function liturgyHolderAt(service, place) {
+        const doc = service || {};
+        const p = place || {};
+        const single = SINGLE_LITURGY_FIELDS[/** @type {'preacher'} */ (p.roleSlug)];
+        let ref = null;
+        if (single) ref = personRef({ id: doc[single.id], name: doc[single.name] });
+        else if (p.roleSlug === HELPER_SLUG) ref = helpersOf(doc)[p.index] || null;
+        else if (p.roleSlug === PRAYER_SLUG && p.key) ref = personRef((doc.carriedBy || {})[p.key]);
+        return ref && (ref.id || ref.name) ? ref : null;
+    }
+
+    // Just the liturgy of a Sunday, and what decides its prayer places — the
+    // part of a service record a door holding edits needs to keep.
+    const LITURGY_KEYS = Object.freeze(['serviceLeader', 'serviceLeaderId', 'preacher', 'preacherId',
+        'musicLeader', 'musicLeaderId', 'musicHelpers', 'carriedBy', 'liturgyOrderId']);
+    /** @param {any} service @return {Record<string, any>} */
+    function liturgyOf(service) {
+        const doc = service || {};
+        /** @type {Record<string, any>} */
+        const out = {};
+        LITURGY_KEYS.forEach(k => {
+            if (doc[k] !== undefined) out[k] = JSON.parse(JSON.stringify(doc[k]));
         });
         return out;
     }
@@ -1316,6 +1346,8 @@
         clashSentence,
         prayerPlaces,
         liturgyPlaces,
+        liturgyHolderAt,
+        liturgyOf,
         liturgyPatch,
         applyLiturgyPatch,
         nestedLiturgyPatch,

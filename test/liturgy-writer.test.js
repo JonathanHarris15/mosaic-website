@@ -234,3 +234,20 @@ test('a past Sunday is not stamped as owing serve records, and an empty patch wr
     assert.strictEqual(await Store.saveLiturgy(db, '2026-11-22', {}, { FieldValue: FAKE_FIELD_VALUE }), false);
     assert.strictEqual(calls.length, 1);
 });
+
+test('who is in one place, and just the liturgy of a Sunday', () => {
+    const service = {
+        theme: 'Grace', guide: { big: true },
+        preacher: 'A Visitor', preacherId: null,
+        musicHelpers: [{ name: 'Ann', id: 'p3' }],
+        carriedBy: { a: { id: 'p5', name: 'Cal' } },
+        liturgyOrderId: 'evening',
+    };
+    assert.deepStrictEqual(Core.liturgyHolderAt(service, { roleSlug: 'preacher' }), { id: null, name: 'A Visitor' });
+    assert.deepStrictEqual(Core.liturgyHolderAt(service, { roleSlug: 'worship_helper', index: 0 }), { id: 'p3', name: 'Ann' });
+    assert.strictEqual(Core.liturgyHolderAt(service, { roleSlug: 'worship_helper', index: 1 }), null);
+    assert.deepStrictEqual(Core.liturgyHolderAt(service, { roleSlug: 'prayer', key: 'a' }), { id: 'p5', name: 'Cal' });
+    assert.strictEqual(Core.liturgyHolderAt(service, { roleSlug: 'service_leader' }), null);
+    assert.deepStrictEqual(Object.keys(Core.liturgyOf(service)).sort(),
+        ['carriedBy', 'liturgyOrderId', 'musicHelpers', 'preacher', 'preacherId']);
+});
