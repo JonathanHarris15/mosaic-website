@@ -287,6 +287,9 @@
     <script src="events-core.js"></script>
     <script src="events-occurrence-core.js"></script>
     <script src="events-store.js"></script>
+    <script src="liturgy-order-core.js"></script>
+    <script src="liturgy-order-store.js"></script>
+    <script src="service-involvement-core.js"></script>
     <script src="live-read.js"></script>
     <script src="live-fields-core.js"></script>
     <script src="event-announcement-core.js"></script>
@@ -570,6 +573,12 @@
                                                             <span x-show="row.kind === 'oneOff'" class="m-rota__rolesub">
                                                                 Just this date
                                                             </span>
+                                                            <!-- Read-only here: the liturgy is the Service's
+                                                                 own fields, set in the draft room, on the
+                                                                 date's page or in the order of service. -->
+                                                            <span x-show="row.kind === 'liturgy'" class="m-rota__rolesub">
+                                                                Liturgy
+                                                            </span>
                                                             <span x-show="row.kind === 'role' && row.placeCount"
                                                                   class="m-rota__rolesub"
                                                                   x-text="row.placeCount + (row.placeCount === 1 ? ' place' : ' places')"></span>
@@ -586,6 +595,7 @@
                                                                 <div x-show="cell.applicable" class="m-rota__cell">
                                                                     <template x-for="(place, i) in cell.places" :key="i">
                                                                         <div>
+                                                                            <span x-show="place.label" class="m-rota__rolesub" x-text="place.label"></span>
                                                                             <div x-show="place.filled" class="m-rota__place">
                                                                                 <span class="m-rota__initials"
                                                                                       :class="place.card && place.card.declined ? 'm-rota__initials--declined' : ''"
@@ -614,17 +624,6 @@
                                     </div>
                                 </div>
 
-                                <!-- Where the liturgy actually lives. Said once, under the
-                                     grid, because an editor who knows this series has a
-                                     preacher will otherwise read its absence as a fault. -->
-                                <p x-show="hasLiturgy" class="re-undergrid">
-                                    <span class="material-symbols-outlined text-[15px] shrink-0">menu_book</span>
-                                    <span>
-                                        Preaching, leading and the rest of the liturgy are not on this grid — they
-                                        belong to the order of service, one date at a time, which is what keeps the
-                                        printed booklet safe.
-                                    </span>
-                                </p>
                                 <p class="re-undergrid">
                                     Tap a date to open it on its own. Tick dates to redraw them together.
                                 </p>

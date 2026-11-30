@@ -12,13 +12,16 @@
 // here — see `wipeFor` — because it is the only one that reads across a run of
 // dates rather than down a single one.
 //
-// ── What is deliberately NOT a row ───────────────────────────────────────────
+// ── The liturgy, read-only (MS-831) ──────────────────────────────────────────
 //
-// The LITURGICAL Roles. They are not in the roster at all — they are fields on
-// the Service document, filled in the order of service, and the printed booklet
-// reads them from there (ADR-0018 §2). Drawing them here would put an empty row
-// where the preacher's name belongs and read as "nobody is preaching", which is
-// worse than not drawing them. The page says where they live instead.
+// On a Sunday the LITURGICAL Roles get a row each, above the Servant ones. They
+// are not in the roster — they are fields on the Service document, and the
+// printed booklet reads them from there (ADR-0018 §2) — so the page hands them
+// in as `liturgyPlacesAt` (EventsOccurrenceCore.liturgyPlaces) and they are
+// drawn with the same cells, read-only: editing happens in the draft room, on
+// the date's own page, in the planning view and in the order of service. Music
+// Helpers and prayer leaders are several names in one cell; an empty place is
+// drawn like any other hole. They never count towards a column's places.
 //
 // ── An empty place has to EXIST ──────────────────────────────────────────────
 //
@@ -107,6 +110,50 @@
         }));
     }
 
+    const LITURGY_ORDER = ['service_leader', 'preacher', 'worship_leader', 'worship_helper', 'prayer'];
+
+    function liturgyRows(o) {
+        return LITURGY_ORDER.map(slug => {
+            const cells = (o.dates || []).map(date => {
+                const cancelled = o.cancelledAt(date);
+                const all = o.liturgyPlacesAt(date) || [];
+                let places = all.filter(p => p && p.roleSlug === slug).map(p => {
+                    const filled = !!(p.personId || p.name);
+                    const name = p.name || (p.personId ? o.nameOf(p.personId) : '');
+                    return {
+                        roleSlug: slug,
+                        slotId: null,
+                        label: p.label || '',
+                        filled: filled,
+                        card: filled
+                            ? { personId: p.personId || null, name: name, initials: initialsOf(name), state: null, declined: false }
+                            : null,
+                    };
+                });
+                // No helper yet is one empty place, not no place at all.
+                if (slug === 'worship_helper' && !places.length) {
+                    places = [{ roleSlug: slug, slotId: null, label: '', filled: false, card: null }];
+                }
+                return {
+                    date: date,
+                    cancelled: cancelled,
+                    // No prayer item in that Sunday's order, no prayer place.
+                    applicable: !cancelled && places.length > 0,
+                    places: places,
+                };
+            });
+            return {
+                kind: 'liturgy',
+                key: 'liturgy:' + slug,
+                slug: slug,
+                name: o.roleNameOf ? o.roleNameOf(slug) : slug,
+                placeCount: null,
+                readOnly: true,
+                cells: cells,
+            };
+        }).filter(row => row.slug !== 'prayer' || row.cells.some(cell => cell.places.length));
+    }
+
     // A one-off job belongs to exactly ONE date, so its row is applicable in one
     // column and not in the rest. Left blank instead, it would read as a place
     // somebody forgot to fill on every other date.
@@ -165,6 +212,9 @@
             let declined = 0;
 
             rows.forEach(row => {
+                // The liturgy is not the roster: a Sunday is not short of
+                // people for want of a preacher on this grid.
+                if (row.kind === 'liturgy') return;
                 const cell = row.cells[index];
                 if (!cell || !cell.applicable) return;
                 cell.places.forEach(place => {
@@ -199,9 +249,10 @@
             throw new Error('RecurringRosterCore needs options.dates — the series\' dates.');
         }
 
+        const liturgy = o.liturgyPlacesAt ? liturgyRows(o) : [];
         const managed = roleRows(o);
         const oneOffs = oneOffRows(o);
-        const rows = managed.concat(oneOffs);
+        const rows = liturgy.concat(managed, oneOffs);
 
         return {
             rows: rows,

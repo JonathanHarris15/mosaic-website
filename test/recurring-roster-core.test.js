@@ -443,3 +443,52 @@ test('a date nobody has touched is a date, not a gap', () => {
     assert.strictEqual(rows.length, DATES.length);
     assert.ok(rows.every(r => !r.cancelled && !r.mine));
 });
+
+// ── The liturgy, read-only (MS-831) ──────────────────────────────────────────
+
+test('a Sunday draws one read-only row per liturgical Role, above the Servant ones', () => {
+    const Occ = require('../public/events-occurrence-core.js');
+    const services = {
+        '2026-08-09': { preacher: 'Dave Okonkwo', preacherId: 'p2', musicHelpers: [{ id: 'p1', name: 'Bethany Croft' }, { id: 'p3', name: 'Ruth Bell' }] },
+    };
+    const names = { service_leader: 'Service Leader', preacher: 'Preacher', worship_leader: 'Music Leader', worship_helper: 'Music Helper' };
+    const grid = build({
+        liturgyPlacesAt: date => Occ.liturgyPlaces(services[date] || {}),
+        roleNameOf: slug => names[slug] || slug,
+        cancelledAt: date => date === '2026-08-30',
+    });
+
+    const liturgy = grid.rows.filter(r => r.kind === 'liturgy');
+    // The Standard order has no prayer, so there is no Prayer row.
+    assert.deepStrictEqual(liturgy.map(r => r.name), ['Service Leader', 'Preacher', 'Music Leader', 'Music Helper']);
+    assert.strictEqual(grid.rows[0].kind, 'liturgy');
+    assert.ok(liturgy.every(r => r.readOnly));
+
+    const preacher = liturgy[1].cells[0].places[0];
+    assert.strictEqual(preacher.card.name, 'Dave Okonkwo');
+    // Several helpers in one cell; nobody yet is one empty place.
+    assert.deepStrictEqual(liturgy[3].cells[0].places.map(p => p.card.name), ['Bethany Croft', 'Ruth Bell']);
+    assert.deepStrictEqual(liturgy[3].cells[1].places.map(p => p.filled), [false]);
+    assert.strictEqual(liturgy[0].cells[1].places[0].filled, false);
+    assert.strictEqual(liturgy[0].cells[3].applicable, false, 'a cancelled Sunday is not a hole');
+
+    // The columns count Servant places only.
+    assert.strictEqual(grid.columns[0].places, 3);
+    assert.strictEqual(grid.columns[0].filled, 0);
+});
+
+test('a prayer place per prayer in the order, labelled with the prayer', () => {
+    const Occ = require('../public/events-occurrence-core.js');
+    const Liturgy = require('../public/liturgy-order-core.js');
+    const made = Liturgy.placeKind(Liturgy.standardCatalog(), 'standard', 'prayer', 0, {
+        name: 'Prayer of Praise', prayedByOther: true,
+    });
+    const service = { carriedBy: { [made.element.id]: { id: 'p4', name: 'Sam Idowu' } } };
+    const grid = build({
+        dates: ['2026-08-09'],
+        liturgyPlacesAt: () => Occ.liturgyPlaces(service, made.catalog),
+    });
+    const prayer = grid.rows.filter(r => r.slug === 'prayer')[0];
+    assert.strictEqual(prayer.cells[0].places[0].label, 'Prayer of Praise');
+    assert.strictEqual(prayer.cells[0].places[0].card.name, 'Sam Idowu');
+});
