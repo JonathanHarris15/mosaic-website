@@ -198,21 +198,16 @@ function calendarPage() {
         // in the field the picker is open on, or ''.
         /** @param {?string} personId @return {string} */
         clashTextFor(personId) {
-            /** @type {Object<string, string>} */
-            const slugs = { serviceLeader: 'service_leader', musicLeader: 'worship_leader', preacher: 'preacher' };
-            /** @type {Object<string, string>} */
-            const idFields = { serviceLeader: 'serviceLeaderId', musicLeader: 'musicLeaderId', preacher: 'preacherId' };
-            const field = String(this.selectorField || '');
-            const roleSlug = slugs[field];
-            if (!roleSlug || !personId) return '';
-            // The Sunday WITHOUT the place being filled, so nobody clashes
-            // with the very place they are going into.
-            const service = Object.assign({}, /** @type {any} */ (serviceDataMap)[this.selectorDateKey] || {}, { [idFields[field]]: null });
-            const clashes = window.EventsOccurrenceCore.liturgicalClashes({
+            const place = liturgyPlaceOf(this.selectorField);
+            if (!place || !personId) return '';
+            // Checked against the Sunday WITHOUT the place being filled, so
+            // nobody clashes with the very place they are going into.
+            const clashes = window.EventsOccurrenceCore.placeClashes({
                 personId: personId,
-                roleSlug: roleSlug,
-                service: service,
+                place: place,
+                service: /** @type {any} */ (serviceDataMap)[this.selectorDateKey] || {},
                 roster: this.sundayRosters[this.selectorDateKey] || [],
+                catalog: currentCatalog(),
             });
             return window.EventsOccurrenceCore.clashSentence(clashes, (/** @type {string} */ slug) => {
                 const def = window.RolesCore.roleBySlug(slug, this.roleDefinitions);
@@ -265,6 +260,14 @@ function calendarPage() {
         },
 
         getRoleName(field) {
+            const place = liturgyPlaceOf(field);
+            if (place && place.roleSlug === 'worship_helper') return 'Music Helper';
+            if (place && place.roleSlug === 'prayer') {
+                const svc = serviceDataMap[this.selectorDateKey] || {};
+                const found = EventsOccurrenceCore.prayerPlaces(svc, currentCatalog())
+                    .filter(p => p.key === place.key)[0];
+                return found ? found.name : 'Prayer';
+            }
             const names = {
                 'assignedWriter': 'Assigned to write this Sunday',
                 'serviceLeader': 'Service Leader',
@@ -292,6 +295,15 @@ function calendarPage() {
             // being asked. One field, nothing else touched.
             if (this.selectorField === ASSIGNED_FIELD) {
                 await this.saveAssignedWriter();
+                return;
+            }
+
+            // A Music Helper or a prayer leader goes through the one liturgy
+            // writer every door shares (MS-831) — the same fields the Order of
+            // Service writes, and its serve records paid when the date passes.
+            const place = liturgyPlaceOf(this.selectorField);
+            if (place && (place.roleSlug === 'worship_helper' || place.roleSlug === 'prayer')) {
+                await this.saveLiturgyPlace(place);
                 return;
             }
 
@@ -381,6 +393,28 @@ function calendarPage() {
                 if (window.loadServiceData) await window.loadServiceData();
             } catch (error) {
                 console.error('Error saving person selection:', error);
+                alert('Failed to save.');
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        /** @param {any} place */
+        async saveLiturgyPlace(place) {
+            this.saving = true;
+            try {
+                const dateKey = this.selectorDateKey;
+                const svc = serviceDataMap[dateKey] || {};
+                const person = this.selectedPersonRef.id
+                    ? { id: this.selectedPersonRef.id, name: this.selectedPersonRef.name || '' }
+                    : null;
+                const patch = EventsOccurrenceCore.liturgyPatch(svc, place, person);
+                await window.EventsStore.saveLiturgy(db, dateKey, patch, { today: DateUtils.todayStr() });
+                serviceDataMap[dateKey] = EventsOccurrenceCore.applyLiturgyPatch(svc, patch);
+                this.closePersonSelector();
+                injectServiceData(serviceDataMap);
+            } catch (err) {
+                console.error('Error saving the liturgy:', err);
                 alert('Failed to save.');
             } finally {
                 this.saving = false;
@@ -1541,6 +1575,7 @@ function renderTable(grouped) {
                         </td>
                         <td class="px-md py-md whitespace-nowrap">
                             <div class="music-cell font-body-md text-on-surface-variant text-sm">—</div>
+                            <div class="helpers-cell font-body-md text-on-surface-variant text-xs space-y-0.5 mt-0.5"></div>
                         </td>
                         <td class="px-md py-md whitespace-nowrap">
                             <div class="prayers-cell font-body-md text-on-surface-variant text-xs space-y-0.5">—</div>
@@ -1780,6 +1815,19 @@ function injectServiceData(serviceMap) {
             if (canEdit) setupInlineEdit(musicCell, dateKey, 'musicLeader');
         }
 
+        // Music Helpers, one line each, and room for one more (MS-831).
+        const helpersCell = el.querySelector('.helpers-cell');
+        if (helpersCell && !hasEditorOpen(helpersCell)) {
+            helpersCell.innerHTML = '';
+            const helpers = Array.isArray(svc.musicHelpers) ? svc.musicHelpers : [];
+            helpers.forEach((h, i) => {
+                helpersCell.appendChild(liturgyLine('', (h && h.name) || '—', h && h.id, dateKey, 'musicHelpers.' + i));
+            });
+            if (canEdit) {
+                helpersCell.appendChild(liturgyLine('', '+ Helper', null, dateKey, 'musicHelpers.' + helpers.length, true));
+            }
+        }
+
         // Requesting-prayer subjects are filled on the Order of Service. The
         // calendar shows the names read-only.
         const pastoralPrayerCell = el.querySelector('.pastoral-prayer-cell');
@@ -1887,23 +1935,18 @@ function injectServiceData(serviceMap) {
             }
         });
 
+        // One line per prayer somebody else prays in this Sunday's order —
+        // no prayer item, no line (MS-831).
         const prayersCell = el.querySelector('.prayers-cell');
         if (prayersCell && !hasEditorOpen(prayersCell)) {
             prayersCell.innerHTML = '';
-            
-            const praiseRow = document.createElement('div');
-            praiseRow.className = 'flex gap-1 items-center';
             const carried = svc.carriedBy || {};
-            const praise = carried.prayerOfPraise || {};
-            const confession = carried.prayerOfConfession || {};
-            praiseRow.innerHTML = `<span class="opacity-50">P:</span> <span class="praise-name-cell">${praise.name || '—'}</span>`;
-            praiseRow.querySelector('.praise-name-cell').setAttribute('data-person-id', praise.id || '');
-            const confRow = document.createElement('div');
-            confRow.className = 'flex gap-1 items-center';
-            confRow.innerHTML = `<span class="opacity-50">C:</span> <span class="conf-name-cell">${confession.name || '—'}</span>`;
-            confRow.querySelector('.conf-name-cell').setAttribute('data-person-id', confession.id || '');
-            prayersCell.appendChild(praiseRow);
-            prayersCell.appendChild(confRow);
+            const places = EventsOccurrenceCore.prayerPlaces(svc, currentCatalog());
+            places.forEach(p => {
+                const ref = carried[p.key] || {};
+                prayersCell.appendChild(liturgyLine(p.name, ref.name || '—', ref.id, dateKey, 'carriedBy.' + p.key));
+            });
+            if (!places.length) prayersCell.textContent = '—';
         }
       } catch (err) {
         console.error('Could not draw the service row for', el.dataset.serviceDate, err);
@@ -2181,6 +2224,8 @@ function openPersonCellEditor(el, dateKey, field, current) {
 // box for the same element — a hymn locked on one is locked on the other,
 // which is the entire point of locking it.
 function presenceKeyFor(field) {
+    // The helpers are one field, a list — one box for all of them.
+    if (String(field).indexOf('musicHelpers.') === 0) return 'musicHelpers';
     return liturgyElementFor(field) ? 'liturgy.' + field : field;
 }
 
@@ -2238,6 +2283,41 @@ async function writeServiceField(dateKey, field, newVal) {
     if (idFieldMap[field]) serviceDataMap[dateKey][idFieldMap[field]] = null;
 }
 
+// One editable name in a list cell — a Music Helper or a prayer leader. The
+// name sits in its own span so the click edits that place and no other.
+function liturgyLine(label, name, personId, dateKey, field, adding) {
+    const row = document.createElement('div');
+    row.className = 'flex gap-1 items-center';
+    if (label) {
+        const tag = document.createElement('span');
+        tag.className = 'opacity-50 truncate max-w-[90px]';
+        tag.textContent = label + ':';
+        row.appendChild(tag);
+    }
+    const cell = document.createElement('span');
+    cell.className = adding ? 'liturgy-name-cell opacity-60' : 'liturgy-name-cell';
+    cell.textContent = name;
+    cell.setAttribute('data-person-id', personId || '');
+    cell.setAttribute('data-person-name', adding || name === '—' ? '' : name);
+    row.appendChild(cell);
+    if (document.body.classList.contains('can-edit')) setupInlineEdit(cell, dateKey, field);
+    return row;
+}
+
+// Which liturgical place a cell's field is (MS-831): the three single Roles
+// by their own field, a helper as `musicHelpers.<index>`, a prayer leader as
+// `carriedBy.<element id>`. Null for anything that is not liturgy.
+function liturgyPlaceOf(field) {
+    const single = { serviceLeader: 'service_leader', preacher: 'preacher', musicLeader: 'worship_leader' };
+    const f = String(field || '');
+    if (single[f]) return { roleSlug: single[f] };
+    if (f.indexOf('musicHelpers.') === 0) {
+        return { roleSlug: 'worship_helper', index: Number(f.slice('musicHelpers.'.length)) };
+    }
+    if (f.indexOf('carriedBy.') === 0) return { roleSlug: 'prayer', key: f.slice('carriedBy.'.length) };
+    return null;
+}
+
 function setupInlineEdit(el, dateKey, field) {
     // A cell somebody else is in gets a face instead of an editor. Checked
     // before the handler is attached, so the cell is not merely refusing
@@ -2263,8 +2343,10 @@ function setupInlineEdit(el, dateKey, field) {
         // never in the same cell to disagree about whose version wins.
         if (!PresenceStore.claim(dateKey, presenceKeyFor(field))) return;
 
-        if (personFields.includes(field)) {
-            let currentVal = el.textContent === '—' ? '' : el.textContent;
+        if (personFields.includes(field) || liturgyPlaceOf(field)) {
+            let currentVal = el.hasAttribute('data-person-name')
+                ? el.getAttribute('data-person-name')
+                : (el.textContent === '—' ? '' : el.textContent);
             const currentId = el.getAttribute('data-person-id');
             openPersonCellEditor(el, dateKey, field, { name: currentVal, id: currentId });
             return;
