@@ -486,6 +486,24 @@
                     <template x-for="swap in needsYou" :key="swap.key">
                         <div class="rounded-lg border-l-4 border-l-warning border border-outline-variant
                                     bg-surface-container-lowest p-[18px]">
+                            <!--
+                                 ⚠ WHICH KIND IT IS, FIRST. "Ian will swap" is
+                                 somebody answering YOUR ask — the date below is
+                                 yours. "Ben asked you" is somebody asking YOU —
+                                 the date below is theirs. They want opposite
+                                 things of you and, unmarked, read as one card.
+                                 Different word, glyph and colour, so the kind is
+                                 clear before a word of the sentence is read.
+                            -->
+                            <div x-show="swap.kind"
+                                 class="mb-3 inline-flex items-center gap-1.5 rounded-full pl-2 pr-3 py-1
+                                        text-[12.5px] font-semibold"
+                                 :class="swap.kind === 'answer'
+                                     ? 'bg-tertiary-container text-on-tertiary-container'
+                                     : 'bg-warning-container text-on-warning-container'">
+                                <span class="material-symbols-outlined text-[17px]" aria-hidden="true" x-text="swap.kindIcon"></span>
+                                <span x-text="swap.kindLabel"></span>
+                            </div>
                             <div class="flex items-center gap-3">
                                 <!-- The person asking, not an avatar for its own
                                      sake: this row is one half of a conversation
@@ -504,7 +522,11 @@
                             </div>
                             <p class="mt-1 font-serif text-[15.5px] leading-[1.45] text-on-surface-variant"
                                x-text="swap.detail"></p>
+                            <!-- Whose date this is, said in so many words: the
+                                 same line means your place on one card and
+                                 theirs on the next. -->
                             <div class="mt-1 text-[12px] text-on-surface-variant">
+                                <span class="font-semibold text-on-surface" x-text="swap.placeLabel"></span> ·
                                 <span x-text="swap.eventName"></span> ·
                                 <span x-text="roleNameFor(swap.roleName)"></span> ·
                                 <span x-text="longDateOf(swap.date)"></span>
@@ -579,6 +601,7 @@
                                 <p class="font-serif text-[14.5px] leading-[1.45] text-on-surface-variant mt-[2px]"
                                    x-text="swap.detail"></p>
                                 <div class="text-[12px] text-on-surface-variant mt-[3px]">
+                                    <span x-text="swap.placeLabel"></span> ·
                                     <span x-text="swap.eventName"></span> ·
                                     <span x-text="longDateOf(swap.date)"></span>
                                 </div>
@@ -611,6 +634,7 @@
                             <div class="flex-grow min-w-0">
                                 <div class="text-[14.5px] text-on-surface" x-text="swap.headline"></div>
                                 <div class="text-[12px] text-on-surface-variant mt-[2px]">
+                                    <span x-text="swap.placeLabel"></span> ·
                                     <span x-text="roleNameFor(swap.roleName)"></span> ·
                                     <span x-text="longDateOf(swap.date)"></span>
                                 </div>

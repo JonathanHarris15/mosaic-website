@@ -396,3 +396,32 @@ test('a refusal says who refused, from either side', () => {
     assert.strictEqual(View.wordingFor(invite, BOB, name).headline, 'Sarah said no');
     assert.strictEqual(View.wordingFor(invite, SARAH, name).headline, 'You said no');
 });
+
+// ── Which kind of "waiting on you" it is ────────────────────────────────────
+//
+// Two rows both want your answer and meant opposite things: somebody answering
+// YOUR ask ("Ann will swap" — the date shown is yours, the one you give away)
+// and somebody asking YOU ("Bob asked you" — the date shown is theirs, the one
+// you would take on). Side by side they read as the same card.
+
+test('an offer on your own place is an answer to your ask', () => {
+    const row = rowFor(trade({ state: Core.STATES.OFFERED, offered: [COFFEE] }), BOB);
+    assert.equal(row.kind, 'answer');
+    assert.equal(row.kindLabel, 'Answer to your ask');
+});
+
+test('an invitation you received is somebody asking you', () => {
+    const row = rowFor(trade(), SARAH);
+    assert.equal(row.kind, 'ask');
+    assert.equal(row.kindLabel, 'Asking you to cover');
+});
+
+test('the date on a row always says whose it is', () => {
+    // The Trade's place is always the holder's, whichever end you read it from.
+    assert.equal(rowFor(trade(), BOB).placeLabel, 'Your date');
+    assert.equal(rowFor(trade(), SARAH).placeLabel, 'Their date');
+});
+
+test('a row waiting on them has no kind to tell apart', () => {
+    assert.equal(rowFor(trade(), BOB).kind, null);
+});
