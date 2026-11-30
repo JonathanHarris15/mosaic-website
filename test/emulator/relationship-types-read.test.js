@@ -12,8 +12,8 @@ const Levels = require("../../public/account-levels-core.js");
 // type as those levels. Edges and group rosters stay closed — they name
 // people.
 
-const WIDENED_READS = 'KNOWN RULES BUG, found when CI started running this suite: since MS-776 isEditor() is true for a map that merely ranks as editor, and the read rules use it, so a key-only level reads editor-only data. Needs a decision; tracked in the PR that added the emulator CI job.';
-const OUT_OF_BUDGET = 'KNOWN RULES BUG, found when CI started running this suite: the read runs out of the 1000-expression rules budget before reaching the key (roles.manager.edit is late in isEditor()). Same class as PR #368.';
+const WIDENED_READS = 'KNOWN RULES BUG, found when CI started running this suite: since MS-776 isEditor() is true for a map that merely ranks as editor, and the read rules use it, so a key-only level reads editor-only data. Needs a decision; see PR #370.';
+const OUT_OF_BUDGET = 'KNOWN RULES BUG, found when CI started running this suite: the read runs out of the 1000-expression rules budget before reaching the key (roles.manager.edit is late in isEditor()). Same class as PR #368; see PR #370.';
 
 const suite = H.skipReason
   ? (name) => test(name, {skip: H.skipReason}, () => {})

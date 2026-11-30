@@ -10,7 +10,7 @@ const Levels = require("../../public/account-levels-core.js");
 // — readsAsEditor() asks for directory.edit_identity or printables.edit.
 // These go through the REAL rules over the emulator's REST door.
 
-const WIDENED_READS = 'KNOWN RULES BUG, found when CI started running this suite: since MS-776 isEditor() is true for a map that merely ranks as editor, and the read rules use it, so a key-only level reads editor-only data. Needs a decision; tracked in the PR that added the emulator CI job.';
+const WIDENED_READS = 'KNOWN RULES BUG, found when CI started running this suite: since MS-776 isEditor() is true for a map that merely ranks as editor, and the read rules use it, so a key-only level reads editor-only data. Needs a decision; see PR #370.';
 
 const suite = H.skipReason
   ? (name) => test(name, {skip: H.skipReason}, () => {})
