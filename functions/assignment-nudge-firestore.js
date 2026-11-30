@@ -4,6 +4,9 @@
  * rosters, reads the nudge records, asks the nudge core, calls the one send
  * path once per Person, and stamps the records. No rule of its own.
  *
+ * Tomorrow's liturgical Roles are read from `services/{date}` too, so the
+ * day-before reminder reaches the people on the booklet (MS-829).
+ *
  * `runNudgeTick` takes every dependency, so a test can run it with no
  * Firestore and no network. `buildDeps` is the Firestore half.
  */
@@ -19,10 +22,21 @@ const {
 } = require("./assignment-nudge");
 const Occ = require("./shared/events-occurrence-core.js");
 const RolesCore = require("./shared/roles-core.js");
+const {loadLiturgyCatalog} = require("./liturgy-catalog");
 
 /** @typedef {import("firebase-admin/firestore").Firestore} Firestore */
 /** @typedef {import("./assignment-nudge").Occurrence} Occurrence */
 /** @typedef {import("./assignment-nudge").NudgeRecord} NudgeRecord */
+
+/**
+ * One date's liturgical holders, as the Sunday occurrence they belong to.
+ * @typedef {{
+ *   id: string,
+ *   seriesId: string,
+ *   date: string,
+ *   places: Array<import("./assignment-nudge").LiturgicalPlace>,
+ * }} LiturgyRead
+ */
 
 /**
  * Everything a run needs, passed in.
@@ -38,6 +52,7 @@ const RolesCore = require("./shared/roles-core.js");
  *   loadNames?: (ids: Array<string>) => Promise<Object<string, string>>,
  *   loadRecords: (ids: Array<string>) => Promise<Array<NudgeRecord>>,
  *   writeRecord: (id: string, row: NudgeRecord) => Promise<void>,
+ *   loadLiturgy?: (date: string) => Promise<?LiturgyRead>,
  * }} NudgeDeps
  */
 
@@ -63,12 +78,28 @@ async function runNudgeTick(deps) {
   const today = deps.today();
   const range = lookAhead(today);
   const occurrences = await deps.loadOccurrences(range.from, range.to);
+  // Only tomorrow: a liturgical holder is reminded, never nudged.
+  const liturgy = deps.loadLiturgy ? await deps.loadLiturgy(range.from) : null;
+  if (liturgy && liturgy.places.length) {
+    const sunday = occurrences.find((o) => o.id === liturgy.id);
+    if (sunday) sunday.liturgy = liturgy.places;
+    else {
+      occurrences.push({
+        id: liturgy.id,
+        seriesId: liturgy.seriesId,
+        date: liturgy.date,
+        assignments: [],
+        liturgy: liturgy.places,
+      });
+    }
+  }
 
   /** @type {Array<string>} */
   const ids = [];
-  occurrences.forEach((o) => (o.assignments || []).forEach((a) => {
-    if (a && a.personId) ids.push(nudgeRecordId(o, a));
-  }));
+  occurrences.forEach((o) => (o.assignments || [])
+      .concat(/** @type {Array<*>} */ (o.liturgy || [])).forEach((a) => {
+        if (a && a.personId) ids.push(nudgeRecordId(o, a));
+      }));
   const records = await deps.loadRecords(ids);
   /** @type {Object<string, NudgeRecord>} */
   const byId = {};
@@ -168,6 +199,36 @@ async function loadOccurrences(db, from, to) {
 }
 
 /**
+ * Who holds a liturgical Role on this date, read from `services/{date}`,
+ * as the Sunday occurrence they belong to. Null when there is no Service
+ * that date or the Sunday is not happening.
+ * @param {Firestore} db
+ * @param {string} date YYYY-MM-DD
+ * @return {Promise<?LiturgyRead>}
+ */
+async function loadLiturgy(db, date) {
+  const id = Occ.occurrenceId(Occ.SUNDAY_SERVICE_ID, date);
+  if (!id) return null;
+  const occ = await db.collection(OCCURRENCES).doc(id).get();
+  if (occ.exists && Occ.notHappening(occ.data())) return null;
+  const service = await db.collection("services").doc(date).get();
+  if (!service.exists) return null;
+  let catalog = null;
+  try {
+    catalog = await loadLiturgyCatalog(db);
+  } catch (err) {
+    // The Standard order still names the two canonical prayers.
+    catalog = null;
+  }
+  return {
+    id: id,
+    seriesId: Occ.SUNDAY_SERVICE_ID,
+    date: date,
+    places: Occ.liturgicalPlaces(service.data() || {}, catalog),
+  };
+}
+
+/**
  * Slug → name for every stored Role Definition.
  * @param {Firestore} db
  * @return {Promise<Object<string, string>>}
@@ -260,6 +321,7 @@ function buildDeps(db, opts) {
     loadRoleNames: () => loadRoleNames(db),
     loadNames: (ids) => loadNames(db, ids),
     loadRecords: (ids) => loadRecords(db, ids),
+    loadLiturgy: (date) => loadLiturgy(db, date),
     writeRecord: async (id, row) => {
       /** @type {Object<string, *>} */
       const data = Object.assign({}, row);

@@ -49,12 +49,13 @@ test('MS-796 — replanning does not duplicate legacy-irregular leftovers', () =
 });
 
 test('MS-796 — MCP read no longer returns irregular fields', () => {
-    const readable = ServiceRead.readableService('2026-01-05', {
+    // Read loosely: the point is that these two fields are gone.
+    const readable = /** @type {*} */ (ServiceRead.readableService('2026-01-05', {
         liturgyOrderId: 'standard',
         liturgy: {},
         isIrregular: true,
         irregularElements: [{ id: 'e1', name: 'Extra' }],
-    }, { orders: [Liturgy.STANDARD_ORDER] });
+    }, { orders: [Liturgy.STANDARD_ORDER] }));
     assert.equal(readable.isIrregular, undefined);
     assert.equal(readable.irregularElements, undefined);
 });

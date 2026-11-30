@@ -39,6 +39,13 @@ const {
   noticeRemoval,
   sweepHeldNotices,
 } = require("./assignment-assigned-firestore");
+const {
+  templatesForSendPath: liturgyNoticeTemplates,
+} = require("./liturgy-notice");
+const {
+  noticeLiturgyWrite,
+  sweepLiturgyNotices,
+} = require("./liturgy-notice-firestore");
 const {takenText} = require("./trade-tell");
 const {
   buildDeps: buildNudgeDeps,
@@ -1435,6 +1442,73 @@ exports.textNewAssignment = onDocumentWritten(
 );
 
 /**
+ * "You're on the booklet as Music Helper" and "You're no longer Music
+ * Helper" for a Sunday's liturgical Roles (MS-829). They are fields on the
+ * Service, not roster rows, so this hangs off the Service write. Nothing is
+ * sent here: the Order of Service saves every pick, so each change is held
+ * 15 minutes and `sendLiturgicalRoleNotices` sends what is still true. Off
+ * with the nudge switch.
+ */
+exports.noticeLiturgicalRoles = onDocumentWritten(
+    {
+      document: "services/{dateKey}",
+      region: "us-central1",
+    },
+    async (event) => {
+      /** @type {*} */
+      const snap = event.data || {};
+      const before = snap.before && snap.before.exists ?
+        snap.before.data() : null;
+      const after = snap.after && snap.after.exists ? snap.after.data() : null;
+      const db = admin.firestore();
+      const outcome = await noticeLiturgyWrite(db, liturgyNoticeDeps(db), {
+        date: event.params.dateKey,
+        before: before,
+        after: after,
+      });
+      if (outcome === "held") {
+        log(`noticeLiturgicalRoles: held changes on ${event.params.dateKey}`);
+      }
+    },
+);
+
+/**
+ * Every 10 minutes, send the liturgical Role texts that have done their
+ * 15-minute hold and are still true (MS-829): one message per Person. The
+ * send path keeps the church's hours; outside them a change stays held.
+ */
+exports.sendLiturgicalRoleNotices = onSchedule(
+    {
+      schedule: "every 10 minutes",
+      timeZone: pr.CHURCH_TIMEZONE,
+      region: "us-central1",
+      secrets: [TEXTBELT_KEY],
+    },
+    async () => {
+      const db = admin.firestore();
+      const told = await sweepLiturgyNotices(db, liturgyNoticeDeps(db));
+      if (told) log(`sendLiturgicalRoleNotices: told ${told} person(s).`);
+    },
+);
+
+/**
+ * Deps for the liturgical Role texts.
+ * @param {*} db Firestore instance.
+ * @return {*}
+ */
+function liturgyNoticeDeps(db) {
+  return {
+    origin: SITE_ORIGIN,
+    configDoc: PRAYER_CONFIG_DOC,
+    today: () => pr.churchDateParts(new Date()).date,
+    nowMs: () => Date.now(),
+    log: log,
+    tellPerson: notify.tellPerson,
+    notifierDeps: notifierDeps(db),
+  };
+}
+
+/**
  * Deps for the "you have been assigned" text.
  * @param {*} db Firestore instance.
  * @return {*}
@@ -2523,6 +2597,7 @@ function notifierDeps(db) {
         eventAnnWording.templatesForSendPath(loaded.raw),
         nudgeTemplates(loaded.raw),
         assignedTemplates(),
+        liturgyNoticeTemplates(),
         takenTemplates,
         invitationTemplates(loaded.raw),
         tradeTellTemplates(),

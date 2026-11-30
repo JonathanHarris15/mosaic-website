@@ -573,6 +573,59 @@
                 'an editor did it. One per place.',
         },
         {
+            id: 'liturgy_on',
+            name: 'On the booklet',
+            purpose: 'liturgy_role',
+            wording: 'liturgy_on',
+            channels: ['push', 'text'],
+            audience: 'Somebody put on a liturgical Role in the Order of Service',
+            firedBy: [
+                {
+                    kind: 'trigger',
+                    name: 'noticeLiturgicalRoles',
+                    how: 'Whenever a Sunday is saved; holds the change 15 minutes.',
+                },
+                {
+                    kind: 'schedule',
+                    name: 'sendLiturgicalRoleNotices',
+                    how: 'Every 10 minutes, for changes that have done their hold.',
+                },
+            ],
+            killSwitch: 'Assignment texts, on System tools. Off until turned on.',
+            window: 'church',
+            wordingSource: 'Fixed in functions/liturgy-notice.js',
+            live: true,
+            note: 'Tells only — nothing to accept. A pick undone within 15 ' +
+                'minutes sends nothing. One message per person per sweep, ' +
+                'and it also carries any "no longer" for them.',
+        },
+        {
+            id: 'liturgy_off',
+            name: 'Off the booklet',
+            purpose: 'liturgy_role',
+            wording: 'liturgy_off',
+            channels: ['push', 'text'],
+            audience: 'Somebody taken off every liturgical Role on a Sunday',
+            firedBy: [
+                {
+                    kind: 'trigger',
+                    name: 'noticeLiturgicalRoles',
+                    how: 'Whenever a Sunday is saved; holds the change 15 minutes.',
+                },
+                {
+                    kind: 'schedule',
+                    name: 'sendLiturgicalRoleNotices',
+                    how: 'Every 10 minutes, for changes that have done their hold.',
+                },
+            ],
+            killSwitch: 'Assignment texts, on System tools. Off until turned on.',
+            window: 'church',
+            wordingSource: 'Fixed in functions/liturgy-notice.js',
+            live: true,
+            note: 'Not sent for a move to another liturgical Role that day, ' +
+                'nor for a put-on undone before it was told.',
+        },
+        {
             id: 'assignment_nudge',
             name: 'Nudge',
             purpose: 'assignment_nudge',
@@ -599,7 +652,7 @@
             purpose: 'assignment_reminder',
             wording: 'reminder',
             channels: ['push', 'text'],
-            audience: 'Somebody who has confirmed a place tomorrow',
+            audience: 'Somebody who has confirmed a place tomorrow, or holds a liturgical Role tomorrow',
             firedBy: [
                 {
                     kind: 'schedule',

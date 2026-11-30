@@ -150,6 +150,28 @@ test('the morning before, somebody confirmed is reminded who they serve with', a
     assert.equal(w.calls.text.length, 2, 'once each');
 });
 
+test('the morning before, a liturgical holder is reminded too, even with no roster that day (MS-829)', async () => {
+    const w = world({
+        now: new Date('2026-09-19T14:00:00Z'), // 9am Saturday
+        people: {p1: {uid: null, phone: '+15550001', firstName: 'Ada'}},
+        occurrences: [],
+    });
+    /** @type {Array<string>} */
+    const asked = [];
+    w.deps.loadLiturgy = async (/** @type {string} */ date) => {
+        asked.push(date);
+        return {id: 'sunday_service_2026-09-20', seriesId: 'sunday_service', date: date,
+            places: [{personId: 'p1', roleSlug: 'preacher'}]};
+    };
+    await runNudgeTick(w.deps);
+    assert.deepEqual(asked, ['2026-09-20'], 'only tomorrow is read');
+    assert.equal(w.calls.text.length, 1);
+    assert.equal(w.calls.text[0].body,
+        'This is a reminder for your upcoming service role tomorrow: Preacher. Thank you for serving!');
+    await runNudgeTick(w.deps);
+    assert.equal(w.calls.text.length, 1, 'once');
+});
+
 test('an Assignment answered between nudges gets nothing more', async () => {
     const w = world();
     await runNudgeTick(w.deps);

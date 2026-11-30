@@ -947,9 +947,9 @@ A [[Notification]] to somebody who has not settled an [[Assignment]] as its date
 - **Off until an admin turns on Assignment texts**, the same switch as the rest of the family below.
 
 **The rest of the family**, all off with the same switch:
-- **Assigned** — the moment an editor puts somebody on a place, by any door, one text with a link to their Commitments. A burst (a whole auto-assign) is one text. A place somebody takes for themselves sends nothing.
-- **Taken off** — the moment an editor empties or refills somebody's place. Not for a take, a [[Trade]] or a moved date.
-- **Day-before reminder** — the morning before, to somebody who has confirmed, naming the Role and who else is serving in it.
+- **Assigned** — the moment an editor puts somebody on a place, by any door, one text with a link to their Commitments. A burst (a whole auto-assign) is one text. A place somebody takes for themselves sends nothing. **A liturgical Role** (MS-829) gets its own words — "You're on the booklet as Music Helper on Sunday, December 6", with the same link — and tells only: there is nothing to accept or decline. Because the Order of Service saves every pick, it **waits 15 minutes** and goes only if it is still true then; a pick undone inside that time sends nothing to anybody. Everything one Person is told in a sitting is one message.
+- **Taken off** — the moment an editor empties or refills somebody's place. Not for a take, a [[Trade]] or a moved date. **For a liturgical Role**, "You're no longer Music Helper on Sunday, December 6. No action needed.", after the same 15-minute wait — and not to somebody who still holds any liturgical Role that date: a move from Preacher to Service Leader is told only as the new Role. A put-on undone before it was told is never told as a taking off.
+- **Day-before reminder** — the morning before, to somebody who has confirmed, naming the Role and who else is serving in it. **Liturgical Roles get it too**, each holder treated as a confirmed place.
 _Avoid_: chase, confirmation request
 
 ### Device token

@@ -156,6 +156,45 @@ test('a Liturgical Role is never nudged', () => {
     assert.equal(plan([occ({assignments: [row({roleSlug: 'preacher'})]})]).length, 0);
 });
 
+test('a liturgical holder gets the day-before reminder as a confirmed place, naming who else is in it (MS-829)', () => {
+    const o = occ({liturgy: [
+        {personId: 'p1', roleSlug: 'worship_helper'},
+        {personId: 'p2', roleSlug: 'worship_helper'},
+        {personId: 'p3', roleSlug: 'preacher'},
+    ]});
+    const out = plan([o], [], shift(SUNDAY, -1)).filter((s) => s.kind === 'reminder');
+    assert.equal(out.length, 3);
+    const mine = /** @type {*} */ (out.find((s) => s.personId === 'p1'));
+    assert.deepEqual(mine.values, {
+        role: 'Music Helper',
+        serving: ' You will be serving with Ann Lee.',
+    });
+    assert.equal(mine.assignments[0].recordId,
+        nudge.nudgeRecordId(o, {personId: 'p1', roleSlug: 'worship_helper'}));
+});
+
+test('a liturgical holder is never nudged, and reminded once (MS-829)', () => {
+    const o = occ({liturgy: [{personId: 'p1', roleSlug: 'preacher'}]});
+    for (let d = 6; d >= 2; d--) {
+        assert.deepEqual(plan([o], [], shift(SUNDAY, -d)), [], `${d} days out`);
+    }
+    const rec = record(o, {personId: 'p1', roleSlug: 'preacher'}, {reminderDate: shift(SUNDAY, -1)});
+    assert.deepEqual(plan([o], [rec], shift(SUNDAY, -1)), []);
+});
+
+test('somebody carrying both prayers is reminded once about Prayer (MS-829)', () => {
+    const o = occ({liturgy: [
+        {personId: 'p1', roleSlug: 'prayer'},
+        {personId: 'p1', roleSlug: 'prayer'},
+    ]});
+    assert.equal(plan([o], [], shift(SUNDAY, -1)).length, 1);
+});
+
+test('a skipped Sunday reminds no liturgical holder (MS-829)', () => {
+    const o = occ({cancelled: true, liturgy: [{personId: 'p1', roleSlug: 'preacher'}]});
+    assert.deepEqual(plan([o], [], shift(SUNDAY, -1)), []);
+});
+
 test('somebody who takes over a place starts their own clock', () => {
     const o = occ({assignments: [row({personId: 'p2'})]});
     const old = record(o, row(), {lastNudgeDate: shift(TODAY, -1)});
