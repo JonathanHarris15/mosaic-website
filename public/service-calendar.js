@@ -168,8 +168,59 @@ function calendarPage() {
             this.selectedPersonRef.id = current.id || null;
             this.selectedPersonRef.name = current.name || '';
             this.selectorRoleName = this.getRoleName(field);
-            
+
             this.activeSuggestionsKey = null;
+            this.loadClashContext(dateKey);
+        },
+
+        // ── Double-booking (MS-830) ─────────────────────────────────────────
+        //
+        // The same Warning the Order of Service gives: setting a liturgical
+        // Role on somebody already serving that Sunday — a Servant Role, or
+        // another liturgical Role except Prayer — says so in the picker. It
+        // never refuses (ADR-0021). EventsOccurrenceCore.liturgicalClashes
+        // decides; this gathers the Sunday's roster on demand, once per date.
+        sundayRosters: /** @type {Object<string, Array<any>>} */ ({}),
+        roleDefinitions: /** @type {Array<any>} */ ([]),
+
+        /** @param {string} dateKey */
+        async loadClashContext(dateKey) {
+            if (!this.roleDefinitions.length) {
+                db.collection('roles').get()
+                    .then((/** @type {any} */ snap) => {
+                        this.roleDefinitions = snap.docs.map((/** @type {any} */ d) => Object.assign({ id: d.id }, d.data()));
+                    })
+                    .catch(() => {});
+            }
+            if (this.sundayRosters[dateKey]) return;
+            const roster = await window.EventsStore.loadSundayRoster(db, dateKey);
+            this.sundayRosters = Object.assign({}, this.sundayRosters, { [dateKey]: roster });
+        },
+
+        // "Already on Sound desk" / "Already Preacher" for putting `personId`
+        // in the field the picker is open on, or ''.
+        /** @param {?string} personId @return {string} */
+        clashTextFor(personId) {
+            /** @type {Object<string, string>} */
+            const slugs = { serviceLeader: 'service_leader', musicLeader: 'worship_leader', preacher: 'preacher' };
+            /** @type {Object<string, string>} */
+            const idFields = { serviceLeader: 'serviceLeaderId', musicLeader: 'musicLeaderId', preacher: 'preacherId' };
+            const field = String(this.selectorField || '');
+            const roleSlug = slugs[field];
+            if (!roleSlug || !personId) return '';
+            // The Sunday WITHOUT the place being filled, so nobody clashes
+            // with the very place they are going into.
+            const service = Object.assign({}, /** @type {any} */ (serviceDataMap)[this.selectorDateKey] || {}, { [idFields[field]]: null });
+            return window.EventsOccurrenceCore.liturgicalClashes({
+                personId: personId,
+                roleSlug: roleSlug,
+                service: service,
+                roster: this.sundayRosters[this.selectorDateKey] || [],
+            }).map((/** @type {{ roleSlug: string, liturgical: boolean }} */ c) => {
+                const def = window.RolesCore.roleBySlug(c.roleSlug, this.roleDefinitions);
+                const name = (def && def.name) || c.roleSlug;
+                return c.liturgical ? 'Already ' + name : 'Already on ' + name;
+            }).join(' · ');
         },
         
         // One field, one write, nothing else. See the guard in
@@ -2079,6 +2130,8 @@ function openPersonCellEditor(el, dateKey, field, current) {
                             <p class="font-label-md text-sm" :class="p.isNew ? 'text-primary' : 'text-on-surface'" x-text="p.isNew ? '+ Add &quot;' + p.name + '&quot; as new person' : optionLabel(p)"></p>
                             <span x-show="p.isNew" class="material-symbols-outlined text-[16px] text-primary">person_add</span>
                         </div>
+                        <!-- A Warning, not a refusal (MS-830, ADR-0021). -->
+                        <p x-show="clashLabelFor(p)" class="text-[10px] text-error flex items-center gap-1"><span class="material-symbols-outlined text-[12px]" aria-hidden="true">warning</span><span x-text="clashLabelFor(p)"></span></p>
                         <template x-if="!p.isNew && isPastoralPrayerField">
                             <div class="flex items-baseline gap-1">
                                 <span class="text-[9px] text-on-surface-variant font-medium uppercase" x-text="PastoralPrayerCore.lastPrayedLabel(p.lastPastoralPrayerDate)"></span>
@@ -2515,6 +2568,13 @@ function personPicker(personRef, parent = null, suggestionsKey = null) {
         // the previous field's usage stat.
         get field() {
             return this.parent && this.parent.selectorField;
+        },
+        // Who this candidate would double-book (MS-830). '' when nothing.
+        /** @param {any} candidate */
+        clashLabelFor(candidate) {
+            const page = /** @type {any} */ (this.parent);
+            if (!page || typeof page.clashTextFor !== 'function' || !candidate || candidate.isNew) return '';
+            return page.clashTextFor(candidate.id);
         },
         usageLabelFor(candidate) {
             if (!UsageStats.isTrackedField(this.field)) return '';
