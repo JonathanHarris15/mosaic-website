@@ -561,9 +561,9 @@
 
                         // A Sunday's liturgy lives on the Service document, not
                         // in assignments, and the picker has to see it to know
-                        // who is already busy.
+                        // who is already busy — and now sets it too (MS-831).
                         this.isSunday
-                            ? Store.loadLiturgicalHolders(db, loaded.date)
+                            ? this.loadLiturgy(loaded.date)
                             : Promise.resolve([]),
                     ]);
 
@@ -1022,6 +1022,117 @@
 
             get liturgicalBlocks() {
                 return this.isSunday ? (this.liturgicalHolders || []) : [];
+            },
+
+            // ── Setting the liturgy here (MS-831) ────────────────────────────
+            //
+            // The same fields the Order of Service writes and the booklet
+            // prints, through the one shared writer — never an Assignment
+            // (ADR-0018 §2). Not on the Order of Service's own Roles tab
+            // (`rolesOnly`): that page edits the liturgy in its own model, and a
+            // second door inside it would race its autosave.
+            liturgyService: null,
+            liturgyCatalog: null,
+            showsLiturgy: !cfg.rolesOnly,
+            liturgyPicker: { open: false, place: null, query: '', saving: false, error: '' },
+
+            // Reads the Sunday's service record and the church's Liturgy
+            // catalog (which says which prayers this Sunday has). Resolves to
+            // who holds liturgy, for the Servant picker.
+            async loadLiturgy(date) {
+                const [snap, catalog] = await Promise.all([
+                    db.collection('services').doc(String(date)).get(),
+                    window.LiturgyOrderStore
+                        ? window.LiturgyOrderStore.loadCatalog(db).catch(() => null)
+                        : Promise.resolve(null),
+                ]);
+                this.liturgyService = snap.exists ? snap.data() : {};
+                this.liturgyCatalog = catalog;
+                return Core.liturgicalHolders(this.liturgyService, catalog);
+            },
+
+            // Changing the liturgy is the Order of Service's permission.
+            get canEditLiturgy() {
+                return AccessCore.canFixSundayService(this.account || this.rank);
+            },
+
+            get orderOfServiceHref() {
+                return 'service-builder.html?date=' + ((this.occurrence && this.occurrence.date) || '');
+            },
+
+            // One row per liturgical Role, each with its places. Music Helpers
+            // can take one more; Prayer has a place per prayer in the order.
+            get liturgyRows() {
+                if (!this.liturgyService) return [];
+                const places = Core.liturgyPlaces(this.liturgyService, this.liturgyCatalog);
+                return Roles.LITURGICAL_SLUGS.map(slug => {
+                    const mine = places.filter(p => p.roleSlug === slug);
+                    return {
+                        slug: slug,
+                        name: this.roleName(slug),
+                        places: mine,
+                        canAdd: slug === 'worship_helper',
+                        addIndex: mine.length,
+                    };
+                }).filter(row => row.slug !== 'prayer' || row.places.length);
+            },
+
+            openLiturgyPicker(place) {
+                if (!this.canEditLiturgy) return;
+                this.liturgyPicker = { open: true, place: place, query: '', saving: false, error: '' };
+            },
+
+            closeLiturgyPicker() { this.liturgyPicker.open = false; },
+
+            get liturgyPickerTitle() {
+                const p = this.liturgyPicker.place;
+                if (!p) return '';
+                return p.label || this.roleName(p.roleSlug);
+            },
+
+            // Everyone, with the double-booking Warning beside them. A Warning
+            // advises; nobody is refused (ADR-0021).
+            get liturgyCandidates() {
+                const p = this.liturgyPicker.place;
+                if (!p) return [];
+                const q = String(this.liturgyPicker.query || '').trim().toLowerCase();
+                return (this.people || [])
+                    .filter(person => person && person.id && person.name)
+                    .filter(person => !q || String(person.name).toLowerCase().indexOf(q) !== -1)
+                    .slice(0, 60)
+                    .map(person => ({
+                        personId: person.id,
+                        name: person.name,
+                        warning: Core.clashSentence(Core.placeClashes({
+                            personId: person.id,
+                            place: p,
+                            service: this.liturgyService,
+                            roster: this.assignments,
+                            catalog: this.liturgyCatalog,
+                        }), slug => this.roleName(slug)),
+                    }));
+            },
+
+            // Put somebody in a liturgy place, or empty it (`person` null).
+            async setLiturgy(place, person) {
+                if (!this.canEditLiturgy || !place || !this.occurrence) return;
+                const patch = Core.liturgyPatch(this.liturgyService, place,
+                    person ? { id: person.personId, name: person.name } : null);
+                this.liturgyPicker.saving = true;
+                this.liturgyPicker.error = '';
+                try {
+                    await Store.saveLiturgy(db, this.occurrence.date, patch,
+                        { today: window.DateUtils.todayStr() });
+                    this.liturgyService = Core.applyLiturgyPatch(this.liturgyService, patch);
+                    this.liturgicalHolders = Core.liturgicalHolders(this.liturgyService, this.liturgyCatalog);
+                    this.liturgyPicker.open = false;
+                } catch (e) {
+                    console.error('Could not save the liturgy:', e);
+                    this.liturgyPicker.error = 'That did not save. Try again, or set it in the Order of Service.';
+                    if (!person) alert(this.liturgyPicker.error);
+                } finally {
+                    this.liturgyPicker.saving = false;
+                }
             },
 
             // ── The Event above this date ────────────────────────────────────

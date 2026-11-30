@@ -1251,9 +1251,10 @@
             //
             // This used to send a Sunday straight to the Order of Service editor,
             // on the grounds that a Sunday's liturgy is a different model with a
-            // different surface. That reasoning was about the LITURGY, and it
-            // still holds — the Event page never draws a liturgical Role as a
-            // fillable card, so the booklet is as safe as it ever was.
+            // different surface. That reasoning was about the LITURGY, and the
+            // Event page now sets it too (MS-831) — through the same writer,
+            // onto the same fields the booklet prints, so the booklet is as
+            // safe as it ever was.
             //
             // What it got wrong was the click. A Sunday now carries Servant Roles
             // like any other date — welcome team, sound desk — and sending the
