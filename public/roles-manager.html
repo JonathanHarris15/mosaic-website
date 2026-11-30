@@ -160,6 +160,8 @@
     <!-- Liturgical intensity lives on the Sunday Service series, never in
          /roles — this page needs EventsCore to read and write it. -->
     <script src="events-core.js"></script>
+    <script src="events-occurrence-core.js"></script>
+    <script src="events-store.js"></script>
     <script src="live-read.js"></script>
     <script src="live-fields-core.js"></script>
     <script src="role-editor-core.js"></script>
@@ -306,7 +308,8 @@
                                         <span class="rm-chip__meta" x-text="'· ' + use.count"></span>
                                     </a>
                                 </template>
-                                <span x-show="!usesOf(role.slug).length" class="rm-hint rm-hint--error">Not on any event yet</span>
+                                <span x-show="!seriesUnreadable && !usesOf(role.slug).length" class="rm-hint rm-hint--error">Not on any event yet</span>
+                                <span x-show="seriesUnreadable" class="rm-hint">Couldn't read the events</span>
                             </div>
                             <div class="rm-cell rm-cell--end">
                                 <button x-show="canManageRoles" type="button" @click="deleteRole(role)"
