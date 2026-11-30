@@ -2,6 +2,7 @@ const {describe, test, before, beforeEach} = require('node:test');
 const assert = require('node:assert');
 
 const H = require('./harness.js');
+const Levels = require('../../public/account-levels-core.js');
 const {
     FirebaseOAuthProvider, hashToken, COLLECTIONS, oauthErrors,
 } = require('../../functions/mcp-auth.js');
@@ -26,6 +27,12 @@ const {
 // because what is under test is what we do with a verified identity, not
 // Google's ability to verify one.
 
+// Accounts as Admin → Accounts stores them since MS-776 (ADR 0084): a level
+// and its saved map. `permissionLevel` on a user doc grants nothing now, so a
+// demotion is a change of level, not of that string.
+const AS_EDITOR = Levels.userWriteFromLevel('level_editor', null);
+const AS_MEMBER = Levels.userWriteFromLevel('level_member', null);
+
 const UID = 'uid-alice';
 const OTHER_UID = 'uid-mallory';
 const ISSUER = 'https://mcp.example.test';
@@ -43,8 +50,8 @@ suite('the MCP front door', () => {
 
     beforeEach(async () => {
         await H.wipe();
-        await db.collection('users').doc(UID).set({permissionLevel: 'editor'});
-        await db.collection('users').doc(OTHER_UID).set({permissionLevel: 'member'});
+        await db.collection('users').doc(UID).set(AS_EDITOR);
+        await db.collection('users').doc(OTHER_UID).set(AS_MEMBER);
     });
 
     /** A provider whose Firebase Auth always vouches for `uid`. */
@@ -361,7 +368,7 @@ suite('the MCP front door', () => {
         await p.verifyAccessToken(tokens.access_token);
 
         // Somebody is demoted in the admin screen.
-        await db.collection('users').doc(UID).update({permissionLevel: 'member'});
+        await db.collection('users').doc(UID).update(AS_MEMBER);
 
         // The very same, unexpired pass now gets nowhere.
         await assert.rejects(() => p.verifyAccessToken(tokens.access_token),
@@ -373,7 +380,7 @@ suite('the MCP front door', () => {
         const client = await aClient(p);
         const tokens = await signInFully(p, client);
 
-        await db.collection('users').doc(UID).update({permissionLevel: 'member'});
+        await db.collection('users').doc(UID).update(AS_MEMBER);
 
         await assert.rejects(
             () => p.exchangeRefreshToken(client, tokens.refresh_token),
@@ -515,7 +522,7 @@ suite('the MCP front door', () => {
                     () => p.verifyAccessToken(tokens.refresh_token),
                 'a pass whose account was demoted': async () => {
                     await db.collection('users').doc(UID)
-                        .update({permissionLevel: 'member'});
+                        .update(AS_MEMBER);
                     return p.verifyAccessToken(tokens.access_token);
                 },
             };

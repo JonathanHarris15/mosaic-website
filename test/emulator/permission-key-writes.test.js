@@ -15,7 +15,9 @@ const Levels = require("../../public/account-levels-core.js");
 // Per collection: a custom level holding the key may write; Member,
 // Viewer and signed-out may not; a custom level with the key revoked may
 // not. MS-725: a SAVED map with the key revoked is refused even when the
-// stored level is `editor`; a legacy editor (no map) still may.
+// stored level is `editor`. ADR 0084 (MS-776): an Editor level with no saved
+// map still may, because a builtin accountLevelId contributes its preset; a
+// ladder-only account (`permissionLevel: "editor"`, no level) may not.
 
 const suite = H.skipReason
   ? (name) => test(name, {skip: H.skipReason}, () => {})
@@ -26,13 +28,12 @@ const EVENT = "ev-1";
 const PERSON = "person-away";
 
 // A Role is held to its shape (roles/ rule), so its door writes a real one.
+// Name, slug and family only: its places and rules live on each event since
+// #365, and the rule refuses a Role that still carries `slots`.
 const ROLE_FIELDS = {
   name: {stringValue: "Greeters"},
   slug: {stringValue: "greeters"},
   family: {stringValue: "servant"},
-  slots: {arrayValue: {values: [{mapValue: {fields: {
-    id: {stringValue: "s1"}, requirement: {stringValue: "either"},
-  }}}]}},
 };
 
 // [label, key, path(uid, tag), fields?] — tag keeps each attempt on its own
@@ -132,7 +133,10 @@ suite("MS-722: write doors honour the MS-695 key", () => {
           Levels.accountLevelIdForPreset(Levels.PRESET_MEMBER)),
       viewer: Levels.userWriteFromLevel(
           Levels.accountLevelIdForPreset(Levels.PRESET_VIEWER)),
-      legacyEditor: {permissionLevel: "editor", role: "editor"},
+      // ADR 0084: the ladder grants nothing, a builtin level its preset.
+      ladderEditor: {permissionLevel: "editor", role: "editor"},
+      levelEditor: {accountLevelId: Levels.accountLevelIdForPreset(
+          Levels.PRESET_EDITOR)},
     };
     for (const k of keys) {
       users[uidFor("custom", k)] = customLevel(k, true);
@@ -174,9 +178,13 @@ suite("MS-722: write doors honour the MS-695 key", () => {
         const uid = uidFor("editorRevoked", key);
         assert.equal(await writeAs(uid, pathOf(uid, "x"), fields), 403);
       });
-      test("a legacy editor (no map) still may", async () => {
+      test("an Editor level with no saved map still may", async () => {
         assert.equal(
-            await writeAs("legacyEditor", pathOf("legacyEditor", "e"), fields), 200);
+            await writeAs("levelEditor", pathOf("levelEditor", "e"), fields), 200);
+      });
+      test("a ladder-only editor (permissionLevel, no level) may not", async () => {
+        assert.equal(
+            await writeAs("ladderEditor", pathOf("ladderEditor", "l"), fields), 403);
       });
     });
   }
@@ -198,9 +206,11 @@ suite("MS-727: app_config writes with the admin dashboard key", () => {
       db.collection("users").doc("viewer").set(
           Levels.userWriteFromLevel(
               Levels.accountLevelIdForPreset(Levels.PRESET_VIEWER))),
-      db.collection("users").doc("legacyEditor").set(
-          {permissionLevel: "editor", role: "editor"}),
-      db.collection("users").doc("legacyAdmin").set(
+      db.collection("users").doc("levelEditor").set({accountLevelId:
+          Levels.accountLevelIdForPreset(Levels.PRESET_EDITOR)}),
+      db.collection("users").doc("levelAdmin").set({accountLevelId:
+          Levels.accountLevelIdForPreset(Levels.PRESET_ADMIN)}),
+      db.collection("users").doc("ladderAdmin").set(
           {permissionLevel: "admin", role: "admin"}),
       db.collection("users").doc("customAdmin").set(customLevel(ADMIN_KEY, true)),
       db.collection("users").doc("revokedAdmin").set(customLevel(ADMIN_KEY, false)),
@@ -232,11 +242,14 @@ suite("MS-727: app_config writes with the admin dashboard key", () => {
   test("a custom level with the key revoked may not", async () => {
     assert.equal(await writeAs("revokedAdmin", path("r")), 403);
   });
-  test("a leftover editor (no map) may not — admin ladder, not editor", async () => {
-    assert.equal(await writeAs("legacyEditor", path("e")), 403);
+  test("an Editor level with no saved map may not — admin, not editor", async () => {
+    assert.equal(await writeAs("levelEditor", path("e")), 403);
   });
-  test("a leftover admin (no map) still may", async () => {
-    assert.equal(await writeAs("legacyAdmin", path("a")), 200);
+  test("an Admin level with no saved map still may", async () => {
+    assert.equal(await writeAs("levelAdmin", path("a")), 200);
+  });
+  test("a ladder-only admin (permissionLevel, no level) may not", async () => {
+    assert.equal(await writeAs("ladderAdmin", path("l")), 403);
   });
   test("a saved map with the key revoked may not, even as admin", async () => {
     assert.equal(await writeAs("adminRevoked", path("x")), 403);

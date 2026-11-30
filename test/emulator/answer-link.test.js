@@ -22,16 +22,35 @@ const suite = H.skipReason
   ? (name) => test(name, {skip: H.skipReason}, () => {})
   : describe;
 
-function liturgy(maleId, femaleId) {
+// Who is asked for a prayer request is read off the service's liturgy order:
+// the people filled into a prayer element that takes requests. (The fixture
+// once wrote `prayerMale` / `prayerFemale` with no order, which named nobody
+// once subjects moved onto the order, and the door closed on every test.)
+const ORDER = {
+  id: "standard",
+  name: "Standard",
+  elements: [{
+    id: "pastoral",
+    name: "Pastoral Prayer",
+    kind: "prayer",
+    requests: {count: 2, who: "either"},
+  }],
+};
+
+function liturgy(firstId, secondId) {
   return {
-    prayerMale: {id: maleId || null, name: "Jane"},
-    prayerFemale: {id: femaleId || null, name: "John"},
+    pastoral: [
+      {id: firstId || null, name: "Jane"},
+      {id: secondId || null, name: "John"},
+    ].filter((p) => p.id),
   };
 }
 
-async function seedService(db, date, maleId, femaleId) {
+async function seedService(db, date, firstId, secondId) {
+  await db.collection("liturgy_orders").doc(ORDER.id).set(ORDER);
   await db.collection("services").doc(date).set({
-    liturgy: liturgy(maleId, femaleId),
+    liturgyOrderId: ORDER.id,
+    liturgy: liturgy(firstId, secondId),
   });
 }
 

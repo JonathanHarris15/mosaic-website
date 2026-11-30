@@ -563,9 +563,7 @@ async function writeCareListCell(
   }
 
   // ⚠ THIS ONE CELL'S FIELD, NOTHING ELSE (MS-437). Rewriting the whole cell
-  // map put back every cell an elder had written since this read. An
-  // old-shaped list is normalised first, or the cell would land inside
-  // somebody's note.
+  // map put back every cell an elder had written since this read.
   await CareListCore.saveEdits(db, F.namespace(), documentId, {
     cells: [{
       personId,

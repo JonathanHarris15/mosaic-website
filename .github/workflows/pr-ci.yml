@@ -1,7 +1,7 @@
 name: PR CI
 
-# Unit tests, functions lint, security-rules compile, and the quality ratchet
-# (tsc, eslint, knip). The ratchet fails when a count in quality-baseline.json
+# Unit tests, emulator tests, functions lint, security-rules compile, and the
+# quality ratchet (tsc, eslint, knip). The ratchet fails when a count in quality-baseline.json
 # goes up. Runs on pull requests targeting `main` or `ghost-main`.
 #
 # node-version must be the runtime the functions actually ship on, which is
@@ -83,6 +83,48 @@ jobs:
 
       - name: Compile firestore.rules and storage.rules
         run: npm run check:rules
+
+  # The tests in test/emulator/ run the app's real reads and writes against the
+  # real security rules, in the Firestore, Storage and Auth emulators. Plain
+  # `npm test` skips them (no FIRESTORE_EMULATOR_HOST), so before this job
+  # they ran only when somebody remembered — and rotted: the storage suite sat
+  # red for weeks after MS-776 changed what an account doc looks like. Many of
+  # them load functions/ code, hence the second install.
+  emulator:
+    name: Emulator tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+
+      # The emulator jars download on first use (~100MB). Keyed on the
+      # firebase-tools version, which is what decides which jars it wants.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: firebase-emulators-${{ runner.os }}-
+
+      - name: Install root dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install functions dependencies
+        run: npm ci --prefix functions --no-audit --no-fund
+
+      - name: Emulator tests
+        run: npm run test:emulator
 
   typecheck:
     name: Typecheck

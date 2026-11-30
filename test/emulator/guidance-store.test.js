@@ -135,10 +135,10 @@ suite('guidance files and the capability manifest', () => {
         assert.ok(names.includes('oos_list_guidance'));
 
         // Every name belongs to a capability group. MS-278 added `shep_` and
-        // `cal_` beside `oos_`, which is exactly what the prefixes were chosen
-        // to make possible — so this asserts the shape rather than the one
-        // group that happened to exist first.
-        names.forEach(n => assert.match(n, /^(oos|shep|cal|printable)_/, n));
+        // `cal_` beside `oos_`, and MS-693 `resource_`, which is exactly what
+        // the prefixes were chosen to make possible — so this asserts the
+        // shape rather than the one group that happened to exist first.
+        names.forEach(n => assert.match(n, /^(oos|shep|cal|printable|resource)_/, n));
         assert.ok(names.includes('shep_write_note'));
         assert.ok(names.includes('cal_list_events'));
     });
@@ -199,8 +199,11 @@ suite('guidance files and the capability manifest', () => {
 // Admin SDK, which goes past firestore.rules entirely. The rules protect the
 // browser; this protects the assistant. Neither covers the other.
 
-const ELDER = {level: 'elder'};
-const EDITOR = {level: 'editor'};
+// The caller as the MCP hands it over: their account doc. Since MS-776 the
+// lock reads the account's level and map, not a `level` string beside it.
+const Levels = require('../../public/account-levels-core.js');
+const ELDER = Levels.userWriteFromLevel('level_elder', null);
+const EDITOR = Levels.userWriteFromLevel('level_editor', null);
 
 suite('guidance locked to elders', () => {
     let db;
