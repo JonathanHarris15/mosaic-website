@@ -667,25 +667,70 @@
     // Sunday. This maps that model's rows into the shape this card and its
     // sentence already read; it does not decide anything about them.
     //
-    // No `services` are passed: the card has only ever shown Assignments, and a
-    // liturgical Role belongs to the page (which can say it is unanswerable) not
-    // to a one-line summary. No `today` either — the card drops what the grid
-    // already marked past, exactly as it did before.
+    // `services` ARE passed now (MS-828). The card used to leave the liturgy to
+    // the Commitments page, on the reasoning that only the page could say a
+    // liturgical Role is unanswerable. That made the Calendar lie by omission:
+    // a Music Helper who only checks the Calendar read the card as "free that
+    // week". What you are down for reads the same everywhere, so the liturgy
+    // comes through here too — shown, never answered, in the page's own words.
     //
-    // The state's wording is deliberately left as the editor's "Pending" rather
-    // than the owner's "Unconfirmed" the page uses. That is a visible change to
-    // a shipped surface and it belongs with the rest of the Calendar's wording
-    // in MS-207, not smuggled in here.
-    function myCommitments(occurrences, personId, roleDefinitions) {
+    // `today` goes with them. The grid marks its own occurrences past, but a
+    // service record is not an occurrence and carries no such mark, so without
+    // it a Sunday already gone would sit on the card as something still to do.
+    // A Role's name, never its slug. roleBySlug needs the STORED definitions
+    // handed to it for a Servant Role; on its own it knows only the liturgy.
+    /** @param {?string} slug @param {Array<any>=} roleDefinitions */
+    function roleNameOf(slug, roleDefinitions) {
+        const def = Roles.roleBySlug(slug, roleDefinitions || []);
+        return (def && def.name) || slug;
+    }
+
+    // One liturgical place, as both the card row and the grid chip read it.
+    // Built in one place so "no state, the booklet's words" is said once: a
+    // liturgical Role has no state at all (ADR-0018 §2), and a `pending`
+    // here is what would draw the tick and the cross.
+    /** @param {string} label */
+    function liturgicalStatus(label) {
+        return {
+            label: label,
+            state: null,
+            stateLabel: Commitments.ON_THE_BOOKLET,
+            tone: null,
+            liturgical: true,
+        };
+    }
+
+    /**
+     * @param {Array<any>} occurrences
+     * @param {?string} personId
+     * @param {Array<any>=} roleDefinitions
+     * @param {{ services?: Array<any>, today?: string }=} options
+     */
+    function myCommitments(occurrences, personId, roleDefinitions, options) {
+        const opts = options || {};
         return Commitments.commitmentsFor({
             personId: personId,
             occurrences: occurrences,
-        }).map(c => {
-            // A place reads "Setup & Teardown", never `setup_teardown`.
-            // roleBySlug needs the STORED definitions handed to it — on its own
-            // it knows only the liturgical Roles.
-            const def = Roles.roleBySlug(c.roleSlug, roleDefinitions || []);
+            services: opts.services || [],
+            today: opts.today,
+        }).map((/** @type {any} */ c) => {
+            const roleLabel = c.label || roleNameOf(c.roleSlug, roleDefinitions);
+            const status = c.liturgical === true
+                ? liturgicalStatus(roleLabel)
+                : {
+                    state: c.state,
+                    // The OWNER's wording. This is the card that answers
+                    // "what am I down for" — "Pending" is the organiser's word
+                    // for their own wait, and it was the last place the card
+                    // and the Commitments page still disagreed.
+                    stateLabel: Core.stateLabel({ state: c.state }, { asOwner: true }),
+                    tone: c.tone,
+                    liturgical: false,
+                };
             return {
+                // One per row, for the template's x-for. The same Role on two
+                // Sundays, or in two slots of one, must not share a key.
+                key: [c.date, c.roleSlug, c.slotId || c.oneOffId || '', c.occurrenceId || ''].join('|'),
                 date: c.date,
                 occurrenceId: c.occurrenceId,
                 // Carried so the card can ANSWER, not just report. The callable
@@ -693,16 +738,27 @@
                 roleSlug: c.roleSlug,
                 slotId: c.slotId || null,
                 eventName: c.eventName,
-                roleLabel: c.label || (def && def.name) || c.roleSlug,
-                state: c.state,
-                // The OWNER's wording. This is the card that answers "what am I
-                // down for" — "Pending" is the organiser's word for their own
-                // wait, and it was the last place the card and the Commitments
-                // page still disagreed.
-                stateLabel: Core.stateLabel({ state: c.state }, { asOwner: true }),
-                tone: c.tone,
+                roleLabel: roleLabel,
+                answerable: c.answerable === true,
+                liturgical: status.liturgical,
+                state: status.state,
+                stateLabel: status.stateLabel,
+                tone: status.tone,
             };
         });
+    }
+
+    // What the grid's "You · …" chip says on a Sunday where I hold no
+    // Assignment but do hold the liturgy — and what keeps that Sunday on the
+    // grid under "Only mine". Null when it is not mine. Read through
+    // `liturgicalHolders`, the one place that knows which fields are the
+    // liturgy, so a name typed in with no id is nobody's here as everywhere.
+    /** @param {?Object} service @param {?string} personId */
+    function liturgicalRoleOn(service, personId) {
+        if (!service || !personId) return null;
+        const held = Core.liturgicalHolders(service)
+            .find((/** @type {{ personId: string, roleSlug: string }} */ h) => h.personId === personId);
+        return held ? liturgicalStatus(roleNameOf(held.roleSlug)) : null;
     }
 
     // The EB Garamond sentence at the head of the block: what you are down for
@@ -723,14 +779,24 @@
         if (!list.length) return 'Nothing on for you.';
 
         const waiting = list.filter(c => c.state === Core.STATES.PENDING).length;
+        // The liturgy is never "answered" — nobody asked. A list of nothing
+        // else says where it is instead.
+        const allLiturgy = list.every((/** @type {any} */ c) => c.liturgical === true);
 
         // One is worth naming: there is no repetition to trip over, and a
         // sentence about a single thing that will not say which is coy.
         if (list.length === 1) {
+            if (allLiturgy) return list[0].roleLabel + ', on the booklet.';
             return list[0].roleLabel + (waiting ? ', still waiting on your yes.' : ', answered.');
         }
 
         const head = plural(list.length, 'thing');
+        if (allLiturgy) return head + ', all on the booklet.';
+        // Some liturgy among them: "all answered" would claim the booklet was
+        // answered too, and nobody asked it anything.
+        if (!waiting && list.some((/** @type {any} */ c) => c.liturgical === true)) {
+            return head + ', nothing waiting on your yes.';
+        }
         if (!waiting) return head + ', all answered.';
         if (waiting === list.length) return head + ', all still waiting on your yes.';
         return head + '. ' + waiting + ' still waiting on your yes.';
@@ -874,6 +940,7 @@
         // the rail
         myCommitments,
         myCommitmentsSentence,
+        liturgicalRoleOn,
         openPlaces,
         placesToFillLabel,
         needsSorting,

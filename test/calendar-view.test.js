@@ -561,6 +561,98 @@ test('the empty sentence does not repeat the month in the heading', () => {
     assert.strictEqual(View.myCommitmentsSentence([], 'the next month'), 'Nothing on for you.');
 });
 
+// ── The liturgy on the card (MS-828) ──────────────────────────────────────────
+//
+// A Music Helper who only checks the Calendar must not read the card as "you
+// are free that week". The liturgy is fields on the Sunday's service record,
+// not Assignments, so it arrives as `services` and is shown, never answered.
+
+const SUNDAY = '2026-07-19';
+const SERVICES = [
+    { date: SUNDAY, preacherId: 'p9', musicHelpers: [{ name: 'Me', id: 'me' }] },
+    // A Sunday already behind us.
+    { date: '2026-07-05', musicLeaderId: 'me' },
+];
+
+test('a liturgical Role reaches the card, read-only and on the booklet', () => {
+    const mine = View.myCommitments([], 'me', [], { services: SERVICES, today: '2026-07-10' });
+    assert.strictEqual(mine.length, 1, 'the past Sunday is dropped; the coming one is kept');
+    const row = mine[0];
+    assert.strictEqual(row.date, SUNDAY);
+    assert.strictEqual(row.roleLabel, 'Music Helper');
+    assert.strictEqual(row.eventName, 'Sunday Service');
+    assert.strictEqual(row.answerable, false);
+    assert.strictEqual(row.liturgical, true);
+    assert.strictEqual(row.stateLabel, 'On the booklet', 'the same words the Commitments page uses');
+    assert.notStrictEqual(row.state, 'pending', 'it must never draw Confirm/Decline');
+});
+
+test('a Servant Role and a liturgical Role on one Sunday are two rows', () => {
+    const occurrences = [{
+        id: 'sunday_service_' + SUNDAY, date: SUNDAY, name: 'Sunday Service',
+        assignments: [{ personId: 'me', roleSlug: 'sound_desk', slotId: 's1', state: 'pending', label: 'Sound desk' }],
+    }];
+    const mine = View.myCommitments(occurrences, 'me', DEFS, { services: SERVICES, today: '2026-07-10' });
+    assert.deepStrictEqual(mine.map((/** @type {any} */ c) => c.roleLabel).sort(), ['Music Helper', 'Sound desk']);
+    assert.deepStrictEqual(mine.map((/** @type {any} */ c) => c.answerable).sort(), [false, true]);
+});
+
+test('without services the card is what it always was', () => {
+    const before = View.myCommitments(OCCURRENCES, 'me');
+    assert.deepStrictEqual(before.map((/** @type {any} */ c) => c.answerable), [true, true]);
+    assert.ok(before.every((/** @type {any} */ c) => c.liturgical === false));
+});
+
+test('the sentence never counts the liturgy as waiting on a yes', () => {
+    const lit = { roleLabel: 'Music Helper', state: null, liturgical: true };
+    assert.strictEqual(View.myCommitmentsSentence([lit]), 'Music Helper, on the booklet.');
+    assert.strictEqual(View.myCommitmentsSentence([lit, Object.assign({}, lit, { roleLabel: 'Preacher' })]),
+        '2 things, all on the booklet.');
+    assert.strictEqual(
+        View.myCommitmentsSentence([lit, { roleLabel: 'Setup', state: 'pending' }]),
+        '2 things. 1 still waiting on your yes.'
+    );
+    // "All answered" would claim the booklet was answered too.
+    assert.strictEqual(
+        View.myCommitmentsSentence([lit, { roleLabel: 'Setup', state: 'confirmed' }]),
+        '2 things, nothing waiting on your yes.'
+    );
+});
+
+test('each card row has its own key, even for one Role on two Sundays', () => {
+    const services = [
+        { date: '2026-07-19', musicHelpers: [{ name: 'Me', id: 'me' }] },
+        { date: '2026-07-26', musicHelpers: [{ name: 'Me', id: 'me' }] },
+    ];
+    const mine = View.myCommitments([], 'me', [], { services: services, today: '2026-07-10' });
+    assert.strictEqual(new Set(mine.map((/** @type {any} */ c) => c.key)).size, 2);
+});
+
+test('a liturgical row is said positively, not inferred from being unanswerable', () => {
+    // Commitments-core marks it; the card reads the mark.
+    const mine = View.myCommitments([], 'me', [], { services: SERVICES, today: '2026-07-10' });
+    assert.strictEqual(mine[0].liturgical, true);
+    const odd = View.myCommitments([{
+        id: 'x', date: '2026-07-19', name: 'Thing',
+        assignments: [{ personId: 'me', roleSlug: 'kids', slotId: 's1', state: 'confirmed' }],
+    }], 'me', DEFS);
+    assert.strictEqual(odd[0].liturgical, false);
+});
+
+test('a Sunday is mine when I hold its liturgy', () => {
+    const service = SERVICES[0];
+    const mine = View.liturgicalRoleOn(service, 'me');
+    assert.deepStrictEqual(mine, {
+        label: 'Music Helper', state: null, stateLabel: 'On the booklet', tone: null, liturgical: true,
+    });
+    assert.strictEqual((View.liturgicalRoleOn(service, 'p9') || {}).label, 'Preacher');
+    assert.strictEqual(View.liturgicalRoleOn(service, 'nobody'), null);
+    assert.strictEqual(View.liturgicalRoleOn(null, 'me'), null);
+    assert.strictEqual(View.liturgicalRoleOn(service, null), null, 'no Person, no "mine"');
+    // A name typed in by hand belongs to nobody.
+    assert.strictEqual(View.liturgicalRoleOn({ preacher: 'Visiting Speaker', preacherId: null }, 'me'), null);
+});
+
 // ── Places still to fill ──────────────────────────────────────────────────────
 //
 // A place is open when it is empty OR when the person in it said no. One rule,
