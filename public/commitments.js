@@ -315,12 +315,12 @@
                 return dt.getDate() + ' ' + MONTHS[dt.getMonth()];
             },
 
-
             // ── Shaping one row ──────────────────────────────────────────────
 
             decorate(r) {
                 const dt = partsOf(r.date);
                 const answerable = r.answerable === true;
+                const liturgical = r.liturgical === true;
                 const state = r.state;
 
                 return Object.assign({}, r, {
@@ -337,15 +337,15 @@
                     longDate: dt.getDate() + ' ' + MONTHS[dt.getMonth()],
                     isUnanswered: answerable && state === Core.STATES.PENDING,
                     isDeclined: answerable && state === Core.STATES.DECLINED,
-                    isLiturgical: !answerable,
+                    isLiturgical: liturgical,
                     // "Looking for cover" rather than "Declined": once a member
                     // can decline, the interesting fact is not that they said no
                     // but that the place is now going somewhere.
-                    chipLabel: !answerable ? 'On the booklet'
+                    chipLabel: liturgical ? r.stateLabel
                         : state === Core.STATES.CONFIRMED ? 'Confirmed'
                             : state === Core.STATES.DECLINED ? 'Looking for cover'
                                 : 'Unconfirmed',
-                    chipClass: !answerable
+                    chipClass: liturgical
                         ? 'text-on-surface-variant border border-outline-variant font-headline-lg'
                         : state === Core.STATES.CONFIRMED
                             ? 'text-success bg-success/10'

@@ -612,10 +612,31 @@ test('the sentence never counts the liturgy as waiting on a yes', () => {
         View.myCommitmentsSentence([lit, { roleLabel: 'Setup', state: 'pending' }]),
         '2 things. 1 still waiting on your yes.'
     );
+    // "All answered" would claim the booklet was answered too.
     assert.strictEqual(
         View.myCommitmentsSentence([lit, { roleLabel: 'Setup', state: 'confirmed' }]),
-        '2 things, all answered.'
+        '2 things, nothing waiting on your yes.'
     );
+});
+
+test('each card row has its own key, even for one Role on two Sundays', () => {
+    const services = [
+        { date: '2026-07-19', musicHelpers: [{ name: 'Me', id: 'me' }] },
+        { date: '2026-07-26', musicHelpers: [{ name: 'Me', id: 'me' }] },
+    ];
+    const mine = View.myCommitments([], 'me', [], { services: services, today: '2026-07-10' });
+    assert.strictEqual(new Set(mine.map((/** @type {any} */ c) => c.key)).size, 2);
+});
+
+test('a liturgical row is said positively, not inferred from being unanswerable', () => {
+    // Commitments-core marks it; the card reads the mark.
+    const mine = View.myCommitments([], 'me', [], { services: SERVICES, today: '2026-07-10' });
+    assert.strictEqual(mine[0].liturgical, true);
+    const odd = View.myCommitments([{
+        id: 'x', date: '2026-07-19', name: 'Thing',
+        assignments: [{ personId: 'me', roleSlug: 'kids', slotId: 's1', state: 'confirmed' }],
+    }], 'me', DEFS);
+    assert.strictEqual(odd[0].liturgical, false);
 });
 
 test('a Sunday is mine when I hold its liturgy', () => {

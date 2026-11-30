@@ -39,6 +39,10 @@
         return !!(date && today) && date < today;
     }
 
+    // What a liturgical Role says where an Assignment would say its state. One
+    // string, so the Commitments page and the Calendar cannot word it apart.
+    const ON_THE_BOOKLET = 'On the booklet';
+
     function row(spec) {
         return {
             date: spec.date,
@@ -55,6 +59,11 @@
             stateLabel: spec.stateLabel || null,
             tone: spec.tone || null,
             answerable: spec.answerable === true,
+            // A liturgical Role, said positively rather than read off
+            // `answerable`. Today every unanswerable row is the liturgy, but
+            // "cannot be answered" and "is on the booklet" are two facts, and
+            // the next unanswerable thing must not quietly read as the second.
+            liturgical: spec.liturgical === true,
             // Whether a declined place is kept off the open cover list
             // (MS-213). Carried through because the screen offers the toggle,
             // and without it every declined row would draw as "on the list"
@@ -115,7 +124,9 @@
                     occurrenceId: service.id || null,
                     eventName: 'Sunday Service',
                     roleSlug: held.roleSlug,
+                    stateLabel: ON_THE_BOOKLET,
                     answerable: false,
+                    liturgical: true,
                 }));
             });
         });
@@ -125,6 +136,7 @@
 
     const CommitmentsCore = {
         commitmentsFor,
+        ON_THE_BOOKLET,
     };
 
     if (typeof module !== 'undefined' && module.exports) {

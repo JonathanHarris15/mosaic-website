@@ -677,7 +677,28 @@
     // `today` goes with them. The grid marks its own occurrences past, but a
     // service record is not an occurrence and carries no such mark, so without
     // it a Sunday already gone would sit on the card as something still to do.
-    const ON_THE_BOOKLET = 'On the booklet';
+    // A Role's name, never its slug. roleBySlug needs the STORED definitions
+    // handed to it for a Servant Role; on its own it knows only the liturgy.
+    /** @param {?string} slug @param {Array<any>=} roleDefinitions */
+    function roleNameOf(slug, roleDefinitions) {
+        const def = Roles.roleBySlug(slug, roleDefinitions || []);
+        return (def && def.name) || slug;
+    }
+
+    // One liturgical place, as both the card row and the grid chip read it.
+    // Built in one place so "no state, the booklet's words" is said once: a
+    // liturgical Role has no state at all (ADR-0018 §2), and a `pending`
+    // here is what would draw the tick and the cross.
+    /** @param {string} label */
+    function liturgicalStatus(label) {
+        return {
+            label: label,
+            state: null,
+            stateLabel: Commitments.ON_THE_BOOKLET,
+            tone: null,
+            liturgical: true,
+        };
+    }
 
     /**
      * @param {Array<any>} occurrences
@@ -692,13 +713,24 @@
             occurrences: occurrences,
             services: opts.services || [],
             today: opts.today,
-        }).map(c => {
-            // A place reads "Setup & Teardown", never `setup_teardown`.
-            // roleBySlug needs the STORED definitions handed to it — on its own
-            // it knows only the liturgical Roles.
-            const def = Roles.roleBySlug(c.roleSlug, roleDefinitions || []);
-            const liturgical = c.answerable !== true;
+        }).map((/** @type {any} */ c) => {
+            const roleLabel = c.label || roleNameOf(c.roleSlug, roleDefinitions);
+            const status = c.liturgical === true
+                ? liturgicalStatus(roleLabel)
+                : {
+                    state: c.state,
+                    // The OWNER's wording. This is the card that answers
+                    // "what am I down for" — "Pending" is the organiser's word
+                    // for their own wait, and it was the last place the card
+                    // and the Commitments page still disagreed.
+                    stateLabel: Core.stateLabel({ state: c.state }, { asOwner: true }),
+                    tone: c.tone,
+                    liturgical: false,
+                };
             return {
+                // One per row, for the template's x-for. The same Role on two
+                // Sundays, or in two slots of one, must not share a key.
+                key: [c.date, c.roleSlug, c.slotId || c.oneOffId || '', c.occurrenceId || ''].join('|'),
                 date: c.date,
                 occurrenceId: c.occurrenceId,
                 // Carried so the card can ANSWER, not just report. The callable
@@ -706,21 +738,12 @@
                 roleSlug: c.roleSlug,
                 slotId: c.slotId || null,
                 eventName: c.eventName,
-                roleLabel: c.label || (def && def.name) || c.roleSlug,
-                answerable: !liturgical,
-                liturgical: liturgical,
-                // A liturgical Role has no state at all (ADR-0018 §2), so it
-                // must never read as `pending` — that is what draws the tick
-                // and the cross.
-                state: liturgical ? null : c.state,
-                // The OWNER's wording. This is the card that answers "what am I
-                // down for" — "Pending" is the organiser's word for their own
-                // wait, and it was the last place the card and the Commitments
-                // page still disagreed.
-                stateLabel: liturgical
-                    ? ON_THE_BOOKLET
-                    : Core.stateLabel({ state: c.state }, { asOwner: true }),
-                tone: liturgical ? null : c.tone,
+                roleLabel: roleLabel,
+                answerable: c.answerable === true,
+                liturgical: status.liturgical,
+                state: status.state,
+                stateLabel: status.stateLabel,
+                tone: status.tone,
             };
         });
     }
@@ -735,15 +758,7 @@
         if (!service || !personId) return null;
         const held = Core.liturgicalHolders(service)
             .find((/** @type {{ personId: string, roleSlug: string }} */ h) => h.personId === personId);
-        if (!held) return null;
-        const def = Roles.roleBySlug(held.roleSlug, []);
-        return {
-            label: (def && def.name) || held.roleSlug,
-            state: null,
-            stateLabel: ON_THE_BOOKLET,
-            tone: null,
-            liturgical: true,
-        };
+        return held ? liturgicalStatus(roleNameOf(held.roleSlug)) : null;
     }
 
     // The EB Garamond sentence at the head of the block: what you are down for
@@ -777,6 +792,11 @@
 
         const head = plural(list.length, 'thing');
         if (allLiturgy) return head + ', all on the booklet.';
+        // Some liturgy among them: "all answered" would claim the booklet was
+        // answered too, and nobody asked it anything.
+        if (!waiting && list.some((/** @type {any} */ c) => c.liturgical === true)) {
+            return head + ', nothing waiting on your yes.';
+        }
         if (!waiting) return head + ', all answered.';
         if (waiting === list.length) return head + ', all still waiting on your yes.';
         return head + '. ' + waiting + ' still waiting on your yes.';

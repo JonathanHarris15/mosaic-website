@@ -641,11 +641,12 @@
 
             // ── The right rail ───────────────────────────────────────────────
 
-            // Upcoming reads its own rows, and deliberately ignores "Only mine"
-            // and the "Show" ticks. Those govern the grid — a month's worth of
-            // series with counts beside them — and a serve of your own is not
-            // something a display filter over a different stretch of time should
-            // be able to hide from you.
+            // "You in {month}" reads the month on screen, and deliberately
+            // ignores "Only mine" and the "Show" ticks. Those govern the grid —
+            // a month's worth of series with counts beside them — and a serve of
+            // your own is not something a display filter should be able to hide
+            // from you. The Sundays' service records come with it, for the
+            // liturgy you hold (MS-828).
             get myCommitments() {
                 const month = monthRange(this.month);
                 return View.myCommitments(

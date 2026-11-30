@@ -52,6 +52,7 @@ test('an Assignment of mine on a date ahead is a Commitment', () => {
     assert.equal(rows[0].eventName, 'Midweek');
     assert.equal(rows[0].state, Core.STATES.PENDING);
     assert.equal(rows[0].answerable, true);
+    assert.equal(rows[0].liturgical, false);
 });
 
 test('somebody else’s Assignment is not mine', () => {
@@ -134,6 +135,9 @@ test('a liturgical Role carries no state and cannot be answered', () => {
     });
     assert.equal(rows[0].answerable, false);
     assert.equal(rows[0].state, null);
+    // Said positively (MS-828), and in the one wording both screens share.
+    assert.equal(rows[0].liturgical, true);
+    assert.equal(rows[0].stateLabel, 'On the booklet');
 });
 
 test('holding a Servant Role and a liturgical Role the same Sunday gives both', () => {
