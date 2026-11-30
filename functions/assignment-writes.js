@@ -183,14 +183,14 @@ async function loadSeries(db, seriesId) {
  * @param {?string} seriesId the series the occurrence belongs to
  * @param {Array<Object>} [roster] the occurrence's assignments, when the
  *   caller already has them: a line-up rule then gets the team it judges
- * @return {Promise<Object>} person, roleDef, relationships, groups,
- *   awayPersonIds, crossRoleRules, nonServing, series, registry, knownPeople
+ * @return {Promise<*>} person, roleDef, relationships, groups,
+ *   awayPersonIds, crossRoleRules, nonServing, heldElsewhere, knownPeople
  */
 async function takeContext(db, personId, roleSlug, date, seriesId, roster) {
   const empty = {
     person: null, roleDef: null,
     relationships: [], groups: [], awayPersonIds: [], crossRoleRules: [],
-    nonServing: null, series: null, registry: null, knownPeople: [],
+    nonServing: null, heldElsewhere: () => [], knownPeople: [],
   };
   if (!personId) return empty;
 
@@ -290,9 +290,11 @@ async function takeContext(db, personId, roleSlug, date, seriesId, roster) {
     awayPersonIds: awayPersonIds,
     crossRoleRules: crossRoleRules,
     nonServing: nonServing,
-    // For heldElsewhere: whether each OTHER Role on the Event allows another.
-    series: series,
-    registry: registry,
+    // Who on this Event holds another Role, and whether THAT Role allows
+    // another — judged through this series, which is already loaded here.
+    heldElsewhere: (/** @type {Array<*>} */ rows, /** @type {string} */ slug,
+        /** @type {*} */ occurrence) =>
+      heldElsewhere(rows, slug, {series, registry}, occurrence),
     knownPeople: [],
   };
   if (Array.isArray(roster)) {
@@ -314,7 +316,7 @@ async function takeContext(db, personId, roleSlug, date, seriesId, roster) {
  *
  * @param {Array<*>} roster the Event's roster rows
  * @param {string} roleSlug the Role of the place being judged
- * @param {*} context what takeContext returned
+ * @param {*} context the series and Role registry takeContext loaded
  * @param {*} occurrence the Event, for its one-off jobs
  * @return {Array<{personId: string, roleSlug: string,
  *   allowsAnotherRole: boolean}>} the other Roles held, and their setting
@@ -493,8 +495,8 @@ async function take(db, spec) {
         awayPersonIds: context.awayPersonIds,
         assigned: roster.filter((a) => a.roleSlug === s.roleSlug)
             .map((a) => ({slotId: a.slotId, personId: a.personId})),
-        assignedElsewhere: heldElsewhere(
-            roster, s.roleSlug, context, occurrence),
+        assignedElsewhere: context.heldElsewhere(
+            roster, s.roleSlug, occurrence),
         crossRoleRules: context.crossRoleRules,
         nonServing: context.nonServing,
       },
@@ -537,7 +539,6 @@ module.exports = {
   OCCURRENCES,
   COVER,
   takeContext,
-  heldElsewhere,
   reconcileCover,
   answer,
   take,

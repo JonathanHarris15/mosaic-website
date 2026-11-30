@@ -296,8 +296,8 @@ async function verdictFor(db, personId, ref, roster, opts) {
           .filter((a) => a.roleSlug === ref.roleSlug &&
             (a.slotId || null) !== (ref.slotId || null))
           .map((a) => ({slotId: a.slotId, personId: a.personId})),
-      assignedElsewhere: aw.heldElsewhere(
-          staying, ref.roleSlug, context, occurrence),
+      assignedElsewhere: context.heldElsewhere(
+          staying, ref.roleSlug, occurrence),
       // The Event's rules about a PAIR of Roles (MS-221). Settling a Trade
       // must be refused by the same rule that refuses the editor's picker, or
       // the rule is a front door with the back door left open.
