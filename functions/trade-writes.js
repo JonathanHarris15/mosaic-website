@@ -251,8 +251,9 @@ function inviteFacts(occurrence, personId, rank) {
  * @param {string} personId who
  * @param {AssignmentRef} ref the Assignment they would take
  * @param {Array<*>} roster the Event's roster as freshly read
- * @param {{rulesOnly?: boolean, leaving?: Array<AssignmentRef>}} [opts]
- *   how much to ask, and what they give up
+ * @param {Object} [opts] how much to ask, and what they give up
+ * @param {boolean} [opts.rulesOnly] skip the rung
+ * @param {Array<AssignmentRef>} [opts.leaving] places they give up
  * @return {Promise<{permitted: boolean, reason: ?string, warning: ?string}>}
  *   cover-core's verdict
  */
