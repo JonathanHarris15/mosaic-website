@@ -211,6 +211,9 @@ test('every purpose the functions write has a row in the registry', () => {
     const assigned = require('../functions/assignment-assigned.js');
     written.add(assigned.notifyRequest('p', 'https://x').purpose);
     written.add(assigned.removedRequest('p', 'x', 'https://x', null).purpose);
+    // And the liturgical Role texts (MS-829).
+    written.add(/** @type {*} */ (require('../functions/liturgy-notice.js').notifyRequest(
+        'p', [{date: '2026-12-06', roleSlug: 'preacher', kind: 'on'}], 'https://x')).purpose);
     // And the Trade invitation text (MS-249).
     written.add(require('../functions/trade-invitation-text.js').PURPOSE);
     written.add(require('../functions/trade-tell.js').notifyRequest(

@@ -1588,5 +1588,13 @@ service cloud.firestore {
     match /trade_tells/{recordId} {
       allow read, write: if false;
     }
+
+    // Liturgical Role texts (MS-829). Each put-on or taken-off waits here
+    // for its 15-minute hold, so a pick undone in the Order of Service is
+    // never told. Not a log: what went out is in `notifications`.
+    // Server-only: it says who is about to be told what.
+    match /liturgy_notices/{personId} {
+      allow read, write: if false;
+    }
   }
 }

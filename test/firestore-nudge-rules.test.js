@@ -45,3 +45,16 @@ test('nobody reads or writes a Trade tell record from a client', () => {
     const allows = m[1].match(/allow [^;]*;/g) || [];
     assert.deepEqual(allows, ['allow read, write: if false;']);
 });
+
+// MS-829: the same closed door for the liturgical Role texts held in their
+// 15-minute hold. A client read would tell a member who is being put on or
+// taken off the booklet before anybody has been told.
+test('nobody reads or writes a liturgy notice record from a client', () => {
+    const m = rules.match(/match \/liturgy_notices\/\{personId\}\s*\{([\s\S]*?)\n {4}\}/);
+    assert.ok(m, 'MS-829 needs a /liturgy_notices collection');
+    const allows = m[1].match(/allow [^;]*;/g) || [];
+    assert.deepEqual(allows, ['allow read, write: if false;']);
+    const src = fs.readFileSync(
+        path.join(__dirname, '..', 'functions', 'liturgy-notice-firestore.js'), 'utf8');
+    assert.match(src, /["']liturgy_notices["']/);
+});

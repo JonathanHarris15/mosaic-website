@@ -14,6 +14,11 @@
  *  - A REMINDER the morning before, to somebody who has confirmed, naming
  *    the Role and who else is serving in it.
  *
+ * A Sunday's liturgical Roles are not Assignments (ADR-0018 §2): they are
+ * fields on `services/{date}`, read in as an occurrence's `liturgy`. Each
+ * holder gets the reminder as though their place were confirmed, and is
+ * never nudged — there is nothing for them to answer (MS-829).
+ *
  * Assignment states, "is this date happening" and the Assignment's key are
  * read through the shared occurrence model, never restated here.
  */
@@ -50,6 +55,11 @@ const KIND = Object.freeze({NUDGE: "nudge", REMINDER: "reminder"});
  */
 
 /**
+ * Somebody holding a liturgical Role that date, read from the Service.
+ * @typedef {{personId: string, roleSlug: string}} LiturgicalPlace
+ */
+
+/**
  * A dated Event occurrence with its roster read in.
  * @typedef {{
  *   id?: string,
@@ -63,6 +73,7 @@ const KIND = Object.freeze({NUDGE: "nudge", REMINDER: "reminder"});
  *   movedFrom?: string,
  *   originalDate?: string,
  *   assignments?: Array<Assignment>,
+ *   liturgy?: Array<LiturgicalPlace>,
  * }} Occurrence
  */
 
@@ -231,7 +242,9 @@ function nudgeRecordId(occurrence, assignment) {
 function roleName(assignment, roleNames) {
   const slug = assignment.roleSlug || "";
   if (slug === Occ.ONE_OFF_SLUG) return assignment.label || "A job";
-  return (roleNames && roleNames[slug]) || slug;
+  if (roleNames && roleNames[slug]) return roleNames[slug];
+  const fixed = Roles.roleBySlug(slug, []);
+  return (fixed && fixed.name) || slug;
 }
 
 /**
@@ -342,6 +355,32 @@ function reminderDue(assignment, rec, daysOut) {
 }
 
 /**
+ * An occurrence's liturgical holders as confirmed rows, each Person once
+ * per Role (two prayers carried by one Person are one Prayer place).
+ * @param {Occurrence} occurrence
+ * @return {Array<Assignment>}
+ */
+function liturgyRows(occurrence) {
+  const seen = new Set();
+  /** @type {Array<Assignment>} */
+  const out = [];
+  (occurrence.liturgy || []).forEach((p) => {
+    if (!p || !p.personId || !p.roleSlug) return;
+    const key = `${p.personId}|${p.roleSlug}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      personId: p.personId,
+      roleSlug: p.roleSlug,
+      slotId: null,
+      oneOffId: null,
+      state: Occ.STATES.CONFIRMED,
+    });
+  });
+  return out;
+}
+
+/**
  * The key of one row: who, and what. Grouping a person's places on one
  * date into one message.
  * @param {string} kind
@@ -356,7 +395,8 @@ function groupKey(kind, personId, date) {
 /**
  * Who to text now, about what. A nudge names every unsettled place a
  * Person has on one date; a reminder is one per confirmed place, since
- * each names the people serving in that Role.
+ * each names the people serving in that Role. A liturgical holder is
+ * reminded and never nudged.
  *
  * @param {NudgePlanArgs} args
  * @return {Array<NudgeSend>}
@@ -379,6 +419,42 @@ function nudgePlan(args) {
     if (!occurrence || !occurrence.date) return;
     if (Occ.notHappening(occurrence)) return;
     const daysOut = daysBetween(today, occurrence.date);
+
+    /**
+     * The reminder for one confirmed place, if it is due.
+     * @param {Assignment} assignment
+     * @param {DueAssignment} due
+     * @param {Occurrence} among who "serving with" is read from
+     */
+    const remind = (assignment, due, among) => {
+      if (!reminderDue(assignment, records[due.recordId] || null, daysOut)) {
+        return;
+      }
+      const others = servingWith(among, assignment, a.names || {});
+      reminders.push({
+        kind: KIND.REMINDER,
+        personId: assignment.personId || "",
+        date: occurrence.date || "",
+        assignments: [due],
+        values: {
+          role: roleName(assignment, a.roleNames || {}),
+          serving: others.length ?
+            ` You will be serving with ${joinWithAnd(others)}.` : "",
+        },
+      });
+    };
+
+    const liturgy = {assignments: liturgyRows(occurrence)};
+    (liturgy.assignments || []).forEach((row) => {
+      remind(row, {
+        recordId: nudgeRecordId(occurrence, row),
+        occurrenceId: occurrence.id || "",
+        roleSlug: row.roleSlug || "",
+        slotId: null,
+        oneOffId: null,
+        date: occurrence.date || "",
+      }, liturgy);
+    });
 
     (occurrence.assignments || []).forEach((assignment) => {
       if (!assignment || !assignment.personId) return;
@@ -415,26 +491,41 @@ function nudgePlan(args) {
         return;
       }
 
-      if (reminderDue(assignment, rec, daysOut)) {
-        const others = servingWith(occurrence, assignment, a.names || {});
-        reminders.push({
-          kind: KIND.REMINDER,
-          personId: personId,
-          date: occurrence.date || "",
-          assignments: [due],
-          values: {
-            role: roleName(assignment, a.roleNames || {}),
-            serving: others.length ?
-              ` You will be serving with ${joinWithAnd(others)}.` : "",
-          },
-        });
-      }
+      remind(assignment, due, occurrence);
     });
   });
 
   const out = Array.from(nudges.values()).concat(reminders);
   out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
   return out;
+}
+
+/**
+ * Tomorrow's liturgical holders joined to the occurrences read: on their
+ * Sunday's occurrence when it was read, or as an occurrence of their own
+ * (a Sunday with no roster has none). Returns new objects; what was read
+ * is not changed.
+ * @param {Array<Occurrence>} occurrences
+ * @param {?{id: string, seriesId: string, date: string,
+ *   places: Array<LiturgicalPlace>}} liturgy
+ * @return {Array<Occurrence>}
+ */
+function withLiturgy(occurrences, liturgy) {
+  if (!liturgy || !liturgy.places || !liturgy.places.length) {
+    return occurrences;
+  }
+  const list = occurrences || [];
+  if (list.some((o) => o && o.id === liturgy.id)) {
+    return list.map((o) => (o && o.id === liturgy.id ?
+      Object.assign({}, o, {liturgy: liturgy.places}) : o));
+  }
+  return list.concat([{
+    id: liturgy.id,
+    seriesId: liturgy.seriesId,
+    date: liturgy.date,
+    assignments: [],
+    liturgy: liturgy.places,
+  }]);
 }
 
 /**
@@ -448,7 +539,7 @@ function namesNeeded(occurrences, today) {
   const ids = new Set();
   (occurrences || []).forEach((o) => {
     if (!o || !o.date || daysBetween(today, o.date) !== 1) return;
-    (o.assignments || []).forEach((x) => {
+    (o.assignments || []).concat(o.liturgy || []).forEach((x) => {
       if (x && x.personId) ids.add(x.personId);
     });
   });
@@ -575,6 +666,8 @@ function nudgingOn(config) {
 module.exports = {
   lookAhead,
   longDate,
+  joinWithAnd,
+  withLiturgy,
   nudgeRecordId,
   nudgePlan,
   namesNeeded,
