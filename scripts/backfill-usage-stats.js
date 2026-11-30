@@ -6,12 +6,16 @@
  * updateRoleUsageStats, updatePastoralPrayerUsageStats) only start
  * accumulating from the moment they're deployed. Everything scheduled
  * before that point needs to be counted once, here — using the SAME logic
- * the triggers use (UsageStatsCore.diffLiturgyUsage, UsageStatsCore.roleStatKey),
- * so the backfill and the live triggers can never compute a different answer
- * for the same data.
+ * the triggers use (UsageStatsCore.usageOf + tallyUsage, read through each
+ * Sunday's own Liturgy Order; UsageStatsCore.roleStatKey), so the backfill
+ * and the live triggers can never compute a different answer for the same
+ * data. Also the repair: run it whenever the stored numbers are suspect.
  *
  * Three independent passes, each a full recompute (not an increment) so a
- * second run is idempotent:
+ * second run is idempotent. Hymns and scripture are compared against what
+ * is on record first; every one that is wrong is listed, and only those are
+ * written (only with `--commit`; without it the list is all it does). The live trigger recounts the
+ * same way (functions/liturgy-usage.js), so after one run the two agree:
  *   1. hymns/{hymnId}.times_played / .last_played_date — from every
  *      services/{date} doc's liturgy.
  *   2. scripture_usage/{reference} — same pass, same docs.
@@ -19,16 +23,18 @@
  *      person's existing involvement and pastoral_prayer_history
  *      subcollections.
  *
- * Run:  node scripts/backfill-usage-stats.js [--dry-run]
+ * Run:  node scripts/backfill-usage-stats.js --project mosaic-hymn-database --i-mean-prod [--commit]
  */
 
 const admin = require('firebase-admin');
 const UsageStatsCore = require('../public/usage-stats-core.js');
+const LiturgyOrderCore = require('../public/liturgy-order-core.js');
 
 const FIREBASE_PROJECT_ID = 'mosaic-hymn-database';
 const BATCH_SIZE = 400;
 
-const DRY_RUN = process.argv.includes('--dry-run');
+// Read-only unless told otherwise, like every other prod script here.
+const DRY_RUN = !process.argv.includes('--commit');
 
 const { serviceAccount } = require('./service-account.js');
 
@@ -39,10 +45,7 @@ admin.initializeApp({
 
 const db = admin.firestore();
 
-// Folds one usage delta into an in-memory {count, lastUsed} map, keyed by
-// hymnId or by reference. "Last used" is the max date across every delta —
-// correct here in a way the live trigger's max-vs-cached-value can only
-// approximate, because this pass sees every service at once.
+// Folds one serving record into an in-memory {count, lastUsed} map.
 function fold(map, key, date) {
     const bucket = map[key] || (map[key] = { count: 0, lastUsed: null });
     bucket.count += 1;
@@ -50,18 +53,18 @@ function fold(map, key, date) {
 }
 
 async function computeHymnAndScriptureUsage() {
-    const snap = await db.collection('services').get();
-    const hymnUsage = {};
-    const scriptureUsage = {};
-
-    snap.forEach(doc => {
-        const { hymnDeltas, scriptureDeltas } =
-            UsageStatsCore.diffLiturgyUsage(null, doc.data(), doc.id);
-        hymnDeltas.forEach(d => fold(hymnUsage, d.hymnId, d.date));
-        scriptureDeltas.forEach(d => fold(scriptureUsage, d.reference, d.date));
+    const [snap, orders] = await Promise.all([
+        db.collection('services').get(),
+        db.collection(LiturgyOrderCore.COLLECTIONS.orders).get(),
+    ]);
+    const catalog = LiturgyOrderCore.catalogFrom({
+        orders: orders.docs.map(d => Object.assign({}, d.data(), { id: d.id })),
     });
-
-    return { hymnUsage, scriptureUsage, serviceCount: snap.size };
+    const { hymns, references } = UsageStatsCore.tallyUsage(snap.docs.map(doc => ({
+        date: doc.id,
+        usage: UsageStatsCore.usageOf(doc.data(), LiturgyOrderCore.elementsFor(doc.data(), catalog)),
+    })));
+    return { hymnUsage: hymns, scriptureUsage: references, serviceCount: snap.size };
 }
 
 async function computePeopleUsage() {
@@ -99,6 +102,49 @@ async function computePeopleUsage() {
     return { roleStatsByPerson, prayerCountByPerson, personIds };
 }
 
+// hymnId -> name, filled in by changesAgainstRecord('hymns', ...) so the
+// report can say which hymn rather than print a doc id.
+const hymnNames = {};
+
+// Every doc in `collection` whose stored count/date differs from what the
+// services actually hold. A doc the services never mention is owed a zero —
+// without this, a hymn taken off the only Sunday it was ever on would keep
+// its old count forever, because a pass that only writes what it found
+// never visits it. Docs the services mention but that don't exist are
+// left alone for hymns (a deleted hymn must not come back empty), and
+// created for scripture, whose docs exist only to hold these counts.
+async function changesAgainstRecord(collection, computed, countField, dateField) {
+    const snap = await db.collection(collection).get();
+    const changes = [];
+    const seen = new Set();
+    snap.forEach(doc => {
+        seen.add(doc.id);
+        const data = doc.data();
+        if (collection === 'hymns') hymnNames[doc.id] = data.hymn_name;
+        const want = computed[doc.id] || { count: 0, lastUsed: null };
+        const had = { count: data[countField] || 0, lastUsed: data[dateField] || null };
+        if (had.count !== want.count || had.lastUsed !== want.lastUsed) {
+            changes.push({ id: doc.id, had, ...want });
+        }
+    });
+    if (collection !== 'hymns') {
+        Object.entries(computed).forEach(([id, want]) => {
+            if (!seen.has(id)) changes.push({ id, had: { count: 0, lastUsed: null }, ...want });
+        });
+    }
+    return changes;
+}
+
+function reportChanges(label, changes, nameOf) {
+    console.log(`  ${label}: ${changes.length} on record are wrong.`);
+    changes
+        .slice()
+        .sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id)))
+        .forEach(c => console.log(
+            `    ${nameOf(c.id)}: ${c.had.count}× last ${c.had.lastUsed || '—'}` +
+            `  →  ${c.count}× last ${c.lastUsed || '—'}`));
+}
+
 async function writeInBatches(entries, applyToBatch) {
     let written = 0;
     for (let i = 0; i < entries.length; i += BATCH_SIZE) {
@@ -123,25 +169,33 @@ async function run() {
     const { roleStatsByPerson, prayerCountByPerson, personIds } = await computePeopleUsage();
     console.log(`  ${personIds.size} people carry serving or pastoral-prayer history.`);
 
+    console.log('Comparing against what is on record...');
+    const hymnChanges = await changesAgainstRecord(
+        'hymns', hymnUsage, 'times_played', 'last_played_date');
+    const scriptureChanges = await changesAgainstRecord(
+        'scripture_usage', scriptureUsage, 'count', 'lastUsed');
+    reportChanges('Hymns', hymnChanges, id => hymnNames[id] || id);
+    reportChanges('Scripture references', scriptureChanges, id => id);
+
     if (DRY_RUN) {
-        console.log('Dry run: no writes made.');
+        console.log('Dry run: no writes made. Add --commit to write.');
         return;
     }
 
     console.log('Writing hymn usage...');
-    await writeInBatches(Object.entries(hymnUsage), (batch, [hymnId, stat]) => {
-        batch.set(db.collection('hymns').doc(hymnId), {
-            times_played: stat.count,
-            last_played_date: stat.lastUsed,
-        }, { merge: true });
+    await writeInBatches(hymnChanges, (batch, change) => {
+        batch.update(db.collection('hymns').doc(change.id), {
+            times_played: change.count,
+            last_played_date: change.lastUsed,
+        });
     });
 
     console.log('Writing scripture usage...');
-    await writeInBatches(Object.entries(scriptureUsage), (batch, [reference, stat]) => {
-        batch.set(db.collection('scripture_usage').doc(reference), {
-            reference,
-            count: stat.count,
-            lastUsed: stat.lastUsed,
+    await writeInBatches(scriptureChanges, (batch, change) => {
+        batch.set(db.collection('scripture_usage').doc(change.id), {
+            reference: change.id,
+            count: change.count,
+            lastUsed: change.lastUsed,
         }, { merge: true });
     });
 

@@ -3,78 +3,93 @@ const assert = require('node:assert');
 
 const Core = require('../public/usage-stats-core.js');
 
-// diffLiturgyUsage decides what a Cloud Function trigger and a one-off
-// backfill script both count as "this hymn/reference just became used" or
-// "just stopped being used" — the same question, answered once, so a saved
-// service can never disagree with itself about its own history.
+// usageOf + changedUsage + tallyUsage decide what a Cloud Function trigger
+// and the repair script both count as "this Sunday uses this hymn" — the
+// same question, answered once, so the live numbers and a repair run can
+// never disagree.
 
-test('a hymn picked into an empty slot is a +1', () => {
-    const before = { liturgy: { hymn1: { id: null, name: '' } } };
-    const after = { liturgy: { hymn1: { id: 'h1', name: 'Amazing Grace' } } };
-    const { hymnDeltas, scriptureDeltas } = Core.diffLiturgyUsage(before, after, '2026-08-16');
-    assert.deepStrictEqual(hymnDeltas, [{ hymnId: 'h1', countDelta: 1, date: '2026-08-16' }]);
-    assert.deepStrictEqual(scriptureDeltas, []);
+const STANDARD = [
+    { id: 'hymn1', kind: 'hymn' },
+    { id: 'hymnEnd2', kind: 'hymn' },
+    { id: 'sermon', kind: 'scripture' },
+    { id: 'baptism', kind: 'person' },
+];
+
+// The congregation's redone Standard (ADR-0080): new ids, old ones gone.
+const REDONE = [
+    { id: 'hymn', kind: 'hymn' },
+    { id: 'hymn3', kind: 'hymn' },
+    { id: 'callToWorship', kind: 'scripture' },
+];
+
+test("a Sunday uses the hymns and readings in its order's slots", () => {
+    const sunday = { liturgy: {
+        hymn1: { id: 'h1', name: 'Amazing Grace' },
+        hymnEnd2: { id: null, name: 'Freehand, never matched' },
+        sermon: '  John 3:16 ',
+        baptism: ['someone'],
+    } };
+    assert.deepStrictEqual(Core.usageOf(sunday, STANDARD),
+        { hymnIds: ['h1'], references: ['John 3:16'] });
 });
 
-test('swapping one hymn for another is a -1 and a +1', () => {
-    const before = { liturgy: { hymn1: { id: 'h1', name: 'Old' } } };
-    const after = { liturgy: { hymn1: { id: 'h2', name: 'New' } } };
-    const { hymnDeltas } = Core.diffLiturgyUsage(before, after, '2026-08-16');
-    assert.deepStrictEqual(hymnDeltas, [
-        { hymnId: 'h1', countDelta: -1, date: '2026-08-16' },
-        { hymnId: 'h2', countDelta: 1, date: '2026-08-16' },
+test("keys left behind by an older order are not counted (the How Deep the Father's Love bug)", () => {
+    const sunday = { liturgy: {
+        hymnMid2: { id: 'how_deep', name: 'How Deep the Father’s Love for Us' },
+        hymn: { id: 'h1', name: 'Only a Holy God' },
+        hymn3: { id: 'h3', name: 'Nothing but the Blood' },
+        sermon: 'Old leftover',
+        callToWorship: 'Psalm 95:1-7',
+    } };
+    assert.deepStrictEqual(Core.usageOf(sunday, REDONE),
+        { hymnIds: ['h1', 'h3'], references: ['Psalm 95:1-7'] });
+});
+
+test('a hymn in two slots is used twice', () => {
+    const sunday = { liturgy: { hymn1: { id: 'h1' }, hymnEnd2: { id: 'h1' } } };
+    assert.deepStrictEqual(Core.usageOf(sunday, STANDARD).hymnIds, ['h1', 'h1']);
+});
+
+test('no Sunday uses nothing', () => {
+    assert.deepStrictEqual(Core.usageOf(null, STANDARD), { hymnIds: [], references: [] });
+});
+
+test('a swapped hymn changes both the old one and the new one', () => {
+    const before = Core.usageOf({ liturgy: { hymn1: { id: 'h1' } } }, STANDARD);
+    const after = Core.usageOf({ liturgy: { hymn1: { id: 'h2' } } }, STANDARD);
+    assert.deepStrictEqual(Core.changedUsage(before, after),
+        { hymnIds: ['h1', 'h2'], references: [] });
+});
+
+test('re-saving the same Sunday, or moving a hymn to another slot, changes nothing', () => {
+    const before = Core.usageOf({ liturgy: { hymn1: { id: 'h1' }, sermon: 'John 3:16' } }, STANDARD);
+    const after = Core.usageOf({ liturgy: { hymnEnd2: { id: 'h1' }, sermon: ' John 3:16 ' } }, STANDARD);
+    assert.deepStrictEqual(Core.changedUsage(before, after), { hymnIds: [], references: [] });
+});
+
+test('a hymn dropped from one of its two slots has changed', () => {
+    const before = Core.usageOf({ liturgy: { hymn1: { id: 'h1' }, hymnEnd2: { id: 'h1' } } }, STANDARD);
+    const after = Core.usageOf({ liturgy: { hymn1: { id: 'h1' } } }, STANDARD);
+    assert.deepStrictEqual(Core.changedUsage(before, after).hymnIds, ['h1']);
+});
+
+test('a new or deleted Sunday changes everything on it', () => {
+    const usage = Core.usageOf({ liturgy: { hymn1: { id: 'h1' }, sermon: 'John 3:16' } }, STANDARD);
+    const expected = { hymnIds: ['h1'], references: ['John 3:16'] };
+    assert.deepStrictEqual(Core.changedUsage(null, usage), expected);
+    assert.deepStrictEqual(Core.changedUsage(usage, null), expected);
+});
+
+test('tallyUsage counts every slot and keeps the latest date', () => {
+    const { hymns, references } = Core.tallyUsage([
+        { date: '2026-11-15', usage: { hymnIds: ['h1', 'h1'], references: ['John 3:16'] } },
+        { date: '2026-11-01', usage: { hymnIds: ['h1', 'h2'], references: [] } },
     ]);
-});
-
-test('re-saving the same hymn is not a delta', () => {
-    const before = { liturgy: { hymn1: { id: 'h1', name: 'Amazing Grace' } } };
-    const after = { liturgy: { hymn1: { id: 'h1', name: 'Amazing Grace' } } };
-    assert.deepStrictEqual(Core.diffLiturgyUsage(before, after, '2026-08-16').hymnDeltas, []);
-});
-
-test('a freehand hymn name with no registry id produces no delta', () => {
-    const before = { liturgy: { hymn1: { id: null, name: '' } } };
-    const after = { liturgy: { hymn1: { id: null, name: 'Some Hymn Nobody Registered' } } };
-    assert.deepStrictEqual(Core.diffLiturgyUsage(before, after, '2026-08-16').hymnDeltas, []);
-});
-
-test('clearing a hymn slot is a -1 with no matching +1', () => {
-    const before = { liturgy: { hymn1: { id: 'h1', name: 'Amazing Grace' } } };
-    const after = { liturgy: { hymn1: { id: null, name: '' } } };
-    assert.deepStrictEqual(Core.diffLiturgyUsage(before, after, '2026-08-16').hymnDeltas,
-        [{ hymnId: 'h1', countDelta: -1, date: '2026-08-16' }]);
-});
-
-test('a scripture reference typed into an empty slot is a +1', () => {
-    const before = { liturgy: { scriptureReading: '' } };
-    const after = { liturgy: { scriptureReading: 'Romans 8:28-39' } };
-    const { scriptureDeltas } = Core.diffLiturgyUsage(before, after, '2026-08-16');
-    assert.deepStrictEqual(scriptureDeltas,
-        [{ reference: 'Romans 8:28-39', countDelta: 1, date: '2026-08-16' }]);
-});
-
-test('surrounding whitespace on a scripture reference does not create a phantom delta', () => {
-    const before = { liturgy: { scriptureReading: 'Romans 8:28-39' } };
-    const after = { liturgy: { scriptureReading: '  Romans 8:28-39  ' } };
-    assert.deepStrictEqual(Core.diffLiturgyUsage(before, after, '2026-08-16').scriptureDeltas, []);
-});
-
-test('a brand-new service (no before doc) counts every filled slot as a +1, nothing as a -1', () => {
-    const after = {
-        liturgy: {
-            hymn1: { id: 'h1', name: 'Amazing Grace' },
-            sermon: 'John 3:16',
-        },
-    };
-    const { hymnDeltas, scriptureDeltas } = Core.diffLiturgyUsage(null, after, '2026-08-16');
-    assert.deepStrictEqual(hymnDeltas, [{ hymnId: 'h1', countDelta: 1, date: '2026-08-16' }]);
-    assert.deepStrictEqual(scriptureDeltas, [{ reference: 'John 3:16', countDelta: 1, date: '2026-08-16' }]);
-});
-
-test('a deleted service (no after doc) counts every filled slot as a -1', () => {
-    const before = { liturgy: { hymn2: { id: 'h9', name: 'Be Thou My Vision' } } };
-    const { hymnDeltas } = Core.diffLiturgyUsage(before, null, '2026-08-16');
-    assert.deepStrictEqual(hymnDeltas, [{ hymnId: 'h9', countDelta: -1, date: '2026-08-16' }]);
+    assert.deepStrictEqual(hymns, {
+        h1: { count: 3, lastUsed: '2026-11-15' },
+        h2: { count: 1, lastUsed: '2026-11-01' },
+    });
+    assert.deepStrictEqual(references, { 'John 3:16': { count: 1, lastUsed: '2026-11-15' } });
 });
 
 test('roleStatKey folds prayer_type into the key, and leaves everything else alone', () => {

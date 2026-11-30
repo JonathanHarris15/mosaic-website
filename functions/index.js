@@ -93,6 +93,7 @@ const tw = require("./trade-writes");
 // the client and the trigger below have to agree on what counts as "this
 // hymn just became used."
 const usc = require("./shared/usage-stats-core.js");
+const liturgyUsage = require("./liturgy-usage");
 // The pure maths behind Service Theme similarity scoring (docs/plans/
 // theme-similarity.md) — normalization, centering, calibrated uniqueness.
 // Copied from public/ the same way; scoreTheme below is what actually calls
@@ -1483,10 +1484,9 @@ exports.reconcileCoverOnOccurrence = onDocumentWritten(
  * Order of Service usage stats — hymns & scripture.
  *
  * Lets a picker say "used 4×, last Jul 14" instead of nothing. Reacts to
- * every services/{date} write, diffs the liturgy's hymn and scripture slots
- * with UsageStatsCore.diffLiturgyUsage, and applies the resulting +1/-1
- * deltas to hymns/{hymnId}.times_played / .last_played_date and
- * scripture_usage/{reference}.count / .lastUsed.
+ * every services/{date} write and recounts each hymn and reading the save
+ * changed from the Sundays that hold it now — see liturgy-usage.js for why
+ * a recount and not a +1/-1, and why only the Sunday's own order counts.
  */
 exports.updateOrderOfServiceUsageStats = onDocumentWritten(
     {
@@ -1494,61 +1494,15 @@ exports.updateOrderOfServiceUsageStats = onDocumentWritten(
       region: "us-central1",
     },
     async (event) => {
-      const dateKey = event.params.dateKey;
       const snap = event.data || {};
       const before = snap.before && snap.before.exists ?
         snap.before.data() : null;
       const after = snap.after && snap.after.exists ?
         snap.after.data() : null;
-
-      const {hymnDeltas, scriptureDeltas} =
-        usc.diffLiturgyUsage(before, after, dateKey);
-      if (!hymnDeltas.length && !scriptureDeltas.length) return;
-
-      const db = admin.firestore();
-      await Promise.all([
-        ...hymnDeltas.map((d) => applyUsageDelta(
-            db.collection("hymns").doc(d.hymnId), d,
-            "times_played", "last_played_date")),
-        ...scriptureDeltas.map((d) => applyUsageDelta(
-            db.collection("scripture_usage").doc(d.reference), d,
-            "count", "lastUsed", {reference: d.reference})),
-      ]);
+      await liturgyUsage.recountLiturgyUsage(
+          admin.firestore(), before, after);
     },
 );
-
-/**
- * Applies one usage delta to an aggregate doc, inside a transaction — "last
- * used" is a max, and Firestore has no atomic max, only atomic increment. A
- * service edited out of chronological order must not drag a hymn's
- * last-used date backwards just because it was touched.
- *
- * `createFields` are written only the first time the doc is created —
- * `scripture_usage` needs its own `reference` field stamped on; `hymns`
- * docs already exist, so nothing extra is needed there.
- * @param {FirebaseFirestore.DocumentReference} ref
- * @param {{countDelta: number, date: string}} delta
- * @param {string} countField
- * @param {string} dateField
- * @param {?Object} createFields
- */
-async function applyUsageDelta(
-    ref, delta, countField, dateField, createFields) {
-  await ref.firestore.runTransaction(async (tx) => {
-    const doc = await tx.get(ref);
-    const data = doc.exists ? doc.data() : {};
-    const nextCount =
-      Math.max(0, (data[countField] || 0) + delta.countDelta);
-    const existingDate = data[dateField] || null;
-    const movesForward = delta.countDelta > 0 &&
-      (!existingDate || delta.date > existingDate);
-    const nextDate = movesForward ? delta.date : existingDate;
-
-    const payload = {[countField]: nextCount, [dateField]: nextDate};
-    if (!doc.exists && createFields) Object.assign(payload, createFields);
-    tx.set(ref, payload, {merge: true});
-  });
-}
 
 /**
  * A named person's cached serving-role stats — how many times, and when

@@ -26,7 +26,7 @@ const NOT_SHIPPED_BY_THE_JOB = [
     'getHymnIndex', 'createUser', 'deleteUser', 'deleteOwnAccount',
     'updateUserPasswordAdmin', 'resolveDirectoryRequest', 'cleanUpReplacedPhoto',
     'sealEventAttachment', 'cleanUpFormUploads', 'cleanUpDeletedAttachment',
-    'unlinkDirectoryPerson', 'updateOrderOfServiceUsageStats', 'updateRoleUsageStats',
+    'unlinkDirectoryPerson', 'updateRoleUsageStats',
     'updatePastoralPrayerUsageStats', 'scoreTheme', 'oosGetScriptureHeatmap',
     'onGuidanceWritten', 'mcpCapabilities', 'restoreGuidanceVersion',
     'onServiceThemeWritten', 'syncPermissionLevelToMembershipStage',
