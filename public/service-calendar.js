@@ -186,11 +186,8 @@ function calendarPage() {
         /** @param {string} dateKey */
         async loadClashContext(dateKey) {
             if (!this.roleDefinitions.length) {
-                db.collection('roles').get()
-                    .then((/** @type {any} */ snap) => {
-                        this.roleDefinitions = snap.docs.map((/** @type {any} */ d) => Object.assign({ id: d.id }, d.data()));
-                    })
-                    .catch(() => {});
+                window.EventsStore.loadRoleDefinitions(db)
+                    .then((/** @type {Array<any>} */ defs) => { this.roleDefinitions = defs; });
             }
             if (this.sundayRosters[dateKey]) return;
             const roster = await window.EventsStore.loadSundayRoster(db, dateKey);
@@ -211,16 +208,16 @@ function calendarPage() {
             // The Sunday WITHOUT the place being filled, so nobody clashes
             // with the very place they are going into.
             const service = Object.assign({}, /** @type {any} */ (serviceDataMap)[this.selectorDateKey] || {}, { [idFields[field]]: null });
-            return window.EventsOccurrenceCore.liturgicalClashes({
+            const clashes = window.EventsOccurrenceCore.liturgicalClashes({
                 personId: personId,
                 roleSlug: roleSlug,
                 service: service,
                 roster: this.sundayRosters[this.selectorDateKey] || [],
-            }).map((/** @type {{ roleSlug: string, liturgical: boolean }} */ c) => {
-                const def = window.RolesCore.roleBySlug(c.roleSlug, this.roleDefinitions);
-                const name = (def && def.name) || c.roleSlug;
-                return c.liturgical ? 'Already ' + name : 'Already on ' + name;
-            }).join(' · ');
+            });
+            return window.EventsOccurrenceCore.clashSentence(clashes, (/** @type {string} */ slug) => {
+                const def = window.RolesCore.roleBySlug(slug, this.roleDefinitions);
+                return (def && def.name) || slug;
+            });
         },
         
         // One field, one write, nothing else. See the guard in

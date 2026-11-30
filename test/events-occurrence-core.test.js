@@ -833,7 +833,7 @@ const SUNDAY_ROSTER = [
 ];
 
 test('every liturgical place is listed, a Person in two of them twice', () => {
-    const held = Core.liturgicalHoldings({
+    const held = Core.liturgicalPlaces({
         preacherId: 'p2', musicLeaderId: 'p2',
         musicHelpers: [{ id: 'p4' }, { id: 'p4' }],
         carriedBy: { prayerOfPraise: { id: 'p2', name: 'Sam' } },
@@ -882,4 +882,16 @@ test('one clash per Role, however many places it is in', () => {
     ];
     assert.strictEqual(
         Core.liturgicalClashes({ personId: 'p9', roleSlug: 'preacher', service: {}, roster }).length, 1);
+});
+
+test('a clash reads the same wherever it is shown', () => {
+    const names = { sound_desk: 'Sound desk', preacher: 'Preacher' };
+    const nameOf = (/** @type {string} */ slug) => names[/** @type {'sound_desk'|'preacher'} */ (slug)];
+    assert.strictEqual(Core.clashSentence([
+        { roleSlug: 'preacher', liturgical: true },
+        { roleSlug: 'sound_desk', liturgical: false },
+    ], nameOf), 'Already Preacher · Already on Sound desk');
+    assert.strictEqual(Core.clashSentence([], nameOf), '');
+    // An unnamed Role still says something rather than nothing.
+    assert.strictEqual(Core.clashSentence([{ roleSlug: 'mystery', liturgical: false }], () => ''), 'Already on mystery');
 });

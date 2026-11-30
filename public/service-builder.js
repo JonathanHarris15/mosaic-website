@@ -1446,9 +1446,7 @@ function serviceForm() {
         async loadClashContext() {
             const [roster, roles] = await Promise.all([
                 window.EventsStore.loadSundayRoster(db, this.date),
-                db.collection('roles').get()
-                    .then((/** @type {any} */ snap) => snap.docs.map((/** @type {any} */ d) => Object.assign({ id: d.id }, d.data())))
-                    .catch(() => []),
+                window.EventsStore.loadRoleDefinitions(db),
             ]);
             this.sundayRoster = roster;
             this.roleDefinitions = roles;
@@ -1484,7 +1482,7 @@ function serviceForm() {
             const only = {};
             only[key] = { id: '__probe__', name: '' };
             const probe = flattenServiceForSave(Object.assign({}, this.service, { carriedBy: only }));
-            return Involvement.prayerCarriedByInvolvement(probe, null).length > 0;
+            return Involvement.prayerCarriedByInvolvement(probe, this.liturgyCatalog || null).length > 0;
         },
 
         // The Sunday as it would be saved, minus the one place `ref` fills, so
@@ -1520,12 +1518,12 @@ function serviceForm() {
                 roleSlug: roleSlug,
                 service: this.serviceWithout(ref),
                 roster: this.sundayRoster,
+                catalog: this.liturgyCatalog,
             });
-            return clashes.map((/** @type {{ roleSlug: string, liturgical: boolean }} */ c) => {
-                const def = window.RolesCore.roleBySlug(c.roleSlug, this.roleDefinitions);
-                const name = (def && def.name) || c.roleSlug;
-                return c.liturgical ? 'Already ' + name : 'Already on ' + name;
-            }).join(' · ');
+            return window.EventsOccurrenceCore.clashSentence(clashes, (/** @type {string} */ slug) => {
+                const def = window.RolesCore.roleBySlug(slug, this.roleDefinitions);
+                return (def && def.name) || slug;
+            });
         },
 
         async load() {

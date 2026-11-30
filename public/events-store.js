@@ -1465,6 +1465,19 @@
         return snap.docs.map((/** @type {any} */ d) => Object.assign({ date: d.id }, d.data()));
     }
 
+    // Every stored Role definition — what turns a Servant Role's slug into its
+    // name. `roles` is member-readable. A refusal reads as none, so a name
+    // falls back to its slug rather than the page failing.
+    /** @param {any} db @return {Promise<Array<any>>} */
+    async function loadRoleDefinitions(db) {
+        try {
+            const snap = await db.collection('roles').get();
+            return snap.docs.map((/** @type {any} */ d) => Object.assign({ id: d.id }, d.data()));
+        } catch (e) {
+            return [];
+        }
+    }
+
     // Everybody in a place on this Sunday's Sunday Service (MS-830), so setting
     // a liturgical Role can warn about somebody already on the sound desk. The
     // roster is editor-readable, which is who sets the liturgy. A refusal or a
@@ -2123,6 +2136,7 @@
         loadSeries,
         loadLiturgicalHolders,
         loadSundayRoster,
+        loadRoleDefinitions,
         loadServices,
         ensureSundayService,
         setSeriesRoles,

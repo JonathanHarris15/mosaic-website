@@ -538,7 +538,7 @@
     // because there is nobody to block.
     function liturgicalHolders(service) {
         const seen = new Set();
-        return liturgicalHoldings(service).filter(h => {
+        return liturgicalPlaces(service).filter(h => {
             if (seen.has(h.personId)) return false;
             seen.add(h.personId);
             return true;
@@ -549,8 +549,10 @@
     // places is listed twice. `liturgicalHolders` answers "who is tied up" and
     // wants each Person once; a double-booking check needs the places (MS-830).
     // Same rule about names: an id-less name is nobody.
-    /** @param {any} service @return {Array<{ personId: string, roleSlug: string }>} */
-    function liturgicalHoldings(service) {
+    // `catalog` is the church's Liturgy catalog, so a prayer that exists only
+    // in its own Liturgy Order still counts; without it, the standard one.
+    /** @param {any} service @param {any=} catalog @return {Array<{ personId: string, roleSlug: string }>} */
+    function liturgicalPlaces(service, catalog) {
         const doc = service || {};
         /** @type {Array<{ personId: string, roleSlug: string }>} */
         const held = [];
@@ -565,7 +567,7 @@
         });
 
         if (Involvement && typeof Involvement.prayerCarriedByInvolvement === 'function') {
-            Involvement.prayerCarriedByInvolvement(doc, null).forEach((/** @type {any} */ rec) => {
+            Involvement.prayerCarriedByInvolvement(doc, catalog || null).forEach((/** @type {any} */ rec) => {
                 if (!rec || !rec.personId) return;
                 held.push({ personId: rec.personId, roleSlug: rec.type });
             });
@@ -585,6 +587,7 @@
     //   service  — the Sunday's service record WITHOUT the place being filled,
     //              so nobody clashes with the very place they are going into.
     //   roster   — that Sunday's Sunday Service roster [{ personId, roleSlug }].
+    //   catalog  — optional: the church's Liturgy catalog, for its own prayers.
     //
     // ⚠ PRAYER IS THE ONE EXCEPTION, AND ONLY BETWEEN LITURGICAL ROLES. Leading
     // a prayer on top of preaching or leading is normal here (decided
@@ -593,7 +596,7 @@
     //
     // One clash per Role: two sound-desk places are one reason, not two.
     /**
-     * @param {{ personId?: ?string, roleSlug?: string, service?: any, roster?: Array<any> }} spec
+     * @param {{ personId?: ?string, roleSlug?: string, service?: any, roster?: Array<any>, catalog?: any }} spec
      * @return {Array<{ roleSlug: string, liturgical: boolean }>}
      */
     function liturgicalClashes(spec) {
@@ -610,7 +613,7 @@
             out.push({ roleSlug: roleSlug, liturgical: liturgical });
         };
 
-        liturgicalHoldings(s.service).forEach(h => {
+        liturgicalPlaces(s.service, s.catalog).forEach(h => {
             if (h.personId !== s.personId) return;
             if (h.roleSlug === PRAYER || s.roleSlug === PRAYER) return;
             add(h.roleSlug, true);
@@ -620,6 +623,21 @@
             add(seat.roleSlug, false);
         });
         return out;
+    }
+
+    // The words for those clashes, one sentence for every door that shows
+    // them: "Already Preacher · Already on Sound desk". `nameOf` turns a Role
+    // slug into its name (RolesCore.roleBySlug at the caller, which knows the
+    // stored definitions this module does not). '' when there is nothing.
+    /**
+     * @param {Array<{ roleSlug: string, liturgical: boolean }>} clashes
+     * @param {(slug: string) => string} nameOf
+     */
+    function clashSentence(clashes, nameOf) {
+        return (clashes || []).map(c => {
+            const name = nameOf(c.roleSlug) || c.roleSlug;
+            return c.liturgical ? 'Already ' + name : 'Already on ' + name;
+        }).join(' · ');
     }
 
     // ── Merging computed dates with sparse stored records ─────────────────────
@@ -1073,8 +1091,9 @@
         parseOccurrenceId,
         LITURGICAL_SERVICE_FIELDS,
         liturgicalHolders,
-        liturgicalHoldings,
+        liturgicalPlaces,
         liturgicalClashes,
+        clashSentence,
         notHappening,
         timeOf,
         locationOf,
