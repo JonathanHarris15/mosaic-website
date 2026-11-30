@@ -45,6 +45,11 @@ test("keys left behind by an older order are not counted (the How Deep the Fathe
         { hymnIds: ['h1', 'h3'], references: ['Psalm 95:1-7'] });
 });
 
+test('a reading with a slash is not counted, because it cannot be stored', () => {
+    const sunday = { liturgy: { sermon: 'Isaiah 53: /John 10' } };
+    assert.deepStrictEqual(Core.usageOf(sunday, STANDARD).references, []);
+});
+
 test('a hymn in two slots is used twice', () => {
     const sunday = { liturgy: { hymn1: { id: 'h1' }, hymnEnd2: { id: 'h1' } } };
     assert.deepStrictEqual(Core.usageOf(sunday, STANDARD).hymnIds, ['h1', 'h1']);

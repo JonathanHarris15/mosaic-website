@@ -38,9 +38,15 @@
     }
 
     // A scripture slot's reference, trimmed, or null if blank.
+    //
+    // ⚠ Also null if it holds a "/". Each reference's count lives at
+    // scripture_usage/{reference}, and Firestore reads a slash in a doc id
+    // as a path separator — `Isaiah 53: /John 10` throws, and took a whole
+    // repair run down with it. Such a reading can't be stored, so it isn't
+    // counted, by the trigger or the repair alike.
     function scriptureRefOf(slot) {
         const ref = typeof slot === 'string' ? slot.trim() : '';
-        return ref || null;
+        return ref && ref.indexOf('/') === -1 ? ref : null;
     }
 
     // Every hymn id and scripture reference one Sunday uses, one entry per
