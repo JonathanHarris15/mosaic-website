@@ -17,6 +17,7 @@ function fakeEl(tag, className) {
         tagName: tag.toUpperCase(),
         className: className || '',
         textContent: '',
+        style: {},
         children: [],
         firstChild: null,
         appendChild(c) {
@@ -80,6 +81,9 @@ test('writeDrawerAvatar uses a Directory Photo when photoUrl is set', () => {
     assert.equal(el.children.length, 1);
     assert.equal(el.children[0].tagName, 'IMG');
     assert.match(el.children[0].style.cssText, /object-fit: cover/);
+    assert.equal(el.style.clipPath, 'circle(50%)');
+    assert.equal(el.style.overflow, 'hidden');
+    assert.match(el.children[0].style.cssText, /min-width:0/);
 });
 
 test('writeDrawerAvatar falls back to initials when the image fails', async () => {

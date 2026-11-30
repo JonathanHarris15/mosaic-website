@@ -206,6 +206,14 @@
         const documentRef = doc || (typeof document !== 'undefined' ? document : null);
         while (el.firstChild) el.removeChild(el.firstChild);
         el.textContent = '';
+        // The circle is the clip. border-radius alone does not hold a
+        // transformed photo on iOS, and without min-width a flex row grows
+        // the frame to the photo's intrinsic size — a square over the drawer.
+        if (el.style) {
+            el.style.overflow = 'hidden';
+            el.style.clipPath = 'circle(50%)';
+            el.style.minWidth = '0';
+        }
         if (!url || !documentRef) {
             el.textContent = letters;
             return;
@@ -213,7 +221,7 @@
         const img = documentRef.createElement('img');
         img.src = url;
         img.alt = '';
-        img.style.cssText = 'width:100%;height:100%;' + frameStyle(who.photoCrop);
+        img.style.cssText = 'width:100%;height:100%;min-width:0;min-height:0;' + frameStyle(who.photoCrop);
         img.addEventListener('error', function onErr() {
             img.removeEventListener('error', onErr);
             if (img.parentNode === el) el.removeChild(img);

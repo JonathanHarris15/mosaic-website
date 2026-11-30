@@ -167,9 +167,9 @@
     var sizing = { width: size, height: size, fontSize: Math.round(size * 0.4) };
     if (props.photoUrl) {
       return html`
-        <span class="m-avatar" style=${Object.assign({}, sizing, { background: "var(--surface-container-high)" })}>
+        <span class="m-avatar" style=${Object.assign({}, sizing, { background: "var(--surface-container-high)", overflow: "hidden", clipPath: "circle(50%)", minWidth: 0 })}>
           <img src=${props.photoUrl} alt=${props.name || ""}
-               style=${Object.assign({ width: "100%", height: "100%" }, window.PersonPhotoCore.frameStyleObject(props.photoCrop))} />
+               style=${Object.assign({ width: "100%", height: "100%", minWidth: 0, minHeight: 0 }, window.PersonPhotoCore.frameStyleObject(props.photoCrop))} />
         </span>`;
     }
     return html`<span class="m-avatar" style=${sizing}>${initials(props.name)}</span>`;
