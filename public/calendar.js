@@ -435,7 +435,7 @@
                     .find(a => a.personId === this.personId);
                 if (!mine) return View.liturgicalRoleOn(service, this.personId);
                 return {
-                    label: mine.label || mine.roleSlug,
+                    label: mine.label || View.roleNameOf(mine.roleSlug, this.roleDefinitions),
                     state: mine.state || Core.STATES.PENDING,
                     stateLabel: Core.stateLabel(mine),
                     tone: Core.stateTone(mine),
@@ -738,7 +738,7 @@
             // to get that wrong.
             get myMonthHeading() { return 'You in ' + this.monthLabel; },
 
-            get needsSorting() { return View.needsSorting(this.monthRows, this.people); },
+            get needsSorting() { return View.needsSorting(this.monthRows, this.people, this.roleDefinitions); },
 
             // ── Places still to fill ─────────────────────────────────────────
             //

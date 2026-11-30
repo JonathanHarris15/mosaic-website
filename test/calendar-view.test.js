@@ -753,6 +753,20 @@ test('a decline becomes one plain sentence', () => {
     assert.strictEqual(rows[0].icon, 'error');
 });
 
+test('a decline names the Role by its name, not the id it was first saved under', () => {
+    // A Role renamed after it was made keeps its first slug, so printing the
+    // slug told people somebody had declined "coffee" when they had declined
+    // Setup & Teardown.
+    const renamed = [{ id: 'r-1', name: 'Setup & Teardown', slug: 'coffee' }];
+    const month = [{
+        id: 'a', date: '2026-12-13',
+        assignments: [{ personId: 'p9', roleSlug: 'coffee', state: 'declined' }],
+    }];
+    const rows = View.needsSorting(month, PEOPLE, renamed);
+    assert.strictEqual(rows[0].sentence,
+        'Bethany Croft declined Setup & Teardown. The place still needs someone.');
+});
+
 test('silence is only a question once the date has passed', () => {
     // Before then it is simply nobody having answered yet, which is normal and
     // must not be dressed up as a problem.
@@ -944,4 +958,10 @@ test('a group name still leads the note, as it did before fairness existed', () 
         View.fairnessNote({ eligible: true }, { groupName: 'Tuesday', recency: 3, unit: 'time' }),
         'Tuesday group · last did this 3 times ago'
     );
+});
+
+test('a Role\'s name is read from its definition, whatever slug it was saved under', () => {
+    const renamed = [{ id: 'r-1', name: 'Setup & Teardown', slug: 'coffee' }];
+    assert.strictEqual(View.roleNameOf('coffee', renamed), 'Setup & Teardown');
+    assert.strictEqual(View.roleNameOf('preacher', []), 'Preacher');
 });

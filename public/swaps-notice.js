@@ -44,7 +44,7 @@
         if (!main) return;
 
         const line = document.createElement('a');
-        line.href = 'commitments.html';
+        line.href = 'commitments.html#swaps';
         line.className = 'flex items-center gap-2.5 rounded-lg border border-outline-variant ' +
             'bg-surface-container-lowest px-4 py-3 text-on-surface hover:border-secondary';
         line.innerHTML =

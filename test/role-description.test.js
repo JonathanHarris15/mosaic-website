@@ -142,7 +142,7 @@ test('the places waiting on your answer show it', () => {
     // somebody is deciding whether they can do the thing, and "what is it?" is
     // what they are deciding with.
     const card = COMMITMENTS_HTML.match(
-        /x-show="hasUnanswered"[\s\S]*?<\/section>/);
+        /x-show="tab === 'pending' && hasUnanswered"[\s\S]*?<\/section>/);
     assert.ok(card, 'the unanswered section is gone');
     assert.match(card[0], /x-text="row\.description"/,
         'a place waiting on your answer does not say what it is');
