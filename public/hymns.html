@@ -394,6 +394,14 @@
                 min-height: 100dvh;
                 overflow: visible;
             }
+            /* The list's panes stop being scroll boxes too. A pane that cannot
+               scroll but still contains its overscroll swallows every swipe,
+               so the window never moves past the first few hymns. */
+            .hymn-split > .hymn-pane,
+            .hymn-split > .hymn-tag-cloud {
+                overflow: visible;
+                overscroll-behavior: auto;
+            }
             .hymn-split--read,
             .hymn-split--edit { flex-direction: column; overflow: visible; }
             .hymn-split--read .hymn-rail,
