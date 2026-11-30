@@ -19,10 +19,11 @@ const {
   nudgingOn,
   notifyRequest,
   stampedRecord,
+  withLiturgy,
 } = require("./assignment-nudge");
 const Occ = require("./shared/events-occurrence-core.js");
 const RolesCore = require("./shared/roles-core.js");
-const {loadLiturgyCatalog} = require("./liturgy-catalog");
+const {loadCatalogOrStandard} = require("./liturgy-catalog");
 
 /** @typedef {import("firebase-admin/firestore").Firestore} Firestore */
 /** @typedef {import("./assignment-nudge").Occurrence} Occurrence */
@@ -77,22 +78,10 @@ async function runNudgeTick(deps) {
 
   const today = deps.today();
   const range = lookAhead(today);
-  const occurrences = await deps.loadOccurrences(range.from, range.to);
   // Only tomorrow: a liturgical holder is reminded, never nudged.
-  const liturgy = deps.loadLiturgy ? await deps.loadLiturgy(range.from) : null;
-  if (liturgy && liturgy.places.length) {
-    const sunday = occurrences.find((o) => o.id === liturgy.id);
-    if (sunday) sunday.liturgy = liturgy.places;
-    else {
-      occurrences.push({
-        id: liturgy.id,
-        seriesId: liturgy.seriesId,
-        date: liturgy.date,
-        assignments: [],
-        liturgy: liturgy.places,
-      });
-    }
-  }
+  const occurrences = withLiturgy(
+      await deps.loadOccurrences(range.from, range.to),
+      deps.loadLiturgy ? await deps.loadLiturgy(range.from) : null);
 
   /** @type {Array<string>} */
   const ids = [];
@@ -204,22 +193,17 @@ async function loadOccurrences(db, from, to) {
  * that date or the Sunday is not happening.
  * @param {Firestore} db
  * @param {string} date YYYY-MM-DD
+ * @param {Function=} log the log, told when the read fails
  * @return {Promise<?LiturgyRead>}
  */
-async function loadLiturgy(db, date) {
+async function loadLiturgy(db, date, log) {
   const id = Occ.occurrenceId(Occ.SUNDAY_SERVICE_ID, date);
   if (!id) return null;
   const occ = await db.collection(OCCURRENCES).doc(id).get();
   if (occ.exists && Occ.notHappening(occ.data())) return null;
   const service = await db.collection("services").doc(date).get();
   if (!service.exists) return null;
-  let catalog = null;
-  try {
-    catalog = await loadLiturgyCatalog(db);
-  } catch (err) {
-    // The Standard order still names the two canonical prayers.
-    catalog = null;
-  }
+  const catalog = await loadCatalogOrStandard(db, log);
   return {
     id: id,
     seriesId: Occ.SUNDAY_SERVICE_ID,
@@ -321,7 +305,7 @@ function buildDeps(db, opts) {
     loadRoleNames: () => loadRoleNames(db),
     loadNames: (ids) => loadNames(db, ids),
     loadRecords: (ids) => loadRecords(db, ids),
-    loadLiturgy: (date) => loadLiturgy(db, date),
+    loadLiturgy: (date) => loadLiturgy(db, date, o.log),
     writeRecord: async (id, row) => {
       /** @type {Object<string, *>} */
       const data = Object.assign({}, row);

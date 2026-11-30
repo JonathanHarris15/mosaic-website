@@ -501,6 +501,34 @@ function nudgePlan(args) {
 }
 
 /**
+ * Tomorrow's liturgical holders joined to the occurrences read: on their
+ * Sunday's occurrence when it was read, or as an occurrence of their own
+ * (a Sunday with no roster has none). Returns new objects; what was read
+ * is not changed.
+ * @param {Array<Occurrence>} occurrences
+ * @param {?{id: string, seriesId: string, date: string,
+ *   places: Array<LiturgicalPlace>}} liturgy
+ * @return {Array<Occurrence>}
+ */
+function withLiturgy(occurrences, liturgy) {
+  if (!liturgy || !liturgy.places || !liturgy.places.length) {
+    return occurrences;
+  }
+  const list = occurrences || [];
+  if (list.some((o) => o && o.id === liturgy.id)) {
+    return list.map((o) => (o && o.id === liturgy.id ?
+      Object.assign({}, o, {liturgy: liturgy.places}) : o));
+  }
+  return list.concat([{
+    id: liturgy.id,
+    seriesId: liturgy.seriesId,
+    date: liturgy.date,
+    assignments: [],
+    liturgy: liturgy.places,
+  }]);
+}
+
+/**
  * The people a reminder names who are not already known by name: every
  * other holder of a confirmed Assignment's Role on a date tomorrow.
  * @param {Array<Occurrence>} occurrences
@@ -638,6 +666,8 @@ function nudgingOn(config) {
 module.exports = {
   lookAhead,
   longDate,
+  joinWithAnd,
+  withLiturgy,
   nudgeRecordId,
   nudgePlan,
   namesNeeded,

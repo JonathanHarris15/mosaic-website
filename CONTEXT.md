@@ -948,8 +948,14 @@ A [[Notification]] to somebody who has not settled an [[Assignment]] as its date
 
 **The rest of the family**, all off with the same switch:
 - **Assigned** — the moment an editor puts somebody on a place, by any door, one text with a link to their Commitments. A burst (a whole auto-assign) is one text. A place somebody takes for themselves sends nothing. **A liturgical Role** (MS-829) gets its own words — "You're on the booklet as Music Helper on Sunday, December 6", with the same link — and tells only: there is nothing to accept or decline. Because the Order of Service saves every pick, it **waits 15 minutes** and goes only if it is still true then; a pick undone inside that time sends nothing to anybody. Everything one Person is told in a sitting is one message.
-- **Taken off** — the moment an editor empties or refills somebody's place. Not for a take, a [[Trade]] or a moved date. **For a liturgical Role**, "You're no longer Music Helper on Sunday, December 6. No action needed.", after the same 15-minute wait — and not to somebody who still holds any liturgical Role that date: a move from Preacher to Service Leader is told only as the new Role. A put-on undone before it was told is never told as a taking off.
+- **Taken off** — the moment an editor empties or refills somebody's place. Not for a take, a [[Trade]] or a moved date. **For a liturgical Role**, "You're no longer Music Helper on Sunday, December 6. No action needed.", after the same 15-minute wait. A move from Preacher to Service Leader is told only as the new Role: a taking off is dropped when the same message puts them on another liturgical Role that date. Losing Preacher while keeping Prayer is still told. A put-on undone before it was told is never told as a taking off; one undone while its message is already on its way is.
 - **Day-before reminder** — the morning before, to somebody who has confirmed, naming the Role and who else is serving in it. **Liturgical Roles get it too**, each holder treated as a confirmed place.
+
+**The switch** is Assignment texts on System tools. Its stored field is named for nudging (`nudgeEnabled`), but it covers the whole family, liturgical messages included.
+
+**The liturgical messages are their own rows** on the Push notifications tab — "On the booklet" and "Off the booklet" — beside the Servant Role ones.
+
+**`liturgy_notices`** keeps each liturgical change while it waits its 15 minutes, and while a message about it is on its way. It is not a log: what was sent is in `notifications`.
 _Avoid_: chase, confirmation request
 
 ### Device token

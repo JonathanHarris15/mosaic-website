@@ -182,6 +182,27 @@ test('a liturgical holder is never nudged, and reminded once (MS-829)', () => {
     assert.deepEqual(plan([o], [rec], shift(SUNDAY, -1)), []);
 });
 
+test('tomorrow\'s liturgy joins its Sunday, or stands as one, without touching what was read (MS-829)', () => {
+    const lit = {id: occ().id, seriesId: 'sunday_service', date: SUNDAY,
+        places: [{personId: 'p1', roleSlug: 'preacher'}]};
+    const read = [occ({assignments: [row()]})];
+    const joined = nudge.withLiturgy(read, lit);
+    assert.equal(joined.length, 1);
+    assert.deepEqual(joined[0].liturgy, lit.places);
+    assert.equal((joined[0].assignments || []).length, 1);
+    assert.equal(read[0].liturgy, undefined, 'the occurrences read are not changed');
+
+    const alone = nudge.withLiturgy([], lit);
+    assert.deepEqual(alone, [{id: lit.id, seriesId: 'sunday_service', date: SUNDAY,
+        assignments: [], liturgy: lit.places}]);
+    assert.equal(nudge.withLiturgy(read, null), read);
+    assert.equal(nudge.withLiturgy(read, Object.assign({}, lit, {places: []})), read);
+});
+
+test('the same "A, B and C" joins every list (MS-829)', () => {
+    assert.equal(nudge.joinWithAnd(['A', 'B', 'C']), 'A, B and C');
+});
+
 test('somebody carrying both prayers is reminded once about Prayer (MS-829)', () => {
     const o = occ({liturgy: [
         {personId: 'p1', roleSlug: 'prayer'},

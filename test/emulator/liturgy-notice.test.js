@@ -45,14 +45,16 @@ suite('liturgy notices', () => {
     /**
      * Save the Sunday the way the Order of Service does, and fire the trigger.
      * @param {Object<string, *>} fields
-     * @return {Promise<string>}
+     * @param {string=} eventId
+     * @return {Promise<{outcome: string, change: *}>}
      */
-    async function save(fields) {
+    async function save(fields, eventId) {
         const ref = db.collection('services').doc(DATE);
         const snap = await ref.get();
         const was = snap.exists ? snap.data() : null;
         await ref.set(fields);
-        return noticeLiturgyWrite(db, deps(), {date: DATE, before: was, after: fields});
+        const change = {date: DATE, before: was, after: fields, eventId: eventId || null};
+        return {outcome: await noticeLiturgyWrite(db, deps(), change), change: change};
     }
 
     before(() => {
@@ -67,7 +69,7 @@ suite('liturgy notices', () => {
     });
 
     test('put on, then swept after the hold: one message', async () => {
-        assert.strictEqual(await save({musicHelpers: [{name: 'Ann', id: 'p1'}]}), 'held');
+        assert.strictEqual((await save({musicHelpers: [{name: 'Ann', id: 'p1'}]})).outcome, 'kept');
 
         clock = T0 + 14 * MIN;
         assert.strictEqual(await sweepLiturgyNotices(db, deps()), 0, 'still in its hold');
@@ -111,5 +113,59 @@ suite('liturgy notices', () => {
 
         await sweepLiturgyNotices(db, deps());
         assert.strictEqual(sent.length, 1);
+    });
+
+    test('an undo saved while the put-on is being sent is told as a taken-off', async () => {
+        await save({preacherId: 'p1'}, 'e1');
+        clock = T0 + 15 * MIN;
+        const slow = Object.assign(deps(), {
+            tellPerson: async (/** @type {*} */ _n, /** @type {*} */ request) => {
+                // Another sweep starting now finds the claim and sends nothing.
+                assert.strictEqual(await sweepLiturgyNotices(db, deps()), 0);
+                // The editor takes p1 off while the put-on is on its way.
+                const was = (await db.collection('services').doc(DATE).get()).data();
+                await db.collection('services').doc(DATE).set({});
+                await noticeLiturgyWrite(db, deps(), {date: DATE, before: was, after: {}, eventId: 'e2'});
+                sent.push(request);
+                return {sent: true, accepted: true, channel: 'text'};
+            },
+        });
+        await sweepLiturgyNotices(db, slow);
+        assert.strictEqual(sent.length, 1, 'two sweeps at once send the put-on once');
+
+        clock = T0 + 31 * MIN;
+        await sweepLiturgyNotices(db, deps());
+        assert.deepStrictEqual(sent.map((r) => r.values.message), [
+            "You're on the booklet as Preacher on Sunday, December 6.",
+            "You're no longer Preacher on Sunday, December 6. No action needed.",
+        ]);
+    });
+
+    test('a trigger delivered twice counts once: an undone pick stays untold', async () => {
+        await save({preacherId: 'p1'}, 'e1');
+        clock = T0 + 2 * MIN;
+        const off = await save({}, 'e2');
+        assert.strictEqual(await noticeLiturgyWrite(db, deps(), off.change), 'seen');
+
+        clock = T0 + 20 * MIN;
+        await sweepLiturgyNotices(db, deps());
+        assert.strictEqual(sent.length, 0, 'never told on, so never told off');
+    });
+
+    test('a send that throws is retried, then given up after 3', async () => {
+        await save({preacherId: 'p1'});
+        /** @type {Array<string>} */
+        const logs = [];
+        const broken = Object.assign(deps(), {
+            tellPerson: async () => { throw new Error('provider down'); },
+            log: (/** @type {string} */ m) => logs.push(m),
+        });
+        for (let i = 0; i < 3; i++) {
+            clock = T0 + (15 + i * 10) * MIN;
+            await sweepLiturgyNotices(db, broken);
+        }
+        const notice = (await db.collection('liturgy_notices').doc('p1').get()).data();
+        assert.deepStrictEqual(notice.pending, []);
+        assert.ok(logs.some((m) => /gave up/.test(m)));
     });
 });

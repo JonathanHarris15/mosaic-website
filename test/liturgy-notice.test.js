@@ -57,8 +57,8 @@ test('a typed name with no Person id is nobody', () => {
 });
 
 test('a move between Roles is a put-on for the new one and a taken-off for the old', () => {
-    // The taken-off is queued, then dropped when the hold ends if they still
-    // hold any liturgical Role that date (see `settle`).
+    // The taken-off is queued, then dropped when the hold ends if a put-on
+    // for that same date goes in the same message (see `stillTrue`).
     assert.deepEqual(keys(ln.liturgyChanges({preacherId: 'p1'}, {serviceLeaderId: 'p1'})),
         ['off:p1:preacher', 'on:p1:service_leader']);
 });
@@ -112,18 +112,19 @@ test('a change is due at 15 minutes, not at 14', () => {
 test('a person\'s changes wait for the newest one, so a sitting is one message', () => {
     const pending = [
         {date: DATE, roleSlug: 'preacher', kind: 'on', at: T0},
-        {date: LATER, roleSlug: 'preacher', kind: 'on', at: T0 + 10 * MIN},
+        {date: LATER, roleSlug: 'preacher', kind: 'on', at: T0 + 4 * MIN},
     ];
-    assert.deepEqual(ln.dueEntries(pending, T0 + 20 * MIN), [], 'the newest is still in its hold');
-    assert.deepEqual(ln.dueEntries(pending, T0 + 25 * MIN), pending);
+    assert.deepEqual(ln.dueEntries(pending, T0 + 18 * MIN), [], 'the newest is still in its hold');
+    assert.deepEqual(ln.dueEntries(pending, T0 + 19 * MIN), pending);
 });
 
-test('but nothing waits past half an hour for somebody still being edited', () => {
+test('but nothing waits past 20 minutes for somebody still being edited', () => {
     const pending = [
         {date: DATE, roleSlug: 'preacher', kind: 'on', at: T0},
-        {date: LATER, roleSlug: 'preacher', kind: 'on', at: T0 + 25 * MIN},
+        {date: LATER, roleSlug: 'preacher', kind: 'on', at: T0 + 12 * MIN},
     ];
-    assert.deepEqual(ln.dueEntries(pending, T0 + 30 * MIN), [pending[0]],
+    assert.deepEqual(ln.dueEntries(pending, T0 + 19 * MIN), []);
+    assert.deepEqual(ln.dueEntries(pending, T0 + 20 * MIN), [pending[0]],
         'the old one goes; the new one keeps its own hold');
 });
 
@@ -131,39 +132,130 @@ test('but nothing waits past half an hour for somebody still being edited', () =
 
 test('a put-on goes only if they still hold that Role on a fresh read', () => {
     const due = [{date: DATE, roleSlug: 'preacher', kind: 'on', at: T0}];
-    const held = ln.settle('p1', due, {[DATE]: {happening: true, service: {preacherId: 'p1'}}}, '2026-11-30');
+    const held = ln.stillTrue('p1', due, {[DATE]: {happening: true, service: {preacherId: 'p1'}}}, '2026-11-30');
     assert.deepEqual(held.send, due);
-    const gone = ln.settle('p1', due, {[DATE]: {happening: true, service: {preacherId: 'p2'}}}, '2026-11-30');
+    const gone = ln.stillTrue('p1', due, {[DATE]: {happening: true, service: {preacherId: 'p2'}}}, '2026-11-30');
     assert.deepEqual(gone.send, []);
     assert.deepEqual(gone.drop, due);
 });
 
-test('a taken-off goes only if they hold no liturgical Role that date', () => {
+test('a taken-off goes if they no longer hold that Role, even keeping another', () => {
     const due = [{date: DATE, roleSlug: 'preacher', kind: 'off', at: T0}];
-    const moved = ln.settle('p1', due, {[DATE]: {happening: true, service: {serviceLeaderId: 'p1'}}}, '2026-11-30');
-    assert.deepEqual(moved.send, [], 'a move is not a taking off');
-    const off = ln.settle('p1', due, {[DATE]: {happening: true, service: {}}}, '2026-11-30');
+    const kept = ln.stillTrue('p1', due, {[DATE]: {happening: true,
+        service: {carriedBy: {prayerOfPraise: {id: 'p1', name: 'Ann'}}}}}, '2026-11-30');
+    assert.deepEqual(kept.send, due, 'Preacher and Prayer, losing Preacher, is told');
+    const off = ln.stillTrue('p1', due, {[DATE]: {happening: true, service: {}}}, '2026-11-30');
     assert.deepEqual(off.send, due);
+    const back = ln.stillTrue('p1', due, {[DATE]: {happening: true, service: {preacherId: 'p1'}}}, '2026-11-30');
+    assert.deepEqual(back.send, [], 'put back on since: not true');
 });
 
-test('a move sends the put-on only', () => {
+test('a move sends the put-on only: a taken-off beside a put-on that date is dropped', () => {
     /** @type {Array<*>} */
     let pending = [];
     ln.liturgyChanges({preacherId: 'p1'}, {serviceLeaderId: 'p1'}).forEach((c) => {
         pending = ln.withChange(pending, c, DATE, T0);
     });
-    const out = ln.settle('p1', ln.dueEntries(pending, T0 + 15 * MIN),
+    const out = ln.stillTrue('p1', ln.dueEntries(pending, T0 + 15 * MIN),
         {[DATE]: {happening: true, service: {serviceLeaderId: 'p1'}}}, '2026-11-30');
     assert.deepEqual(out.send.map((e) => e.kind + ':' + e.roleSlug), ['on:service_leader']);
+});
+
+test('a taken-off is not dropped by a put-on on another date', () => {
+    const due = [
+        {date: DATE, roleSlug: 'preacher', kind: 'off', at: T0},
+        {date: LATER, roleSlug: 'preacher', kind: 'on', at: T0},
+    ];
+    const out = ln.stillTrue('p1', due, {
+        [DATE]: {happening: true, service: {}},
+        [LATER]: {happening: true, service: {preacherId: 'p1'}},
+    }, '2026-11-30');
+    assert.equal(out.send.length, 2);
 });
 
 test('a past date, or a Sunday not happening, sends nothing', () => {
     const due = [{date: DATE, roleSlug: 'preacher', kind: 'on', at: T0}];
     const svc = {[DATE]: {happening: true, service: {preacherId: 'p1'}}};
-    assert.deepEqual(ln.settle('p1', due, svc, '2026-12-07').send, []);
-    assert.deepEqual(ln.settle('p1', due, {[DATE]: {happening: false, service: {preacherId: 'p1'}}},
+    assert.deepEqual(ln.stillTrue('p1', due, svc, '2026-12-07').send, []);
+    assert.deepEqual(ln.stillTrue('p1', due, {[DATE]: {happening: false, service: {preacherId: 'p1'}}},
         '2026-11-30').send, []);
-    assert.deepEqual(ln.settle('p1', due, {}, '2026-11-30').send, [], 'an unread date sends nothing');
+    assert.deepEqual(ln.stillTrue('p1', due, {}, '2026-11-30').send, [], 'an unread date sends nothing');
+});
+
+/* ── claiming before sending ──────────────────────────────────────────── */
+
+const ON = {date: DATE, roleSlug: 'preacher', kind: 'on', at: T0};
+const OFF_LATER = {date: DATE, roleSlug: 'preacher', kind: 'off', at: T0 + 16 * MIN};
+
+test('a claim moves due changes out of the waiting list before anything is sent', () => {
+    const claim = /** @type {*} */ (ln.claimFor({pending: [ON]}, T0 + 15 * MIN));
+    assert.deepEqual(claim.due, [ON]);
+    assert.deepEqual(claim.fields.pending, []);
+    assert.deepEqual(claim.fields.sending, [ON]);
+    assert.equal(claim.fields.sendingSince, T0 + 15 * MIN);
+    assert.equal(claim.fields.hasPending, true, 'a claim is still found by the next sweep');
+});
+
+test('a live claim by another sweep is left alone; a stale one goes back to waiting', () => {
+    const notice = {pending: [], sending: [ON], sendingSince: T0 + 15 * MIN};
+    assert.deepEqual(ln.claimFor(notice, T0 + 20 * MIN).due, [], 'somebody is sending it now');
+    const stale = ln.claimFor(notice, T0 + 26 * MIN);
+    assert.deepEqual(stale.due, [ON], 'a crashed run is taken over');
+});
+
+test('a taken-off arriving while its put-on is being sent is held as a real taken-off', () => {
+    const claim = /** @type {*} */ (ln.claimFor({pending: [ON]}, T0 + 15 * MIN));
+    const pending = ln.withChange(claim.fields.pending,
+        {personId: 'p1', roleSlug: 'preacher', kind: 'off'}, DATE, OFF_LATER.at);
+    assert.deepEqual(pending, [OFF_LATER]);
+    const done = /** @type {*} */ (ln.finishFor(
+        Object.assign({}, claim.fields, {pending: pending}), claim.fields.sendingSince, 'sent', claim.due));
+    assert.deepEqual(done.fields.pending, [OFF_LATER], 'they were told on, so they are told off');
+    assert.deepEqual(done.fields.sending, []);
+});
+
+test('outside the church hours the claim goes back, and cancels against an undo made meanwhile', () => {
+    const claim = /** @type {*} */ (ln.claimFor({pending: [ON]}, T0 + 15 * MIN));
+    const back = /** @type {*} */ (ln.finishFor(claim.fields, claim.fields.sendingSince, 'window', claim.due));
+    assert.deepEqual(back.fields.pending, [ON]);
+    const undone = /** @type {*} */ (ln.finishFor(Object.assign({}, claim.fields, {pending: [OFF_LATER]}),
+        claim.fields.sendingSince, 'window', claim.due));
+    assert.deepEqual(undone.fields.pending, [], 'never told, so neither is told');
+    assert.equal(undone.fields.hasPending, false);
+});
+
+test('a send that throws goes back with a count, and is given up after 3', () => {
+    let notice = /** @type {*} */ ({pending: [ON]});
+    /** @type {Array<*>} */
+    let gaveUp = [];
+    for (let i = 1; i <= 3; i++) {
+        const now = T0 + (15 + i) * MIN;
+        const claim = /** @type {*} */ (ln.claimFor(notice, now));
+        assert.equal(claim.due.length, 1, `attempt ${i} is claimed`);
+        const out = /** @type {*} */ (ln.finishFor(claim.fields, now, 'failed', claim.due));
+        notice = out.fields;
+        gaveUp = out.gaveUp;
+        if (i < 3) assert.equal(notice.pending[0].attempts, i);
+    }
+    assert.deepEqual(notice.pending, []);
+    assert.equal(gaveUp.length, 1);
+});
+
+test('finishing a claim somebody else took over changes nothing', () => {
+    const claim = /** @type {*} */ (ln.claimFor({pending: [ON]}, T0 + 15 * MIN));
+    assert.equal(ln.finishFor(Object.assign({}, claim.fields, {sendingSince: T0 + 40 * MIN}),
+        claim.fields.sendingSince, 'sent', claim.due), null);
+});
+
+/* ── a trigger delivered twice ────────────────────────────────────────── */
+
+test('an event already seen is skipped, and only the last 20 are kept', () => {
+    let seen = /** @type {Array<string>} */ ([]);
+    for (let i = 0; i < 25; i++) seen = ln.recordEvent(seen, 'e' + i).seen;
+    assert.equal(seen.length, 20);
+    assert.equal(ln.recordEvent(seen, 'e24').fresh, false);
+    assert.equal(ln.recordEvent(seen, 'e0').fresh, true);
+    assert.equal(ln.recordEvent(seen, null).fresh, true, 'no id, no check');
 });
 
 /* ── the words ────────────────────────────────────────────────────────── */

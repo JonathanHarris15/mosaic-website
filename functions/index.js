@@ -1465,9 +1465,11 @@ exports.noticeLiturgicalRoles = onDocumentWritten(
         date: event.params.dateKey,
         before: before,
         after: after,
+        // Firestore can deliver an event twice; the id makes it count once.
+        eventId: event.id,
       });
-      if (outcome === "held") {
-        log(`noticeLiturgicalRoles: held changes on ${event.params.dateKey}`);
+      if (outcome === "kept") {
+        log(`noticeLiturgicalRoles: waiting on ${event.params.dateKey}`);
       }
     },
 );

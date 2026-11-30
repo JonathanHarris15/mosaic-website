@@ -605,7 +605,7 @@
             purpose: 'liturgy_role',
             wording: 'liturgy_off',
             channels: ['push', 'text'],
-            audience: 'Somebody taken off every liturgical Role on a Sunday',
+            audience: 'Somebody taken off a liturgical Role in the Order of Service',
             firedBy: [
                 {
                     kind: 'trigger',

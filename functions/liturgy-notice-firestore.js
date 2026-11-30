@@ -1,13 +1,14 @@
 /**
  * @fileoverview The Firestore half of the liturgical Role texts (MS-829).
  * Thin: on a Service write it asks the rules who was put on or taken off a
- * liturgical Role and holds each change on the Person's notice record; the
- * sweep sends what has done its hold and is still true on a fresh read, as
- * one message per Person, through the one send path. Outside the church's
- * hours the changes stay held for a later sweep.
+ * liturgical Role and keeps each change waiting on the Person's notice
+ * record. The sweep claims what has done its wait, sends what is still
+ * true on a fresh read as one message per Person through the one send
+ * path, then lets the claim go. Outside the church's hours the changes go
+ * back to wait for a later sweep.
  *
  * `liturgy_notices/{personId}` is not a log — "did we tell them?" stays in
- * `notifications`, which the send path writes. It only holds changes until
+ * `notifications`, which the send path writes. It only keeps changes until
  * they are told or undone. Server-only, like `assignment_notices`.
  */
 
@@ -15,16 +16,19 @@ const {
   touchesRoles,
   liturgyChanges,
   withChange,
-  dueEntries,
-  settle,
+  claimFor,
+  finishFor,
+  recordEvent,
+  stillTrue,
   notifyRequest,
 } = require("./liturgy-notice");
 const {nudgingOn} = require("./assignment-nudge");
-const {loadLiturgyCatalog} = require("./liturgy-catalog");
+const {loadCatalogOrStandard} = require("./liturgy-catalog");
 const Occ = require("./shared/events-occurrence-core.js");
 
 /** @typedef {import("firebase-admin/firestore").Firestore} Firestore */
-/** @typedef {import("./liturgy-notice").Held} Held */
+/** @typedef {import("./liturgy-notice").Waiting} Waiting */
+/** @typedef {import("./liturgy-notice").Notice} Notice */
 /** @typedef {import("./liturgy-notice").DateRead} DateRead */
 
 const NOTICES = "liturgy_notices";
@@ -45,27 +49,13 @@ const SERVICES = "services";
  */
 
 /**
- * The church's Liturgy catalog, or null (the Standard order) when it cannot
- * be read: the two canonical prayers still count.
+ * One Service write. Keeps each liturgical put-on and taken-off waiting on
+ * the Person's notice record; nothing is sent here. `eventId` is the
+ * trigger's, so an event delivered twice is counted once.
  * @param {Firestore} db
  * @param {LiturgyNoticeDeps} deps
- * @return {Promise<*>}
- */
-async function catalogOrStandard(db, deps) {
-  try {
-    return await loadLiturgyCatalog(db);
-  } catch (err) {
-    if (deps.log) deps.log(`Liturgy catalog read failed: ${err}`);
-    return null;
-  }
-}
-
-/**
- * One Service write. Holds each liturgical put-on and taken-off on the
- * Person's notice record; nothing is sent here.
- * @param {Firestore} db
- * @param {LiturgyNoticeDeps} deps
- * @param {{date: string, before: *, after: *}} change
+ * @param {{date: string, before: *, after: *,
+ *   eventId: (?string|undefined)}} change
  * @return {Promise<string>} what happened, for the log
  */
 async function noticeLiturgyWrite(db, deps, change) {
@@ -75,7 +65,7 @@ async function noticeLiturgyWrite(db, deps, change) {
   if (date < deps.today()) return "past";
   const config = (await db.doc(deps.configDoc).get()).data() || {};
   if (!nudgingOn(config)) return "off";
-  const catalog = await catalogOrStandard(db, deps);
+  const catalog = await loadCatalogOrStandard(db, deps.log);
   const changes = liturgyChanges(change.before, change.after, catalog);
   if (!changes.length) return "none";
 
@@ -85,23 +75,30 @@ async function noticeLiturgyWrite(db, deps, change) {
   changes.forEach((c) => {
     byPerson.set(c.personId, (byPerson.get(c.personId) || []).concat([c]));
   });
+  let kept = false;
   for (const [personId, mine] of byPerson) {
     const ref = db.collection(NOTICES).doc(personId);
     // In a transaction: a pick and its undo, saved seconds apart, fire two
     // triggers, and the second must see the first's change to cancel it.
-    await db.runTransaction(async (tx) => {
+    kept = (await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      /** @type {Array<Held>} */
-      const was = (snap.exists && (snap.data() || {}).pending) || [];
-      const pending = mine.reduce((p, c) => withChange(p, c, date, atMs), was);
+      /** @type {Notice} */
+      const notice = (snap.exists && snap.data()) || {};
+      const event = recordEvent(notice.seenEvents || null,
+          change.eventId || null);
+      if (!event.fresh) return false;
+      const pending = mine.reduce((p, c) => withChange(p, c, date, atMs),
+          notice.pending || []);
       tx.set(ref, {
         personId: personId,
         pending: pending,
-        hasPending: pending.length > 0,
+        hasPending: pending.length > 0 || !!(notice.sending || []).length,
+        seenEvents: event.seen,
       }, {merge: true});
-    });
+      return true;
+    })) || kept;
   }
-  return "held";
+  return kept ? "kept" : "seen";
 }
 
 /**
@@ -129,41 +126,56 @@ async function readDates(db, dates) {
 }
 
 /**
- * Whether two held changes are the same one.
- * @param {Held} a
- * @param {Held} b
- * @return {boolean}
- */
-function sameHeld(a, b) {
-  return a.date === b.date && a.roleSlug === b.roleSlug &&
-    a.kind === b.kind && Number(a.at) === Number(b.at);
-}
-
-/**
- * Take these changes off the Person's record, keeping any that arrived
- * since it was read.
+ * Claim a Person's due changes, in a transaction, before anything is sent.
  * @param {Firestore} db
  * @param {string} personId
- * @param {Array<Held>} done
- * @return {Promise<void>}
+ * @param {number} nowMs
+ * @return {Promise<Array<Waiting>>} what this sweep now holds the claim on
  */
-async function release(db, personId, done) {
+async function claim(db, personId, nowMs) {
   const ref = db.collection(NOTICES).doc(personId);
-  await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    /** @type {Array<Held>} */
-    const was = (snap.exists && (snap.data() || {}).pending) || [];
-    const pending = was.filter((h) => !done.some((d) => sameHeld(h, d)));
-    tx.set(ref, {pending: pending, hasPending: pending.length > 0},
-        {merge: true});
+    const out = claimFor(snap.exists ? snap.data() || {} : null, nowMs);
+    if (out.fields) tx.set(ref, out.fields, {merge: true});
+    return out.due;
   });
 }
 
 /**
- * The sweep: for each Person with held changes, send the ones that have
- * done their hold and are still true, as one message. Outside the church's
- * hours they stay held. Switched off, the held changes are let go, so
- * turning the switch on later does not send a backlog.
+ * Let this sweep's claim go: done, back to wait, or back with one more
+ * attempt. Leaves the record alone if another sweep took the claim over.
+ * @param {Firestore} db
+ * @param {LiturgyNoticeDeps} deps
+ * @param {string} personId
+ * @param {number} claimedAt
+ * @param {string} outcome "sent", "window" or "failed"
+ * @param {Array<Waiting>} due
+ * @return {Promise<void>}
+ */
+async function letGo(db, deps, personId, claimedAt, outcome, due) {
+  const ref = db.collection(NOTICES).doc(personId);
+  const gaveUp = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const out = finishFor(snap.exists ? snap.data() || {} : null,
+        claimedAt, outcome, due);
+    if (!out) return [];
+    tx.set(ref, out.fields, {merge: true});
+    return out.gaveUp;
+  });
+  if (gaveUp.length && deps.log) {
+    deps.log(`Liturgy text to ${personId} gave up after repeated ` +
+      `failures: ${gaveUp.map((w) => `${w.kind} ${w.roleSlug} ${w.date}`)
+          .join(", ")}`);
+  }
+}
+
+/**
+ * The sweep: for each Person with changes waiting, claim the ones that
+ * have done their wait, send those still true as one message, and let the
+ * claim go. Outside the church's hours they go back to wait. Switched off,
+ * the waiting changes are let go, so turning the switch on later does not
+ * send a backlog.
  * @param {Firestore} db
  * @param {LiturgyNoticeDeps} deps
  * @return {Promise<number>} how many People were told
@@ -174,37 +186,41 @@ async function sweepLiturgyNotices(db, deps) {
       .where("hasPending", "==", true).get();
   if (!nudgingOn(config)) {
     for (const doc of snap.docs) {
-      await doc.ref.set({pending: [], hasPending: false}, {merge: true});
+      await doc.ref.set({
+        pending: [], sending: [], sendingSince: null, hasPending: false,
+      }, {merge: true});
     }
     return 0;
   }
-  const nowMs = deps.nowMs();
   const today = deps.today();
   let catalog;
   let told = 0;
   for (const doc of snap.docs) {
     const personId = doc.id;
-    const due = dueEntries((doc.data() || {}).pending || [], nowMs);
+    const claimedAt = deps.nowMs();
+    const due = await claim(db, personId, claimedAt);
     if (!due.length) continue;
-    if (catalog === undefined) catalog = await catalogOrStandard(db, deps);
-    const dates = Array.from(new Set(due.map((h) => h.date)))
+    if (catalog === undefined) {
+      catalog = await loadCatalogOrStandard(db, deps.log);
+    }
+    const dates = Array.from(new Set(due.map((w) => w.date)))
         .filter((d) => d >= today);
-    const settled = settle(
+    const checked = stillTrue(
         personId, due, await readDates(db, dates), today, catalog);
-    const request = notifyRequest(personId, settled.send, deps.origin);
+    const request = notifyRequest(personId, checked.send, deps.origin);
+    let outcome = "sent";
     if (request) {
-      let result = null;
       try {
-        result = await deps.tellPerson(deps.notifierDeps, request);
+        const result = await deps.tellPerson(deps.notifierDeps, request);
+        // Outside the church's hours: back to wait, and checked again.
+        if (result && result.skipped === "window") outcome = "window";
+        else if (result && result.accepted) told += 1;
       } catch (err) {
         if (deps.log) deps.log(`Liturgy text to ${personId} failed: ${err}`);
+        outcome = "failed";
       }
-      // Outside the church's hours: keep it all for a later sweep, which
-      // checks it again.
-      if (result && result.skipped === "window") continue;
-      if (result && result.accepted) told += 1;
     }
-    await release(db, personId, due);
+    await letGo(db, deps, personId, claimedAt, outcome, due);
   }
   return told;
 }
