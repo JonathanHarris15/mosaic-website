@@ -44,7 +44,7 @@
     // Two letters at most, from the first and last word of the name. A stand-in
     // until real photographs land, so the card's shape never changes when they
     // do.
-    function initialsOf(name) {
+    function initialsOf(/** @type {any} */ name) {
         const words = String(name || '').trim().split(/\s+/).filter(Boolean);
         if (!words.length) return '?';
         const first = words[0][0];
@@ -58,18 +58,18 @@
     // never held the Role reads the same as one who held it before the window
     // opened — deliberately, and the wording has to be honest about that rather
     // than claiming a precise number it does not have.
-    function recencyLabel(recency, windowSize) {
+    function recencyLabel(/** @type {any} */ recency, /** @type {any} */ windowSize) {
         if (recency === null || recency === undefined) return '';
         if (recency <= 0) return 'Last time';
         if (windowSize && recency >= windowSize) return 'Not this season';
         return recency + ' ago';
     }
 
-    const slotsOf = role => (role && Array.isArray(role.slots) ? role.slots : []);
+    const slotsOf = (/** @type {any} */ role) => (role && Array.isArray(role.slots) ? role.slots : []);
 
     // ── One person, on one place ─────────────────────────────────────────────
 
-    function cardFor(seat, o, date, roleSlug) {
+    function cardFor(/** @type {any} */ seat, /** @type {any} */ o, /** @type {any} */ date, /** @type {any} */ roleSlug) {
         const personId = seat.personId;
         const name = o.nameOf(personId);
         const load = o.loadAt(date, personId);
@@ -105,18 +105,18 @@
 
     // ── One Role's cell, on one date ─────────────────────────────────────────
 
-    function cellFor(role, day, o) {
+    function cellFor(/** @type {any} */ role, /** @type {any} */ day, /** @type {any} */ o) {
         const date = day.date;
         const seated = {};
-        (day.seats || []).forEach(seat => {
+        (day.seats || []).forEach((/** @type {any} */ seat) => {
             if (seat && seat.roleSlug === role.slug) seated[seat.slotId] = seat;
         });
         const gaps = {};
-        (day.gaps || []).forEach(gap => {
+        (day.gaps || []).forEach((/** @type {any} */ gap) => {
             if (gap && gap.roleSlug === role.slug) gaps[gap.slotId] = gap;
         });
 
-        const places = slotsOf(role).map(slot => {
+        const places = slotsOf(role).map((/** @type {any} */ slot) => {
             const seat = seated[slot.id];
             const gap = gaps[slot.id];
             return {
@@ -143,14 +143,14 @@
 
     // ── The rows ─────────────────────────────────────────────────────────────
 
-    function liturgyRow(o) {
-        const cells = o.dates.map(day => ({
+    function liturgyRow(/** @type {any} */ o) {
+        const cells = o.dates.map((/** @type {any} */ day) => ({
             date: day.date,
             skipped: !!day.skipped,
             applicable: true,
             holders: (o.liturgicalAt(day.date) || [])
-                .filter(h => h && h.personId)
-                .map(h => ({
+                .filter((/** @type {any} */ h) => h && h.personId)
+                .map((/** @type {any} */ h) => ({
                     personId: h.personId,
                     name: o.nameOf(h.personId),
                     initials: initialsOf(o.nameOf(h.personId)),
@@ -168,7 +168,7 @@
             cells: cells,
             // Nothing to draw if the series has no liturgy at all — a midweek
             // Event has no preacher, and an empty read-only row is furniture.
-            occupied: cells.some(cell => cell.holders.length > 0),
+            occupied: cells.some((/** @type {any} */ cell) => cell.holders.length > 0),
         };
     }
 
@@ -178,13 +178,13 @@
 
     // A liturgical place's identity on the grid — unique per date, and never
     // a Servant slot id.
-    function liturgySlotId(p) {
+    function liturgySlotId(/** @type {any} */ p) {
         if (p.roleSlug === 'prayer') return 'liturgy:prayer:' + p.key;
         if (p.roleSlug === 'worship_helper') return 'liturgy:worship_helper:' + p.index;
         return 'liturgy:' + p.roleSlug;
     }
 
-    function liturgyPlace(p, o, date) {
+    function liturgyPlace(/** @type {any} */ p, /** @type {any} */ o, /** @type {any} */ date) {
         const place = {
             roleSlug: p.roleSlug,
             slotId: liturgySlotId(p),
@@ -214,15 +214,15 @@
         return place;
     }
 
-    function liturgyRows(o) {
+    function liturgyRows(/** @type {any} */ o) {
         const editable = o.liturgyEditable === true;
-        const byDate = o.dates.map(day => o.liturgyPlacesAt(day.date) || null);
+        const byDate = o.dates.map((/** @type {any} */ day) => o.liturgyPlacesAt(day.date) || null);
 
         return LITURGY_ORDER.map(slug => {
-            const cells = o.dates.map((day, i) => {
+            const cells = o.dates.map((/** @type {any} */ day, /** @type {any} */ i) => {
                 const all = byDate[i];
-                const mine = (all || []).filter(p => p.roleSlug === slug);
-                const places = mine.map(p => liturgyPlace(p, o, day.date));
+                const mine = (all || []).filter((/** @type {any} */ p) => p.roleSlug === slug);
+                const places = mine.map((/** @type {any} */ p) => liturgyPlace(p, o, day.date));
                 // Music Helpers can always take one more.
                 if (all && editable && slug === 'worship_helper') {
                     places.push(liturgyPlace({ roleSlug: slug, index: mine.length }, o, day.date));
@@ -245,11 +245,11 @@
                 placeCount: null,
                 cells: cells,
             };
-        }).filter(row => row.slug !== 'prayer' || row.cells.some(cell => cell.applicable));
+        }).filter(row => row.slug !== 'prayer' || row.cells.some((/** @type {any} */ cell) => cell.applicable));
     }
 
-    function roleRows(o) {
-        return (o.roles || []).map(role => ({
+    function roleRows(/** @type {any} */ o) {
+        return (o.roles || []).map((/** @type {any} */ role) => ({
             kind: 'role',
             key: 'role:' + role.slug,
             slug: role.slug,
@@ -259,21 +259,21 @@
             // column reads as allowed rather than as a bug.
             allowsAnotherRole: role.allowsAnotherRole === true,
             placeCount: slotsOf(role).length,
-            cells: o.dates.map(day => cellFor(role, day, o)),
+            cells: o.dates.map((/** @type {any} */ day) => cellFor(role, day, o)),
         }));
     }
 
     // A one-off Role belongs to exactly ONE date. Its row is fillable there and
     // reads as not-applicable everywhere else — rather than being left blank,
     // which would look like an empty place somebody forgot to fill.
-    function oneOffRows(o) {
+    function oneOffRows(/** @type {any} */ o) {
         const rows = [];
 
-        o.dates.forEach(day => {
-            (o.oneOffsAt(day.date) || []).forEach(job => {
+        o.dates.forEach((/** @type {any} */ day) => {
+            (o.oneOffsAt(day.date) || []).forEach((/** @type {any} */ job) => {
                 if (!job || !job.id) return;
                 const people = (o.oneOffPeopleAt(day.date) || [])
-                    .filter(a => a && a.oneOffId === job.id && a.personId);
+                    .filter((/** @type {any} */ a) => a && a.oneOffId === job.id && a.personId);
 
                 rows.push({
                     kind: 'oneOff',
@@ -286,12 +286,12 @@
                     allowsAnotherRole: job.allowsAnotherRole === true,
                     // No fixed count: an open-ended list the editor adds to.
                     placeCount: null,
-                    cells: o.dates.map(other => ({
+                    cells: o.dates.map((/** @type {any} */ other) => ({
                         date: other.date,
                         skipped: !!other.skipped,
                         applicable: other.date === day.date,
                         places: other.date === day.date
-                            ? people.map(a => ({
+                            ? people.map((/** @type {any} */ a) => ({
                                 roleSlug: job.id,
                                 slotId: null,
                                 oneOffId: job.id,
@@ -321,17 +321,17 @@
     // or five dates fit at once, so without this the editor cannot tell whether
     // the trouble is on the date in front of them or six columns away.
 
-    function columns(o, rows) {
-        return o.dates.map((day, index) => {
+    function columns(/** @type {any} */ o, /** @type {any} */ rows) {
+        return o.dates.map((/** @type {any} */ day, /** @type {any} */ index) => {
             let empty = 0;
             let problems = 0;
             const spent = {};
 
-            rows.forEach(row => {
+            rows.forEach((/** @type {any} */ row) => {
                 if (row.kind === 'liturgy') return;
                 const cell = row.cells[index];
                 if (!cell || !cell.applicable) return;
-                cell.places.forEach(place => {
+                cell.places.forEach((/** @type {any} */ place) => {
                     if (!place.filled) { empty++; return; }
                     if (place.card.warning) problems++;
                     if (place.card.spent) spent[place.card.personId] = true;
@@ -352,7 +352,7 @@
         });
     }
 
-    function gridFrom(options) {
+    function gridFrom(/** @type {any} */ options) {
         const o = options || {};
         if (!Array.isArray(o.dates)) {
             throw new Error('AutoAssignGridCore needs options.dates — the drafted days.');
@@ -398,7 +398,7 @@
     const EDGE_ZONE = 56;       // px from the edge where it starts to pull
     const EDGE_MAX = 22;        // px per frame at the very edge
 
-    function axisPull(at, low, high, zone, max) {
+    function axisPull(/** @type {any} */ at, /** @type {any} */ low, /** @type {any} */ high, /** @type {any} */ zone, /** @type {any} */ max) {
         if (at < low || at > high) return 0;
         if (high - low <= zone * 2) return 0;   // no room to have edges at all
         if (at < low + zone) return -Math.ceil(((low + zone - at) / zone) * max);
@@ -406,7 +406,7 @@
         return 0;
     }
 
-    function edgeScroll(rect, point, options) {
+    function edgeScroll(/** @type {any} */ rect, /** @type {any} */ point, /** @type {any} */ options) {
         if (!rect || !point) return { x: 0, y: 0 };
         const o = options || {};
         const zone = o.zone || EDGE_ZONE;

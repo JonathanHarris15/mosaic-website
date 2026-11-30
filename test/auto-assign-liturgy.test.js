@@ -27,9 +27,9 @@ const STORED = {
 };
 
 const NAMES = { p1: 'Pat', p2: 'Dan', p3: 'Ann', p4: 'Ben', p5: 'Cal' };
-const nameOf = id => NAMES[id] || '';
+const nameOf = (/** @type {any} */ id) => NAMES[id] || '';
 
-function draftWith(seatsByDate) {
+function draftWith(/** @type {any} */ seatsByDate) {
     const draft = {
         dates: [D1, D2].map(date => ({
             date: date, skipped: false, seats: (seatsByDate || {})[date] || [], gaps: [],
@@ -38,7 +38,7 @@ function draftWith(seatsByDate) {
     return Edit.rebaseLiturgy(draft, STORED);
 }
 
-const lit = (roleSlug, extra) => Object.assign({ date: D1, roleSlug: roleSlug, liturgy: true,
+const lit = (/** @type {any} */ roleSlug, /** @type {any} */ extra) => Object.assign({ date: D1, roleSlug: roleSlug, liturgy: true,
     slotId: 'liturgy:' + roleSlug + (extra && extra.index !== undefined ? ':' + extra.index : '') }, extra || {});
 
 // ── Moving people into and out of liturgy ────────────────────────────────────
@@ -74,7 +74,7 @@ test('a helper dropped on another helper\'s place takes it, without the list shu
 
 test('the extra helper place adds one more helper', () => {
     const out = Edit.place(draftWith(), { personId: 'p5', to: lit('worship_helper', { index: 2 }), nameOf });
-    assert.deepStrictEqual(Edit.liturgyAt(out.draft, D1).musicHelpers.map(h => h.id), ['p3', 'p4', 'p5']);
+    assert.deepStrictEqual(Edit.liturgyAt(out.draft, D1).musicHelpers.map((/** @type {any} */ h) => h.id), ['p3', 'p4', 'p5']);
 });
 
 test('dragging a liturgy card to the rail empties the place', () => {
@@ -107,7 +107,7 @@ const coffee = {
     slots: [{ id: 's1' }], restrictions: [], intensity: 1, allowsAnotherRole: false,
 };
 
-function options(draft) {
+function options(/** @type {any} */ draft) {
     return {
         dates: [D1, D2], pastDates: ['2026-11-29', '2026-11-22', '2026-11-15'], history: [], existing: {},
         choice: AutoAssign.CHOICES.KEEP, roles: [coffee],
@@ -115,7 +115,7 @@ function options(draft) {
         windowSize: 4, seriesId: 'sunday_service',
         solve: Fairness.solve, candidatesFor: Roles.candidatesFor, intensityOf: () => 1,
         liturgicalSlugs: Roles.LITURGICAL_SLUGS,
-        liturgicalHoldersFor: date => Edit.liturgicalHolders(draft, date).map(h => h.personId),
+        liturgicalHoldersFor: (/** @type {any} */ date) => Edit.liturgicalHolders(draft, date).map((/** @type {any} */ h) => h.personId),
         relationships: [], groups: [],
     };
 }
@@ -154,7 +154,7 @@ test('a draft picked back up keeps its own changes and takes the order of servic
 
 test('a browser-saved draft keeps its liturgy edits', () => {
     const draft = Edit.place(draftWith(), { personId: 'p1', to: lit('preacher'), nameOf }).draft;
-    const store = { data: {}, setItem(k, v) { this.data[k] = v; }, getItem(k) { return this.data[k]; } };
+    const store = { data: {}, setItem(/** @type {any} */ k, /** @type {any} */ v) { this.data[k] = v; }, getItem(/** @type {any} */ k) { return this.data[k]; } };
     Saved.save(store, 'k', Saved.pack(draft, { dates: [D1, D2], roles: [], people: [] }));
     const back = Saved.read(store, 'k');
     assert.deepStrictEqual(Edit.liturgyChanges(back.draft), Edit.liturgyChanges(draft));
@@ -162,17 +162,17 @@ test('a browser-saved draft keeps its liturgy edits', () => {
 
 // ── The rows on screen ──────────────────────────────────────────────────────
 
-function gridOf(draft, extra) {
+function gridOf(/** @type {any} */ draft, /** @type {any} */ extra) {
     return Grid.gridFrom(Object.assign({
         dates: draft.dates, roles: [coffee], windowSize: 4,
-        nameOf: id => NAMES[id] || 'Someone',
-        roleNameOf: slug => (Roles.roleBySlug(slug, []) || {}).name || slug,
-        labelOf: d => d, loadAt: () => 0, recencyAt: () => null, warningAt: () => null,
+        nameOf: (/** @type {any} */ id) => NAMES[id] || 'Someone',
+        roleNameOf: (/** @type {any} */ slug) => (Roles.roleBySlug(slug, []) || {}).name || slug,
+        labelOf: (/** @type {any} */ d) => d, loadAt: () => 0, recencyAt: () => null, warningAt: () => null,
         liturgicalAt: () => [], oneOffsAt: () => [], oneOffPeopleAt: () => [],
         reasonText: () => null,
-        liturgyPlacesAt: date => Core.liturgyPlaces(Edit.liturgyAt(draft, date)),
+        liturgyPlacesAt: (/** @type {any} */ date) => Core.liturgyPlaces(Edit.liturgyAt(draft, date)),
         liturgyEditable: true,
-        liturgyWarningAt: (date, place, personId) => (personId === 'p2' ? 'Already on Coffee' : null),
+        liturgyWarningAt: (/** @type {any} */ date, /** @type {any} */ place, /** @type {any} */ personId) => (personId === 'p2' ? 'Already on Coffee' : null),
     }, extra || {}));
 }
 
@@ -186,13 +186,13 @@ test('one row per liturgical Role, each place a drop target, the Warning on the 
     assert.strictEqual(preacher.card.personId, 'p2');
     assert.strictEqual(preacher.card.warning, 'Already on Coffee');
     // Two helpers and one more place to add a third.
-    assert.deepStrictEqual(liturgy[3].cells[0].places.map(p => p.filled), [true, true, false]);
+    assert.deepStrictEqual(liturgy[3].cells[0].places.map((/** @type {any} */ p) => p.filled), [true, true, false]);
     assert.strictEqual(liturgy[3].cells[0].places[2].index, 2);
 });
 
 test('the places tally counts Servant places only', () => {
     const grid = gridOf(draftWith());
-    assert.deepStrictEqual(grid.columns.map(c => c.empty), [1, 1]);
+    assert.deepStrictEqual(grid.columns.map((/** @type {any} */ c) => c.empty), [1, 1]);
 });
 
 test('read-only for an editor who cannot change the order of service, with no extra helper place', () => {

@@ -185,7 +185,7 @@ const FAKE_FIELD_VALUE = {
     delete: () => 'DELETE',
 };
 
-function fakeServices(exists) {
+function fakeServices(/** @type {any} */ exists) {
     /** @type {Array<{ op: string, data: any, options?: any }>} */
     const calls = [];
     const db = {

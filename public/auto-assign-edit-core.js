@@ -59,18 +59,18 @@
         ? require('./events-occurrence-core.js')
         : global.EventsOccurrenceCore;
 
-    const keyOf = place => String(place.roleSlug) + '|' + String(place.slotId);
+    const keyOf = (/** @type {any} */ place) => String(place.roleSlug) + '|' + String(place.slotId);
 
     // ── The draft's liturgy ──────────────────────────────────────────────────
 
     const NOBODY = Object.freeze({ id: null, name: '' });
 
-    function liturgyAt(draft, date) {
+    function liturgyAt(/** @type {any} */ draft, /** @type {any} */ date) {
         const entry = ((draft && draft.liturgy) || {})[date];
         return entry ? entry.now : null;
     }
 
-    function withLiturgyAt(draft, date, now) {
+    function withLiturgyAt(/** @type {any} */ draft, /** @type {any} */ date, /** @type {any} */ now) {
         const all = Object.assign({}, (draft && draft.liturgy) || {});
         all[date] = Object.assign({}, all[date], { now: now });
         return Object.assign({}, draft, { liturgy: all });
@@ -78,12 +78,12 @@
 
     // A cleared Music Helper is left as a hole while a move is in flight, so
     // the places after it keep their numbers; this closes the holes after.
-    function tidy(draft, dates) {
+    function tidy(/** @type {any} */ draft, /** @type {any} */ dates) {
         let next = draft;
-        dates.forEach(date => {
+        dates.forEach((/** @type {any} */ date) => {
             const now = liturgyAt(next, date);
             if (!now || !Array.isArray(now.musicHelpers)) return;
-            const kept = now.musicHelpers.filter(h => h && (h.id || h.name));
+            const kept = now.musicHelpers.filter((/** @type {any} */ h) => h && (h.id || h.name));
             if (kept.length !== now.musicHelpers.length) {
                 next = withLiturgyAt(next, date, Object.assign({}, now, { musicHelpers: kept }));
             }
@@ -91,7 +91,7 @@
         return next;
     }
 
-    function liturgyPut(draft, place, person) {
+    function liturgyPut(/** @type {any} */ draft, /** @type {any} */ place, /** @type {any} */ person) {
         const now = liturgyAt(draft, place.date);
         if (!now) return draft;
         return withLiturgyAt(draft, place.date,
@@ -99,7 +99,7 @@
     }
 
     // Who the draft has in a liturgical place, shaped like a seat.
-    function liturgySeat(draft, place) {
+    function liturgySeat(/** @type {any} */ draft, /** @type {any} */ place) {
         const who = Occ.liturgyHolderAt(liturgyAt(draft, place.date), place);
         return (who && who.id)
             ? { personId: who.id, roleSlug: place.roleSlug, slotId: place.slotId }
@@ -108,7 +108,7 @@
 
     // Everyone the draft has in this Sunday's liturgy — who fairness must
     // leave out of the Servant Roles that date, and who the warnings read.
-    function liturgicalHolders(draft, date, catalog) {
+    function liturgicalHolders(/** @type {any} */ draft, /** @type {any} */ date, /** @type {any} */ catalog) {
         const now = liturgyAt(draft, date);
         return now ? Occ.liturgicalHolders(now, catalog) : [];
     }
@@ -118,7 +118,7 @@
     // draft picked back up keeps the editor's own changes but takes whatever
     // the order of service has changed since everywhere else — so it never
     // shows, or reasons from, a preacher who has since been replaced.
-    function rebaseLiturgy(draft, services) {
+    function rebaseLiturgy(/** @type {any} */ draft, /** @type {any} */ services) {
         const old = (draft && draft.liturgy) || {};
         const all = {};
         Object.keys(services || {}).forEach(date => {
@@ -133,7 +133,7 @@
     // changed, against the Sunday as it stood when the draft opened — so a
     // field somebody else changed meanwhile, and nobody touched here, is left
     // as they left it.
-    function liturgyChanges(draft) {
+    function liturgyChanges(/** @type {any} */ draft) {
         const out = [];
         const all = (draft && draft.liturgy) || {};
         Object.keys(all).sort().forEach(date => {
@@ -143,37 +143,37 @@
         return out;
     }
 
-    const sameSeat = (seat, place) => (
+    const sameSeat = (/** @type {any} */ seat, /** @type {any} */ place) => (
         seat.roleSlug === place.roleSlug && String(seat.slotId) === String(place.slotId)
     );
 
-    function dayAt(draft, date) {
-        return ((draft && draft.dates) || []).filter(d => d && d.date === date)[0] || null;
+    function dayAt(/** @type {any} */ draft, /** @type {any} */ date) {
+        return ((draft && draft.dates) || []).filter((/** @type {any} */ d) => d && d.date === date)[0] || null;
     }
 
     // Replace one day in the range, leaving every other object identical, so
     // Alpine only redraws what actually moved.
-    function withDay(draft, date, next) {
+    function withDay(/** @type {any} */ draft, /** @type {any} */ date, /** @type {any} */ next) {
         return Object.assign({}, draft, {
-            dates: draft.dates.map(day => (day.date === date ? next : day)),
+            dates: draft.dates.map((/** @type {any} */ day) => (day.date === date ? next : day)),
         });
     }
 
-    function withSeats(day, seats) {
+    function withSeats(/** @type {any} */ day, /** @type {any} */ seats) {
         return Object.assign({}, day, { seats: seats });
     }
 
-    function seatAt(draft, place) {
+    function seatAt(/** @type {any} */ draft, /** @type {any} */ place) {
         if (place.liturgy) return liturgySeat(draft, place);
         const day = dayAt(draft, place.date);
         if (!day) return null;
-        return (day.seats || []).filter(seat => sameSeat(seat, place))[0] || null;
+        return (day.seats || []).filter((/** @type {any} */ seat) => sameSeat(seat, place))[0] || null;
     }
 
     // A seat the editor just made. Not held — `held` means "this was already on
     // the calendar when we started" — and carrying no answer from the person in
     // it, because they never agreed to this job (ADR-0018 §5).
-    function handPlaced(place, personId) {
+    function handPlaced(/** @type {any} */ place, /** @type {any} */ personId) {
         return {
             roleSlug: place.roleSlug,
             slotId: place.slotId,
@@ -189,14 +189,14 @@
     // ⚠ ONE PERSON, ONE PLACE PER ROLE, PER DATE. Without this, dragging
     // somebody onto a second place in the SAME Role leaves them in both and the
     // rota asks one person to be in two spots at once.
-    function withPersonIn(draft, place, personId, nameOf) {
+    function withPersonIn(/** @type {any} */ draft, /** @type {any} */ place, /** @type {any} */ personId, /** @type {any} */ nameOf) {
         if (place.liturgy) {
             return liturgyPut(draft, place, { id: personId, name: nameOf ? nameOf(personId) : '' });
         }
         const day = dayAt(draft, place.date);
         if (!day) return draft;
 
-        const seats = (day.seats || []).filter(seat => !(
+        const seats = (day.seats || []).filter((/** @type {any} */ seat) => !(
             seat.personId === personId && seat.roleSlug === place.roleSlug
         ));
         seats.push(handPlaced(place, personId));
@@ -207,12 +207,12 @@
 
     // Clear a place. Returns the draft and whoever was in it — the caller
     // decides whether that person is displaced or simply gone.
-    function clear(draft, place) {
+    function clear(/** @type {any} */ draft, /** @type {any} */ place) {
         const out = clearKeepingHoles(draft, place);
         return { draft: tidy(out.draft, [place.date]), removed: out.removed };
     }
 
-    function clearKeepingHoles(draft, place) {
+    function clearKeepingHoles(/** @type {any} */ draft, /** @type {any} */ place) {
         if (place.liturgy) {
             const seat = liturgySeat(draft, place);
             const who = Occ.liturgyHolderAt(liturgyAt(draft, place.date), place);
@@ -225,12 +225,12 @@
         const day = dayAt(draft, place.date);
         if (!day) return { draft: draft, removed: null };
 
-        const removed = (day.seats || []).filter(seat => sameSeat(seat, place))[0] || null;
+        const removed = (day.seats || []).filter((/** @type {any} */ seat) => sameSeat(seat, place))[0] || null;
         if (!removed) return { draft: draft, removed: null };
 
         return {
             draft: withDay(draft, place.date, withSeats(
-                day, day.seats.filter(seat => !sameSeat(seat, place))
+                day, day.seats.filter((/** @type {any} */ seat) => !sameSeat(seat, place))
             )),
             removed: { personId: removed.personId, date: place.date },
         };
@@ -244,7 +244,7 @@
     // Returns the new draft and whoever was knocked out of the target, which is
     // never nobody-in-particular: a displaced person is a thing the screen has
     // to show, not a side effect to swallow.
-    function place(draft, move) {
+    function place(/** @type {any} */ draft, /** @type {any} */ move) {
         const m = move || {};
         if (!m.personId || !m.to || !m.to.date) return { draft: draft, displaced: null };
 
@@ -284,30 +284,30 @@
 
     // Whether this person already sits in that Role on that date, ignoring the
     // two seats the swap itself is about.
-    function holdsOther(draft, personId, at, ignoring) {
+    function holdsOther(/** @type {any} */ draft, /** @type {any} */ personId, /** @type {any} */ at, /** @type {any} */ ignoring) {
         // Liturgy: only the Music Helpers have more than one place, and
         // nobody is a helper twice. Leading two prayers is allowed.
         if (at.liturgy) {
             if (at.roleSlug !== 'worship_helper') return false;
             const helpers = (liturgyAt(draft, at.date) || {}).musicHelpers || [];
-            return helpers.some((h, i) => h && h.id === personId && !ignoring.some(p => (
+            return helpers.some((/** @type {any} */ h, /** @type {any} */ i) => h && h.id === personId && !ignoring.some((/** @type {any} */ p) => (
                 p.liturgy && p.date === at.date && p.roleSlug === 'worship_helper' && p.index === i
             )));
         }
         const day = dayAt(draft, at.date);
         if (!day) return false;
 
-        return (day.seats || []).some(seat => (
+        return (day.seats || []).some((/** @type {any} */ seat) => (
             seat.personId === personId
             && seat.roleSlug === at.roleSlug
-            && !ignoring.some(p => p.date === at.date && sameSeat(seat, p))
+            && !ignoring.some((/** @type {any} */ p) => p.date === at.date && sameSeat(seat, p))
         ));
     }
 
     // Can these two trade? Asked BEFORE the drop, because the screen has to
     // show which of the two things is about to happen while the card is still
     // in the air.
-    function canSwap(draft, move) {
+    function canSwap(/** @type {any} */ draft, /** @type {any} */ move) {
         const m = move || {};
         if (!m.personId || !m.from || !m.from.date || !m.to || !m.to.date) return false;
 
@@ -328,7 +328,7 @@
     // The trade itself. Both seats are newly hand-placed: the person who did
     // not choose to move still ends up somewhere they never agreed to, so a
     // Confirmed yes does not travel with either of them.
-    function swap(draft, move) {
+    function swap(/** @type {any} */ draft, /** @type {any} */ move) {
         if (!canSwap(draft, move)) return { draft: draft, swapped: null };
 
         const m = move;
@@ -349,17 +349,17 @@
 
     // Nobody appears on the rail twice for the same date: two moves that both
     // knock out the same person are one person waiting to be placed.
-    function addDisplaced(rail, person) {
+    function addDisplaced(/** @type {any} */ rail, /** @type {any} */ person) {
         if (!person || !person.personId) return rail || [];
-        const already = (rail || []).some(d => (
+        const already = (rail || []).some((/** @type {any} */ d) => (
             d.personId === person.personId && d.date === person.date
         ));
         return already ? rail.slice() : (rail || []).concat([person]);
     }
 
-    function removeDisplaced(rail, person) {
+    function removeDisplaced(/** @type {any} */ rail, /** @type {any} */ person) {
         if (!person) return rail || [];
-        return (rail || []).filter(d => !(
+        return (rail || []).filter((/** @type {any} */ d) => !(
             d.personId === person.personId && d.date === person.date
         ));
     }

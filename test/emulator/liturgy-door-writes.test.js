@@ -17,7 +17,7 @@ const DATE = '2026-12-06';
 const TODAY = '2026-11-30';
 
 const suite = H.skipReason
-    ? (name) => test(name, {skip: H.skipReason}, () => {})
+    ? (/** @type {any} */ name) => test(name, {skip: H.skipReason}, () => {})
     : describe;
 
 suite('the shared liturgy write', () => {
