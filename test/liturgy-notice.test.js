@@ -103,10 +103,19 @@ test('the same change twice is held once, from the first time', () => {
     assert.deepEqual(pending, [{date: DATE, roleSlug: 'preacher', kind: 'on', at: T0}]);
 });
 
+// What a sweep would take now, read through the public claim.
+const dueOf = (/** @type {Array<*>} */ pending, /** @type {number} */ nowMs) =>
+    ln.claimFor({pending: pending}, nowMs).due;
+// The words a request carries, read through the public request.
+const wordsOf = (/** @type {Array<*>} */ entries) => {
+    const req = /** @type {*} */ (ln.notifyRequest('p1', entries, 'https://x'));
+    return req && {message: req.values.message, wording: req.wording};
+};
+
 test('a change is due at 15 minutes, not at 14', () => {
     const pending = [{date: DATE, roleSlug: 'preacher', kind: 'on', at: T0}];
-    assert.deepEqual(ln.dueEntries(pending, T0 + 14 * MIN), []);
-    assert.deepEqual(ln.dueEntries(pending, T0 + 15 * MIN), pending);
+    assert.deepEqual(dueOf(pending, T0 + 14 * MIN), []);
+    assert.deepEqual(dueOf(pending, T0 + 15 * MIN), pending);
 });
 
 test('a person\'s changes wait for the newest one, so a sitting is one message', () => {
@@ -114,8 +123,8 @@ test('a person\'s changes wait for the newest one, so a sitting is one message',
         {date: DATE, roleSlug: 'preacher', kind: 'on', at: T0},
         {date: LATER, roleSlug: 'preacher', kind: 'on', at: T0 + 4 * MIN},
     ];
-    assert.deepEqual(ln.dueEntries(pending, T0 + 18 * MIN), [], 'the newest is still in its hold');
-    assert.deepEqual(ln.dueEntries(pending, T0 + 19 * MIN), pending);
+    assert.deepEqual(dueOf(pending, T0 + 18 * MIN), [], 'the newest is still in its hold');
+    assert.deepEqual(dueOf(pending, T0 + 19 * MIN), pending);
 });
 
 test('but nothing waits past 20 minutes for somebody still being edited', () => {
@@ -123,8 +132,8 @@ test('but nothing waits past 20 minutes for somebody still being edited', () => 
         {date: DATE, roleSlug: 'preacher', kind: 'on', at: T0},
         {date: LATER, roleSlug: 'preacher', kind: 'on', at: T0 + 12 * MIN},
     ];
-    assert.deepEqual(ln.dueEntries(pending, T0 + 19 * MIN), []);
-    assert.deepEqual(ln.dueEntries(pending, T0 + 20 * MIN), [pending[0]],
+    assert.deepEqual(dueOf(pending, T0 + 19 * MIN), []);
+    assert.deepEqual(dueOf(pending, T0 + 20 * MIN), [pending[0]],
         'the old one goes; the new one keeps its own hold');
 });
 
@@ -156,7 +165,7 @@ test('a move sends the put-on only: a taken-off beside a put-on that date is dro
     ln.liturgyChanges({preacherId: 'p1'}, {serviceLeaderId: 'p1'}).forEach((c) => {
         pending = ln.withChange(pending, c, DATE, T0);
     });
-    const out = ln.stillTrue('p1', ln.dueEntries(pending, T0 + 15 * MIN),
+    const out = ln.stillTrue('p1', dueOf(pending, T0 + 15 * MIN),
         {[DATE]: {happening: true, service: {serviceLeaderId: 'p1'}}}, '2026-11-30');
     assert.deepEqual(out.send.map((e) => e.kind + ':' + e.roleSlug), ['on:service_leader']);
 });
@@ -261,7 +270,7 @@ test('an event already seen is skipped, and only the last 20 are kept', () => {
 /* ── the words ────────────────────────────────────────────────────────── */
 
 test('one put-on reads as the booklet sentence, with the link, never accept or deny', () => {
-    const words = /** @type {*} */ (ln.noticeWords([{date: DATE, roleSlug: 'worship_helper', kind: 'on'}]));
+    const words = /** @type {*} */ (wordsOf([{date: DATE, roleSlug: 'worship_helper', kind: 'on'}]));
     assert.equal(words.message, 'You\'re on the booklet as Music Helper on Sunday, December 6.');
     assert.equal(words.wording, 'liturgy_on');
     const t = ln.templatesForSendPath();
@@ -271,14 +280,14 @@ test('one put-on reads as the booklet sentence, with the link, never accept or d
 });
 
 test('one taken-off reads as no action needed', () => {
-    const words = /** @type {*} */ (ln.noticeWords([{date: DATE, roleSlug: 'worship_helper', kind: 'off'}]));
+    const words = /** @type {*} */ (wordsOf([{date: DATE, roleSlug: 'worship_helper', kind: 'off'}]));
     assert.equal(words.message,
         'You\'re no longer Music Helper on Sunday, December 6. No action needed.');
     assert.equal(words.wording, 'liturgy_off');
 });
 
 test('a burst over several Sundays and Roles is one message, in date order', () => {
-    const words = /** @type {*} */ (ln.noticeWords([
+    const words = /** @type {*} */ (wordsOf([
         {date: LATER, roleSlug: 'preacher', kind: 'on'},
         {date: DATE, roleSlug: 'prayer', kind: 'on'},
         {date: DATE, roleSlug: 'worship_leader', kind: 'off'},

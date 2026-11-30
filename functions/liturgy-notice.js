@@ -458,16 +458,13 @@ function templatesForSendPath() {
 }
 
 module.exports = {
-  HOLD_MS,
   touchesRoles,
   liturgyChanges,
   withChange,
-  dueEntries,
   claimFor,
   finishFor,
   recordEvent,
   stillTrue,
-  noticeWords,
   notifyRequest,
   templatesForSendPath,
 };
