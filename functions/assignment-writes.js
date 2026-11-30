@@ -183,14 +183,14 @@ async function loadSeries(db, seriesId) {
  * @param {?string} seriesId the series the occurrence belongs to
  * @param {Array<Object>} [roster] the occurrence's assignments, when the
  *   caller already has them: a line-up rule then gets the team it judges
- * @return {Promise<Object>} person, roleDef, relationships, groups,
- *   awayPersonIds, crossRoleRules, knownPeople
+ * @return {Promise<*>} person, roleDef, relationships, groups,
+ *   awayPersonIds, crossRoleRules, nonServing, heldElsewhere, knownPeople
  */
 async function takeContext(db, personId, roleSlug, date, seriesId, roster) {
   const empty = {
     person: null, roleDef: null,
     relationships: [], groups: [], awayPersonIds: [], crossRoleRules: [],
-    knownPeople: [],
+    nonServing: null, heldElsewhere: () => [], knownPeople: [],
   };
   if (!personId) return empty;
 
@@ -207,8 +207,8 @@ async function takeContext(db, personId, roleSlug, date, seriesId, roster) {
   // it, so the stored Role is read through this series' version of it
   // (EventsCore.effectiveRole) — the same answer the editor's picker gets.
   const series = await loadSeries(db, seriesId);
-  const roleDef = eventsCore.effectiveRole(
-      series, (await loadRoleRegistry(db)).find(roleSlug));
+  const registry = await loadRoleRegistry(db);
+  const roleDef = eventsCore.effectiveRole(series, registry.find(roleSlug));
 
   // ⚠ The Event's rules about a PAIR of Roles (MS-221). They live on the
   // SERIES, not on either Role, so a Role whose own definition has no group
@@ -227,9 +227,17 @@ async function takeContext(db, personId, roleSlug, date, seriesId, roster) {
   const restrictions = (roleDef && roleDef.restrictions) || [];
   const kinds = rolesCore.kindsIn(restrictions);
   const wantsEdges = kinds.indexOf("notTogether") !== -1;
+  // The church's whole-tag and whole-group Non-servers (ADR 0086). A group
+  // on it needs this Person's groups to answer, same as a group rule does.
+  const servingSnap = await db.collection(rolesCore.NON_SERVING_DOC.collection)
+      .doc(rolesCore.NON_SERVING_DOC.id).get();
+  const nonServing = rolesCore.nonServingSetting(
+      servingSnap.exists ? servingSnap.data() : null);
+
   const wantsGroups = kinds.indexOf("sameGroup") !== -1 ||
     kinds.indexOf("notSameGroup") !== -1 ||
-    crossRoleRules.length > 0;
+    crossRoleRules.length > 0 ||
+    nonServing.groupIds.length > 0;
 
   // Away is judged on the occurrence's own date — being away on the 16th says
   // nothing about the 23rd. Their own Away does not refuse them (ADR-0030 §3),
@@ -281,12 +289,54 @@ async function takeContext(db, personId, roleSlug, date, seriesId, roster) {
     groups: groups,
     awayPersonIds: awayPersonIds,
     crossRoleRules: crossRoleRules,
+    nonServing: nonServing,
+    // Who on this Event holds another Role, and whether THAT Role allows
+    // another — judged through this series, which is already loaded here.
+    heldElsewhere: (/** @type {Array<*>} */ rows, /** @type {string} */ slug,
+        /** @type {*} */ occurrence) =>
+      heldElsewhere(rows, slug, {series, registry}, occurrence),
     knownPeople: [],
   };
   if (Array.isArray(roster)) {
     context.knownPeople = await rosterPeople(db, roster, context);
   }
   return context;
+}
+
+/**
+ * Everybody on this Event holding a place in ANOTHER Role, each with whether
+ * that Role allows another that day — what RolesCore's `assignedElsewhere`
+ * wants.
+ *
+ * ⚠ THE HELD ROLE'S OWN SETTING, read through the Event (ADR-0020). Exclusive
+ * is the default, but a Role may say yes; a member is refused only when one of
+ * the two says no, which is what the editor's picker says. Every held Role
+ * used to be passed as saying no, so a member was refused what the editor was
+ * not. A one-off job carries its own setting on the occurrence.
+ *
+ * @param {Array<*>} roster the Event's roster rows
+ * @param {string} roleSlug the Role of the place being judged
+ * @param {*} context the series and Role registry takeContext loaded
+ * @param {*} occurrence the Event, for its one-off jobs
+ * @return {Array<{personId: string, roleSlug: string,
+ *   allowsAnotherRole: boolean}>} the other Roles held, and their setting
+ */
+function heldElsewhere(roster, roleSlug, context, occurrence) {
+  /** @type {Array<*>} */
+  const jobs = (occurrence && occurrence.oneOffRoles) || [];
+  const registry = context && context.registry;
+  return (roster || []).filter((a) => a && a.roleSlug !== roleSlug)
+      .map((a) => {
+        const role = a.oneOffId ?
+          jobs.find((j) => j && j.id === a.oneOffId) :
+          eventsCore.effectiveRole((context && context.series) || null,
+              registry ? registry.find(a.roleSlug) : null);
+        return {
+          personId: a.personId,
+          roleSlug: a.roleSlug,
+          allowsAnotherRole: rolesCore.allowsAnotherRole(role),
+        };
+      });
 }
 
 /**
@@ -445,13 +495,10 @@ async function take(db, spec) {
         awayPersonIds: context.awayPersonIds,
         assigned: roster.filter((a) => a.roleSlug === s.roleSlug)
             .map((a) => ({slotId: a.slotId, personId: a.personId})),
-        assignedElsewhere: roster.filter((a) => a.roleSlug !== s.roleSlug)
-            .map((a) => ({
-              personId: a.personId,
-              roleSlug: a.roleSlug,
-              allowsAnotherRole: false,
-            })),
+        assignedElsewhere: context.heldElsewhere(
+            roster, s.roleSlug, occurrence),
         crossRoleRules: context.crossRoleRules,
+        nonServing: context.nonServing,
       },
     });
 

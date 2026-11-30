@@ -239,25 +239,45 @@ function inviteFacts(occurrence, personId, rank) {
  * that silently passes when its wiring breaks is worse than one that was never
  * written, because it looks like it worked.
  *
- * @param {Object} db the Firestore handle
+ * `rulesOnly` skips the rung, for a caller that has already judged sight
+ * its own way — inviting somebody with no account (CoverCore.rulesVerdictFor).
+ *
+ * `leaving` is what this Person gives up in the same swap. Their own rows
+ * there are dropped first: Sarah trading her Coffee for Bob's Kids on one
+ * morning ends holding one place, not two, and must not be judged as if she
+ * kept both.
+ *
+ * @param {Firestore} db the Firestore handle
  * @param {string} personId who
  * @param {AssignmentRef} ref the Assignment they would take
- * @param {Array<Object>} roster the Event's roster as freshly read
- * @return {Promise<Object>} cover-core's verdict
+ * @param {Array<*>} roster the Event's roster as freshly read
+ * @param {Object} [opts] how much to ask, and what they give up
+ * @param {boolean} [opts.rulesOnly] skip the rung
+ * @param {Array<AssignmentRef>} [opts.leaving] places they give up
+ * @return {Promise<{permitted: boolean, reason: ?string, warning: ?string}>}
+ *   cover-core's verdict
  */
-async function verdictFor(db, personId, ref, roster) {
+async function verdictFor(db, personId, ref, roster, opts) {
   const occSnap = await db.collection(OCCURRENCES).doc(ref.occurrenceId).get();
   if (!occSnap.exists) {
     return {permitted: false, reason: "notVisible", warning: null};
   }
   const occurrence = Object.assign({id: occSnap.id}, occSnap.data());
+  const leaving = (opts && opts.leaving) || [];
+  /** @type {Array<*>} */
+  const rows = roster || [];
+  const staying = rows.filter((a) => !(a.personId === personId &&
+    leaving.some((l) => place.samePlace(a, l))));
   const rank = await rankOf(db, personId);
+  /** @type {*} */
   const context = await aw.takeContext(
-      db, personId, ref.roleSlug, ref.date, occurrence.seriesId, roster || []);
+      db, personId, ref.roleSlug, ref.date || "", occurrence.seriesId, staying);
   const slot = (context.roleDef && (context.roleDef.slots || [])
       .find((sl) => sl.id === (ref.slotId || null))) || null;
 
-  return coverCore.verdictFor({
+  const judge = (opts && opts.rulesOnly) ?
+    coverCore.rulesVerdictFor : coverCore.verdictFor;
+  return judge({
     rank: rank,
     person: context.person,
     occurrence: occurrence,
@@ -273,21 +293,19 @@ async function verdictFor(db, personId, ref, roster) {
       // The person leaving is still on the roster at this point, and the place
       // they are leaving is the one being taken — so their own row is dropped
       // rather than counting as a clash with themselves.
-      assigned: (roster || [])
+      assigned: staying
           .filter((a) => a.roleSlug === ref.roleSlug &&
             (a.slotId || null) !== (ref.slotId || null))
           .map((a) => ({slotId: a.slotId, personId: a.personId})),
-      assignedElsewhere: (roster || [])
-          .filter((a) => a.roleSlug !== ref.roleSlug)
-          .map((a) => ({
-            personId: a.personId,
-            roleSlug: a.roleSlug,
-            allowsAnotherRole: false,
-          })),
+      assignedElsewhere: context.heldElsewhere(
+          staying, ref.roleSlug, occurrence),
       // The Event's rules about a PAIR of Roles (MS-221). Settling a Trade
       // must be refused by the same rule that refuses the editor's picker, or
       // the rule is a front door with the back door left open.
       crossRoleRules: context.crossRoleRules,
+      // Who does not serve at all (ADR 0086) — the picker never offers them,
+      // and this is what stops a swap that names them anyway.
+      nonServing: context.nonServing,
     },
   });
 }
@@ -312,6 +330,20 @@ async function placeOf(db, ref) {
   return rosterSnap.docs.map((d) => d.data()).find((a) =>
     a && a.personId && a.roleSlug === r.roleSlug &&
     (a.slotId || null) === (r.slotId || null)) || null;
+}
+
+/**
+ * An Event's whole roster, outside a transaction — what an eligibility check
+ * judges a line-up or a clash against before anything is written. Settling
+ * re-reads it inside its own transaction and judges again.
+ * @param {Firestore} db the Firestore handle
+ * @param {string} occurrenceId which Event
+ * @return {Promise<Array<Object<string, *>>>} its roster rows
+ */
+async function rosterOf(db, occurrenceId) {
+  const snap = await db.collection(OCCURRENCES).doc(occurrenceId)
+      .collection("roster").get();
+  return snap.docs.map((d) => d.data());
 }
 
 /**
@@ -387,6 +419,19 @@ async function invite(db, spec) {
     holderId: s.actorId,
   }, inviteFacts(said.occurrence, s.counterpartyId, rank)));
   if (!verdict.ok) return refusalFor(verdict.reason);
+
+  // ⚠ THE ROLE'S OWN RULES, BEFORE ANYBODY IS ASKED (ADR-0030). Settling
+  // refuses somebody the Role does not allow, so asking them first only sends
+  // a question whose every answer is "no" — and tells nobody why until the
+  // end. Sight was judged just above, so this asks the rules alone. The
+  // picker greys the same people out; this is the wall behind it.
+  const allowed = await verdictFor(db, s.counterpartyId, ref,
+      await rosterOf(db, ref.occurrenceId), {rulesOnly: true});
+  if (allowed.permitted !== true) {
+    return refuse("failed-precondition",
+        "The Role does not allow them to take this one.",
+        allowed.reason || tradeCore.REASONS.NOT_ELIGIBLE);
+  }
 
   return runOrLose(db, async (tx) => {
     const held = await readAssignment(tx, db, ref);
@@ -612,6 +657,31 @@ async function offer(db, spec) {
     }
   }
 
+  // ⚠ THE ROLE'S OWN RULES, BOTH WAYS, BEFORE THE OFFER IS FILED (ADR-0030).
+  // Settling refuses either move the Role does not allow; an offer that can
+  // only end in that refusal should never reach the other person. The
+  // offerer would take the place asked about, the holder whatever comes back.
+  // The offerer gives up ONE of what they offered, and which is the holder's
+  // choice — so none of it counts against them here. Settling judges again
+  // with the one actually chosen.
+  const yours = await verdictFor(db, s.actorId, ref,
+      await rosterOf(db, ref.occurrenceId), {leaving: offered});
+  if (yours.permitted !== true) {
+    return refuse("failed-precondition",
+        "The Role does not allow you to take this one.",
+        yours.reason || tradeCore.REASONS.NOT_ELIGIBLE);
+  }
+  for (const put of offered) {
+    const theirs = await verdictFor(db, holderId, put,
+        await rosterOf(db, put.occurrenceId),
+        {rulesOnly: true, leaving: [ref]});
+    if (theirs.permitted !== true) {
+      return refuse("failed-precondition",
+          "One of the dates you offered is in a Role they cannot take.",
+          theirs.reason || tradeCore.REASONS.NOT_ELIGIBLE);
+    }
+  }
+
   return runOrLose(db, async (tx) => {
     const plan = trade ?
       tradeCore.planTransition({
@@ -754,7 +824,10 @@ async function settle(tx, db, s) {
   for (const move of verdict.moves) {
     const roster = tradeCore.sameAssignment(move.assignment, trade.assignment) ?
       (covered && covered.roster) : (back && back.roster);
-    const allowed = await verdictFor(db, move.to, move.assignment, roster);
+    const allowed = await verdictFor(db, move.to, move.assignment, roster, {
+      leaving: verdict.moves.filter((m) => m.from === move.to)
+          .map((m) => m.assignment),
+    });
     if (allowed.permitted !== true) {
       return refuse("failed-precondition",
           "That swap would put somebody in a place the Role does not allow.",

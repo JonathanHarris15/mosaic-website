@@ -528,7 +528,7 @@
                 if (this.busy) return;
                 this.busy = 'open:' + row.key;
                 try {
-                    await this.loadPeople();
+                    await Promise.all([this.loadPeople(), this.loadInviteSeries(row)]);
                 } finally {
                     this.busy = null;
                 }
@@ -538,6 +538,40 @@
 
             search: '',
             nonServingOpts: null,
+            // Each Event series a picker has been opened for. Who a Role needs
+            // and its rules belong to the EVENT (Role Settings), so the picker
+            // judges the Role as this series runs it — same as the server.
+            inviteSeries: {},
+
+            async loadInviteSeries(row) {
+                const occ = this.inviteEvents[row.occurrenceId];
+                const id = occ && occ.seriesId;
+                if (!id || id in this.inviteSeries) return;
+                let series = null;
+                try {
+                    const doc = await db.collection('events').doc(id).get();
+                    series = doc.exists ? Object.assign({ id: doc.id }, doc.data()) : null;
+                } catch (e) {
+                    // The rules then come off the stored Role alone. The server
+                    // judges the Event's version on the invite either way.
+                    console.warn('Event series unavailable:', e);
+                }
+                this.inviteSeries = Object.assign({}, this.inviteSeries, { [id]: series });
+            },
+
+            // The Role and slot being handed on, as this Event runs them —
+            // what the picker greys people out against. Null for a one-off.
+            askingRole() {
+                const row = this.asking;
+                const occ = this.inviteEvents[row.occurrenceId] || null;
+                const stored = window.RolesCore.roleBySlug(row.roleSlug, this.roleDefinitions);
+                if (!stored) return { roleDef: null, slot: null };
+                const roleDef = window.EventsCore.effectiveRole(
+                    (occ && this.inviteSeries[occ.seriesId]) || null, stored);
+                const slot = (roleDef && (roleDef.slots || [])
+                    .find(sl => sl.id === (row.slotId || null))) || null;
+                return { roleDef: roleDef, slot: slot };
+            },
 
             get askable() {
                 if (!this.asking) return [];
@@ -548,7 +582,10 @@
                 }, this.today);
 
                 const term = (this.search || '').trim().toLowerCase();
+                const role = this.askingRole();
                 return TradeView.askableFrom(this.people, {
+                    roleDef: role.roleDef,
+                    slot: role.slot,
                     rank: this.rank,
                     hidingTags: this.hidingTags,
                     nonServing: this.nonServingOpts && this.nonServingOpts.nonServing,

@@ -41,6 +41,7 @@
     const REASONS = {
         notVisible: 'This one is not open to you.',
         inactive: 'Your record is not active.',
+        doesNotServe: 'You are not on the rota just now.',
         sexMismatch: 'This Role is set aside for somebody else.',
         sexUnknown: 'This Role asks for a man or a woman, and your record does not say.',
         missingRequiredTag: 'This Role asks for something your record does not carry yet.',

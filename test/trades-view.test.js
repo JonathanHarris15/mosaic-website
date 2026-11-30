@@ -425,3 +425,69 @@ test('the date on a row always says whose it is', () => {
 test('a row waiting on them has no kind to tell apart', () => {
     assert.equal(rowFor(trade(), BOB).kind, null);
 });
+
+// ── The Role's own rules (ADR-0030) ─────────────────────────────────────────
+//
+// Settling a Trade refuses somebody the Role does not allow. So the picker must
+// not let you ASK them: an invitation whose every answer ends in that refusal
+// is the accident. They stay listed — hiding them would make a typed name
+// vanish — but greyed, with the Role's reason in their words.
+
+const Roles = require('../public/roles-core.js');
+
+const WOMEN_ONLY = {
+    id: 'kids', slug: 'kids', name: 'Kids Ministry',
+    slots: [{ id: 's1' }],
+    restrictions: [{ kind: Roles.RESTRICTIONS.ANY_OF, scope: 'person',
+        options: [{ conditions: [{ kind: Roles.RESTRICTIONS.SEX, sex: 'female' }] }] }],
+};
+const SERVERS = [
+    { id: 'p6', name: 'Fay', sex: 'female', userId: 'uid-fay' },
+    { id: 'p7', name: 'Gus', sex: 'male', userId: 'uid-gus' },
+    { id: 'p8', name: 'Hal', sex: 'male', userId: 'uid-hal', doesNotServe: true },
+    { id: BOB, name: 'Bob' },
+];
+const askFor = (def, over) => View.askableFrom(SERVERS, Object.assign({
+    rank: 'member', hidingTags: [], personId: BOB,
+    occurrence: PUBLIC_OCC, roleDef: def, slot: def && def.slots[0],
+}, over || {}));
+
+test('somebody the Role allows can be asked', () => {
+    const fay = askFor(WOMEN_ONLY).find(p => p.id === 'p6');
+    assert.equal(fay.selectable, true);
+    assert.equal(fay.disabledReason, null);
+});
+
+test('somebody the Role refuses is listed but cannot be asked, and says why', () => {
+    const gus = askFor(WOMEN_ONLY).find(p => p.id === 'p7');
+    assert.ok(gus, 'hiding them would make a typed name vanish');
+    assert.equal(gus.selectable, false);
+    assert.equal(gus.disabledReason, 'This Role is set aside for somebody else');
+});
+
+test('a Non-server is absent from the picker, whatever the Role', () => {
+    assert.equal(askFor(WOMEN_ONLY).find(p => p.id === 'p8'), undefined);
+    assert.equal(askFor(null).find(p => p.id === 'p8'), undefined);
+});
+
+test('a whole tag that does not serve takes its people out of the picker', () => {
+    const found = View.askableFrom(
+        SERVERS.map(p => (p.id === 'p6' ? Object.assign({}, p, { tags: ['tag-kids'] }) : p)),
+        { rank: 'member', hidingTags: [], personId: BOB, occurrence: PUBLIC_OCC,
+            nonServing: { tagIds: ['tag-kids'], groupIds: [] } });
+    assert.equal(found.find(p => p.id === 'p6'), undefined);
+});
+
+test('a one-off job has no rules, so nobody is greyed for one', () => {
+    const found = askFor(null);
+    assert.equal(found.find(p => p.id === 'p7').selectable, true);
+});
+
+test('no account outranks the Role — the reason shown is the one to act on first', () => {
+    const found = View.askableFrom(
+        [{ id: 'p9', name: 'Ivo', sex: 'male' }, { id: BOB, name: 'Bob' }],
+        { rank: 'member', hidingTags: [], personId: BOB, occurrence: MEMBER_OCC,
+            roleDef: WOMEN_ONLY, slot: WOMEN_ONLY.slots[0] });
+    assert.equal(found[0].selectable, false);
+    assert.equal(found[0].disabledReason, Core.INVITE_NO_ACCOUNT_REASON);
+});

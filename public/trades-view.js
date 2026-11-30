@@ -350,20 +350,65 @@
         const participantIds = (occ && occ.participantIds) ||
             opts.participantIds || [];
 
-        return Roles.assignablePeople(people, {
+        const askable = Roles.assignablePeople(people, {
             rank: opts.rank, hidingTags: opts.hidingTags,
             // Whole tags and groups that do not serve (ADR 0086).
             nonServing: opts.nonServing, groups: opts.groups,
         }).filter(p =>
-            p.id !== opts.personId && already.indexOf(p.id) === -1)
-            .map(p => inviteeRow(p, {
-                holderId: opts.personId,
-                alreadyAsked: already,
-                eventIsPublic: eventIsPublic,
-                participantIds: participantIds,
-                occurrence: occ,
-            }));
+            p.id !== opts.personId && already.indexOf(p.id) === -1);
+        const blocked = roleReasons(askable, opts.roleDef, opts.slot, people);
+
+        return askable.map(p => inviteeRow(p, {
+            holderId: opts.personId,
+            alreadyAsked: already,
+            eventIsPublic: eventIsPublic,
+            participantIds: participantIds,
+            occurrence: occ,
+            roleReason: blocked[p.id] || null,
+        }));
     }
+
+    // ⚠ THE ROLE'S OWN RULES, BEFORE ANYBODY IS ASKED (ADR-0030). Settling a
+    // Trade refuses somebody the Role does not allow, so an invitation to them
+    // can only ever end in that refusal — the accident this stops. They stay
+    // LISTED (a typed name must not vanish) and are greyed with the reason.
+    //
+    // A courtesy, like the cover list's: judged on what each person IS — sex,
+    // tags, the allowlist, the groups they are in — without the Event's roster,
+    // which a member cannot read. `inviteToTrade` judges the rest with the
+    // roster in hand. A one-off job has no definition and no rules to break.
+    /**
+     * @param {Array<*>} askable who would be listed
+     * @param {*} roleDef the Role as this Event runs it, or null
+     * @param {*} slot the slot being handed on, or null
+     * @param {Array<*>} people the whole directory, for line-up rules
+     * @return {Object<string, string>} person id → why the Role refuses them
+     */
+    function roleReasons(askable, roleDef, slot, people) {
+        const out = {};
+        if (!roleDef || !slot || !askable.length) return out;
+        Roles.candidatesFor(roleDef, slot, {
+            people: askable, knownPeople: people || [],
+            assigned: [], assignedElsewhere: [], relationships: [],
+        }).forEach(c => {
+            if (!c.eligible) out[c.personId] = c.reason;
+        });
+        return out;
+    }
+
+    // What a greyed row says. About the Role, never about the person — the
+    // holder is reading a neighbour's name, and "Gus is a man" is not a
+    // sentence the screen should be saying.
+    const ROLE_REASON_TEXT = Object.freeze({
+        sexMismatch: 'This Role is set aside for somebody else',
+        sexUnknown: 'This Role asks for a man or a woman',
+        missingRequiredTag: 'This Role asks for something they do not carry',
+        excludedByTag: 'This Role is not one they are offered',
+        notOnAllowlist: 'Only people on this Role’s list may take it',
+        noOptionFits: 'This Role is set aside for somebody else',
+        notInRequiredGroup: 'This Role is staffed from one group',
+    });
+    const ROLE_REASON_FALLBACK = 'The Role does not allow them to take this one';
 
     /**
      * @param {*} person
@@ -378,18 +423,20 @@
             inviteeId: person.id,
             holderId: opts.holderId,
             alreadyAsked: opts.alreadyAsked,
-            roleEligible: true,
             eventIsPublic: opts.eventIsPublic === true,
             linkedUserCanSee: linkedUserCanSee,
             isParticipant: (opts.participantIds || []).indexOf(person.id) !== -1,
+            roleEligible: !opts.roleReason,
         });
+        let disabledReason = null;
+        if (verdict.reason === Core.REASONS.NOT_VISIBLE) {
+            disabledReason = Core.INVITE_NO_ACCOUNT_REASON;
+        } else if (verdict.reason === Core.REASONS.NOT_ELIGIBLE) {
+            disabledReason = ROLE_REASON_TEXT[opts.roleReason] || ROLE_REASON_FALLBACK;
+        }
         return Object.assign({}, person, {
             selectable: verdict.ok,
-            disabledReason: verdict.ok ? null : (
-                verdict.reason === Core.REASONS.NOT_VISIBLE
-                    ? Core.INVITE_NO_ACCOUNT_REASON
-                    : null
-            ),
+            disabledReason: disabledReason,
         });
     }
 
