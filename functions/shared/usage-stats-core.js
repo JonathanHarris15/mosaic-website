@@ -6,40 +6,30 @@
 //
 // test/functions-shared-sync.test.js fails if this copy is stale.
 
-// Usage Stats Core — which hymn/scripture-reference/serving-role changed on a
-// Service save, and what key a Person's cached serving stats live under.
+// Usage Stats Core — which hymns and scripture references a Sunday uses,
+// which ones a save changed, and what key a Person's cached serving stats
+// live under.
 //
 // Pure logic only, so it can be COPIED into functions/shared (functions/
 // deploys as its own bundle and cannot require across into public/ — see
 // scripts/sync-shared-to-functions.js) and required directly from Node
 // scripts (scripts/backfill-usage-stats.js) without pulling in Firestore or
-// the DOM. The Cloud Function trigger and the backfill script both call
-// `diffLiturgyUsage`, so a service's usage count can never come out
-// differently depending on which one computed it.
+// the DOM. The Cloud Function trigger (functions/liturgy-usage.js) and the
+// repair script both count with `usageOf` + `tallyUsage`, so a hymn's count
+// can never come out differently depending on which one computed it.
 //
-// Reads the SAVED shape — `liturgy.hymn1`, `liturgy.scriptureReading` — the
-// same nested shape service-builder.js's save() and service-calendar.js's
-// writeLiturgyField() both write to.
+// ⚠ A SUNDAY USES WHAT ITS ORDER SHOWS, NOT EVERY KEY UNDER `liturgy`. The
+// caller passes the Sunday's order elements (LiturgyOrderCore.elementsFor).
+// When the congregation redid its Standard order (ADR-0080) the hymns moved
+// to new ids (`hymn`, `hymn2`…`hymn7`) and the old keys (`hymn1`,
+// `hymnMid2`…) stayed behind on the document, unseen and never edited
+// again. Counting a fixed list of key names counted those stale leftovers
+// and missed the hymns actually sung.
 //
-// Irregular services move this content into `irregularElements` instead of
-// these fields, so their hymns/scripture are not counted here — usage stats
-// for irregular elements are future work, not this pass.
+// Irregular services move this content into `irregularElements` instead,
+// so their hymns/scripture are not counted here — future work.
 (function (global) {
     'use strict';
-
-    // The Standard seed's song elements (liturgy-order-core.js). Each stores
-    // `{ id, name }`.
-    const HYMN_FIELDS = Object.freeze([
-        'preparatoryHymn', 'hymn1', 'hymn2',
-        'hymnMid1', 'hymnMid2', 'hymnEnd1', 'hymnEnd2',
-    ]);
-
-    // Standard scripture elements counted for usage. Each stores a free-text
-    // reference string.
-    const SCRIPTURE_FIELDS = Object.freeze([
-        'sermon', 'callToConfession', 'assuranceOfPardon',
-        'scriptureReading', 'benediction',
-    ]);
 
     // A hymn slot's registry id, or null for an empty slot or a freehand name
     // never matched to a hymn doc — there is nothing to attach a count to.
@@ -53,33 +43,67 @@
         return ref || null;
     }
 
-    // The +1/-1 usage deltas one `services/{date}` write produces, for every
-    // hymn and scripture slot whose value actually changed. `date` is the
-    // doc id (YYYY-MM-DD), carried along so the caller can advance a
-    // "last used" cache.
-    function diffLiturgyUsage(beforeDoc, afterDoc, date) {
-        const before = (beforeDoc && beforeDoc.liturgy) || {};
-        const after = (afterDoc && afterDoc.liturgy) || {};
-        const hymnDeltas = [];
-        const scriptureDeltas = [];
-
-        HYMN_FIELDS.forEach(field => {
-            const oldId = hymnIdOf(before[field]);
-            const newId = hymnIdOf(after[field]);
-            if (oldId === newId) return;
-            if (oldId) hymnDeltas.push({ hymnId: oldId, countDelta: -1, date });
-            if (newId) hymnDeltas.push({ hymnId: newId, countDelta: 1, date });
+    // Every hymn id and scripture reference one Sunday uses, one entry per
+    // slot — a hymn in two slots is listed twice and counts twice.
+    // `elements` is the Sunday's order ({id, kind} each).
+    function usageOf(service, elements) {
+        const liturgy = (service && service.liturgy) || {};
+        const hymnIds = [];
+        const references = [];
+        (service ? elements || [] : []).forEach(el => {
+            if (el.kind === 'hymn') {
+                const id = hymnIdOf(liturgy[el.id]);
+                if (id) hymnIds.push(id);
+            } else if (el.kind === 'scripture') {
+                const ref = scriptureRefOf(liturgy[el.id]);
+                if (ref) references.push(ref);
+            }
         });
+        return { hymnIds, references };
+    }
 
-        SCRIPTURE_FIELDS.forEach(field => {
-            const oldRef = scriptureRefOf(before[field]);
-            const newRef = scriptureRefOf(after[field]);
-            if (oldRef === newRef) return;
-            if (oldRef) scriptureDeltas.push({ reference: oldRef, countDelta: -1, date });
-            if (newRef) scriptureDeltas.push({ reference: newRef, countDelta: 1, date });
+    function tallies(list) {
+        const counts = new Map();
+        list.forEach(key => counts.set(key, (counts.get(key) || 0) + 1));
+        return counts;
+    }
+
+    // Keys whose number of slots differs between two lists.
+    function differing(beforeList, afterList) {
+        const before = tallies(beforeList);
+        const after = tallies(afterList);
+        const keys = new Set([...before.keys(), ...after.keys()]);
+        return [...keys].filter(key => (before.get(key) || 0) !== (after.get(key) || 0));
+    }
+
+    // The hymns and references whose count on this Sunday changed with one
+    // save — the ones whose cached stats need recounting. Takes each side's
+    // usageOf, so a save that switches the Sunday's order is judged by what
+    // each order showed.
+    function changedUsage(beforeUsage, afterUsage) {
+        const before = beforeUsage || { hymnIds: [], references: [] };
+        const after = afterUsage || { hymnIds: [], references: [] };
+        return {
+            hymnIds: differing(before.hymnIds, after.hymnIds),
+            references: differing(before.references, after.references),
+        };
+    }
+
+    // [{date, usage}] → {hymns, references}, each a map of key →
+    // {count, lastUsed}. "Last used" is the latest date with a slot holding it.
+    function tallyUsage(entries) {
+        const hymns = {};
+        const references = {};
+        const fold = (map, key, date) => {
+            const bucket = map[key] || (map[key] = { count: 0, lastUsed: null });
+            bucket.count += 1;
+            if (!bucket.lastUsed || date > bucket.lastUsed) bucket.lastUsed = date;
+        };
+        (entries || []).forEach(({ date, usage }) => {
+            usage.hymnIds.forEach(id => fold(hymns, id, date));
+            usage.references.forEach(ref => fold(references, ref, date));
         });
-
-        return { hymnDeltas, scriptureDeltas };
+        return { hymns, references };
     }
 
     // The key a serving record's stats are cached under, on
@@ -93,9 +117,9 @@
     }
 
     const UsageStatsCore = {
-        HYMN_FIELDS,
-        SCRIPTURE_FIELDS,
-        diffLiturgyUsage,
+        usageOf,
+        changedUsage,
+        tallyUsage,
         roleStatKey,
     };
 
