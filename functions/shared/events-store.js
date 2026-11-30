@@ -1473,6 +1473,22 @@
         return snap.docs.map((/** @type {any} */ d) => Object.assign({ date: d.id }, d.data()));
     }
 
+    // Everybody in a place on this Sunday's Sunday Service (MS-830), so setting
+    // a liturgical Role can warn about somebody already on the sound desk. The
+    // roster is editor-readable, which is who sets the liturgy. A refusal or a
+    // date nobody has staffed reads as nobody: a missing warning, never a
+    // failed page.
+    /** @param {any} db @param {string} date @return {Promise<Array<any>>} */
+    async function loadSundayRoster(db, date) {
+        try {
+            const snap = await occurrenceRef(db, Core.occurrenceId(Core.SUNDAY_SERVICE_ID, String(date || '')))
+                .collection(ROSTER).get();
+            return snap.docs.map((/** @type {any} */ d) => d.data());
+        } catch (e) {
+            return [];
+        }
+    }
+
     // Who already holds a liturgical Role on this Sunday. Read from the SERVICE
     // document, because that is where a Sunday's liturgy lives — the fields the
     // printed booklet reads, not Assignments.
@@ -2114,6 +2130,7 @@
         setSeriesColour,
         loadSeries,
         loadLiturgicalHolders,
+        loadSundayRoster,
         loadServices,
         ensureSundayService,
         setSeriesRoles,
