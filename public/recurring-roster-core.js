@@ -17,7 +17,7 @@
 // On a Sunday the LITURGICAL Roles get a row each, above the Servant ones. They
 // are not in the roster — they are fields on the Service document, and the
 // printed booklet reads them from there (ADR-0018 §2) — so the page hands them
-// in as `liturgyPlacesAt` (EventsOccurrenceCore.liturgyPlaces) and they are
+// in as `liturgyPlacesAt` (EventsOccurrenceCore.liturgyPlaceList) and they are
 // drawn with the same cells, read-only: editing happens in the draft room, on
 // the date's own page, in the planning view and in the order of service. Music
 // Helpers and prayer leaders are several names in one cell; an empty place is
@@ -116,7 +116,11 @@
         return LITURGY_ORDER.map(slug => {
             const cells = (o.dates || []).map((/** @type {any} */ date) => {
                 const cancelled = o.cancelledAt(date);
-                const all = o.liturgyPlacesAt(date) || [];
+                const read = o.liturgyPlacesAt(date);
+                // Null: the Sunday's service record could not be read. Its
+                // liturgy is unknown, which is not the same as nobody.
+                if (!read) return { date: date, cancelled: cancelled, applicable: false, places: [] };
+                const all = read;
                 let places = all.filter((/** @type {any} */ p) => p && p.roleSlug === slug).map((/** @type {any} */ p) => {
                     const filled = !!(p.personId || p.name);
                     const name = p.name || (p.personId ? o.nameOf(p.personId) : '');

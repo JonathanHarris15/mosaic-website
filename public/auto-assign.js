@@ -105,8 +105,9 @@
             occurrences: {},        // date → the occurrence, for its one-off jobs
             // A Sunday's service records as stored (date → record), and the
             // church's Liturgy catalog that says which prayers each has. The
-            // draft holds its own edits of them (draft.liturgy, MS-831).
-            liturgyServices: {},
+            // draft holds its own edits of them (draft.liturgyRoles, MS-831).
+            // null when the services could not be read: unknown, not empty.
+            liturgyServices: null,
             liturgyCatalog: null,
             liturgyFailed: [],      // Sundays whose liturgy did not save on accept
             drafting: false,
@@ -709,22 +710,16 @@
 
             // Liturgy is fields on the Service document rather than Assignments,
             // so it cannot come back with the roster and has to be read from
-            // the services. Only a Sunday has any. A refused read is nobody on
-            // the liturgy, never a failed draft.
+            // the services. Only a Sunday has any. A refused read is never a
+            // failed draft — but it is not "nobody on the liturgy" either: the
+            // Sundays' liturgy is then unknown, and offers nothing to edit.
             async loadLiturgy(dates) {
-                this.liturgyServices = {};
+                this.liturgyServices = null;
                 if (!this.isSunday || !dates.length) return;
-
-                const [services, catalog] = await Promise.all([
-                    Store.loadServices(db, dates[0], dates[dates.length - 1]).catch(() => []),
-                    window.LiturgyOrderStore
-                        ? window.LiturgyOrderStore.loadCatalog(db).catch(() => null)
-                        : Promise.resolve(null),
-                ]);
-                const byDate = {};
-                services.forEach(s => { byDate[s.date] = s; });
-                dates.forEach(date => { this.liturgyServices[date] = byDate[date] || {}; });
-                this.liturgyCatalog = catalog;
+                const read = await Store.loadSundayLiturgy(db, dates[0], dates[dates.length - 1],
+                    window.LiturgyOrderStore ? window.LiturgyOrderStore.loadCatalog : null);
+                this.liturgyServices = read.services;
+                this.liturgyCatalog = read.catalog;
             },
 
             get isSunday() {
@@ -742,18 +737,22 @@
             // edits the draft it replaces had made to it, which a redraw keeps.
             withLiturgy(next) {
                 if (!this.isSunday || !next) return next;
-                const carried = this.draft && this.draft.liturgy;
+                const carried = this.draft && this.draft.liturgyRoles;
                 return Edit.rebaseLiturgy(
-                    Object.assign({}, next, carried ? { liturgy: carried } : {}), this.liturgyServices);
+                    Object.assign({}, next, carried ? { liturgyRoles: carried } : {}),
+                    this.liturgyServices, this.resolvedDates);
             },
 
             // Who holds liturgy on a date: the draft's version once there is
             // one, so somebody dragged onto Preacher is busy for that Sunday.
             liturgicalAt(date) {
                 if (!this.isSunday) return [];
-                return this.draft && this.draft.liturgy
-                    ? Edit.liturgicalHolders(this.draft, date, this.liturgyCatalog)
-                    : Core.liturgicalHolders(this.liturgyServices[date] || {}, this.liturgyCatalog);
+                if (this.draft && this.draft.liturgyRoles) {
+                    return Edit.liturgicalHolders(this.draft, date, this.liturgyCatalog);
+                }
+                return this.liturgyServices
+                    ? Core.liturgicalHolders(this.liturgyServices[date] || {}, this.liturgyCatalog)
+                    : [];
             },
 
             // The double-booking Warning on a liturgy card (MS-830): the
@@ -936,10 +935,10 @@
                     ),
                     liturgicalAt: date => this.liturgicalAt(date),
                     // One row per liturgical Role on a Sunday (MS-831).
-                    liturgyPlacesAt: (this.isSunday && this.draft.liturgy)
+                    liturgyPlacesAt: (this.isSunday && this.draft.liturgyRoles)
                         ? date => {
                             const now = Edit.liturgyAt(this.draft, date);
-                            return now ? Core.liturgyPlaces(now, this.liturgyCatalog) : null;
+                            return now ? Core.liturgyPlaceList(now, this.liturgyCatalog) : null;
                         }
                         : null,
                     liturgyEditable: this.canEditLiturgy,
@@ -2225,22 +2224,8 @@
                         // place is new, rather than a row copied from elsewhere.
                         actor: { actorUid: (auth.currentUser && auth.currentUser.uid) || null, at: new Date().toISOString() },
                     });
-                    // The liturgy is the Sundays' own service records, not
-                    // the roster (ADR-0018 §2): one write per Sunday changed.
-                    // One that fails is named, not hidden — the roster above
-                    // has landed either way.
-                    this.liturgyFailed = [];
-                    const today = Dates.todayStr();
-                    for (const change of Edit.liturgyChanges(this.draft)) {
-                        try {
-                            await Store.saveLiturgy(db, change.date, change.patch, { today: today });
-                        } catch (e) {
-                            console.error('Could not save the liturgy for ' + change.date + ':', e);
-                            this.liturgyFailed.push(change.date);
-                        }
-                    }
                     this.accepted = out;
-                    this.forgetDraft();
+                    await this.saveDraftLiturgy();
                 } catch (e) {
                     console.error('Could not accept the roster:', e);
                     // ⚠ A long range is written date by date, so a failure part
@@ -2251,6 +2236,42 @@
                         'have been written — check the Calendar before trying again.';
                 } finally {
                     this.accepting = false;
+                }
+            },
+
+            // The liturgy is the Sundays' own service records, not the roster
+            // (ADR-0018 §2): one write per Sunday changed. One that fails is
+            // named, not hidden — the roster has landed either way — and its
+            // edits are KEPT (the draft stays in the browser) so the editor
+            // can try again rather than redo them.
+            async saveDraftLiturgy() {
+                this.liturgyFailed = [];
+                const today = Dates.todayStr();
+                const saved = [];
+                for (const item of Edit.draftLiturgyChanges(this.draft)) {
+                    try {
+                        await Store.saveLiturgy(db, item.date, item.change,
+                            { today: today, catalog: this.liturgyCatalog });
+                        saved.push(item.date);
+                    } catch (e) {
+                        console.error('Could not save the liturgy for ' + item.date + ':', e);
+                        this.liturgyFailed.push(item.date);
+                    }
+                }
+                this.draft = Edit.settleLiturgy(this.draft, saved);
+                if (this.liturgyFailed.length) this.remember();
+                else this.forgetDraft();
+            },
+
+            retryingLiturgy: false,
+
+            async retryLiturgy() {
+                if (this.retryingLiturgy || !this.draft) return;
+                this.retryingLiturgy = true;
+                try {
+                    await this.saveDraftLiturgy();
+                } finally {
+                    this.retryingLiturgy = false;
                 }
             },
 

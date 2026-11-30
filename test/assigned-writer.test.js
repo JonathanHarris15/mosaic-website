@@ -63,11 +63,13 @@ test('Assigned leaves the person save before any involvement is written', () => 
     // If this guard is ever removed, being down to write five Sundays credits
     // somebody with five services they did not lead, and the fairness engine
     // quietly stops offering them anything.
+    // Since MS-831 the serve records are written by the one liturgy writer
+    // (EventsStore.saveLiturgy), reached through saveLiturgyPlace.
     const guard = SRC.indexOf(`this.selectorField === ASSIGNED_FIELD`);
-    const firstInvolvement = SRC.indexOf(`collection('involvement')`);
+    const firstInvolvement = SRC.indexOf(`await this.saveLiturgyPlace(`);
 
     assert.ok(guard > -1, 'the early return is gone');
-    assert.ok(firstInvolvement > -1, 'expected the involvement write to still exist');
+    assert.ok(firstInvolvement > -1, 'expected the liturgy write to still exist');
     assert.ok(guard < firstInvolvement,
         'the Assigned guard must come BEFORE anything that writes an involvement');
 });

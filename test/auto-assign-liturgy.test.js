@@ -35,7 +35,7 @@ function draftWith(/** @type {any} */ seatsByDate) {
             date: date, skipped: false, seats: (seatsByDate || {})[date] || [], gaps: [],
         })),
     };
-    return Edit.rebaseLiturgy(draft, STORED);
+    return Edit.rebaseLiturgy(draft, STORED, [D1, D2]);
 }
 
 const lit = (/** @type {any} */ roleSlug, /** @type {any} */ extra) => Object.assign({ date: D1, roleSlug: roleSlug, liturgy: true,
@@ -129,17 +129,17 @@ test('somebody dragged onto Preacher is busy for that Sunday\'s Servant Roles wh
     const redrawn = AutoAssign.redraftFrom(preaching, -1, options(preaching));
     assert.strictEqual(redrawn.dates[0].seats[0].personId, 'p9');
     // The redraw keeps the liturgy as the editor left it, and fills none.
-    assert.deepStrictEqual(redrawn.liturgy, preaching.liturgy);
+    assert.deepStrictEqual(redrawn.liturgyRoles, preaching.liturgyRoles);
 });
 
 // ── What accepting writes ───────────────────────────────────────────────────
 
-test('accepting writes one patch per Sunday the editor changed, and nothing for the rest', () => {
+test('accepting sends one change per Sunday the editor changed, and nothing for the rest', () => {
     const draft = Edit.place(draftWith(), { personId: 'p1', to: lit('preacher'), nameOf }).draft;
-    assert.deepStrictEqual(Edit.liturgyChanges(draft), [
-        { date: D1, patch: { preacher: 'Pat', preacherId: 'p1' } },
+    assert.deepStrictEqual(Edit.draftLiturgyChanges(draft), [
+        { date: D1, change: { fields: { preacher: 'Pat', preacherId: 'p1' }, helpers: { add: [], remove: [] } } },
     ]);
-    assert.deepStrictEqual(Edit.liturgyChanges(draftWith()), []);
+    assert.deepStrictEqual(Edit.draftLiturgyChanges(draftWith()), []);
 });
 
 test('a draft picked back up keeps its own changes and takes the order of service\'s since', () => {
@@ -147,7 +147,7 @@ test('a draft picked back up keeps its own changes and takes the order of servic
     const since = Object.assign({}, STORED, {
         [D1]: Object.assign({}, STORED[D1], { preacher: 'Cal', preacherId: 'p5' }),
     });
-    const now = Edit.liturgyAt(Edit.rebaseLiturgy(mine, since), D1);
+    const now = Edit.liturgyAt(Edit.rebaseLiturgy(mine, since, [D1, D2]), D1);
     assert.strictEqual(now.preacherId, 'p5');
     assert.strictEqual(now.musicLeaderId, 'p1');
 });
@@ -157,7 +157,7 @@ test('a browser-saved draft keeps its liturgy edits', () => {
     const store = { data: {}, setItem(/** @type {any} */ k, /** @type {any} */ v) { this.data[k] = v; }, getItem(/** @type {any} */ k) { return this.data[k]; } };
     Saved.save(store, 'k', Saved.pack(draft, { dates: [D1, D2], roles: [], people: [] }));
     const back = Saved.read(store, 'k');
-    assert.deepStrictEqual(Edit.liturgyChanges(back.draft), Edit.liturgyChanges(draft));
+    assert.deepStrictEqual(Edit.draftLiturgyChanges(back.draft), Edit.draftLiturgyChanges(draft));
 });
 
 // ── The rows on screen ──────────────────────────────────────────────────────
@@ -170,7 +170,7 @@ function gridOf(/** @type {any} */ draft, /** @type {any} */ extra) {
         labelOf: (/** @type {any} */ d) => d, loadAt: () => 0, recencyAt: () => null, warningAt: () => null,
         liturgicalAt: () => [], oneOffsAt: () => [], oneOffPeopleAt: () => [],
         reasonText: () => null,
-        liturgyPlacesAt: (/** @type {any} */ date) => Core.liturgyPlaces(Edit.liturgyAt(draft, date)),
+        liturgyPlacesAt: (/** @type {any} */ date) => (Edit.liturgyAt(draft, date) ? Core.liturgyPlaceList(Edit.liturgyAt(draft, date)) : null),
         liturgyEditable: true,
         liturgyWarningAt: (/** @type {any} */ date, /** @type {any} */ place, /** @type {any} */ personId) => (personId === 'p2' ? 'Already on Coffee' : null),
     }, extra || {}));
@@ -200,4 +200,43 @@ test('read-only for an editor who cannot change the order of service, with no ex
     const helpers = grid.rows.filter(r => r.slug === 'worship_helper')[0];
     assert.strictEqual(helpers.readOnly, true);
     assert.strictEqual(helpers.cells[0].places.length, 2);
+});
+
+// ── Review fixes ─────────────────────────────────────────────────────────────
+
+test('helpers go out as who came off and who went on, never the whole list', () => {
+    const moved = Edit.place(draftWith(), { personId: 'p5', to: lit('worship_helper', { index: 0 }), nameOf });
+    assert.deepStrictEqual(Edit.draftLiturgyChanges(moved.draft), [{
+        date: D1,
+        change: { fields: {}, helpers: { add: [{ id: 'p5', name: 'Cal' }], remove: [{ id: 'p3', name: 'Ann' }] } },
+    }]);
+});
+
+test('a picked-back-up draft does not bring back a helper the order of service took off since', () => {
+    const mine = Edit.place(draftWith(), { personId: 'p5', to: lit('worship_helper', { index: 2 }), nameOf }).draft;
+    const since = Object.assign({}, STORED, { [D1]: Object.assign({}, STORED[D1], { musicHelpers: [{ id: 'p4', name: 'Ben' }] }) });
+    assert.deepStrictEqual(Edit.liturgyAt(Edit.rebaseLiturgy(mine, since, [D1, D2]), D1).musicHelpers.map((/** @type {any} */ h) => h.id), ['p4', 'p5']);
+});
+
+test('Sundays whose services could not be read offer no liturgy and send nothing, and keep earlier edits', () => {
+    const mine = Edit.place(draftWith(), { personId: 'p1', to: lit('preacher'), nameOf }).draft;
+    const unread = Edit.rebaseLiturgy(mine, null, [D1, D2]);
+    assert.strictEqual(Edit.liturgyAt(unread, D1), null);
+    assert.deepStrictEqual(Edit.draftLiturgyChanges(unread), []);
+    assert.deepStrictEqual(Edit.liturgicalHolders(unread, D1), []);
+    // Dropping on an unread Sunday's liturgy does nothing.
+    assert.strictEqual(Edit.place(unread, { personId: 'p5', to: lit('preacher'), nameOf }).draft, unread);
+    // A later read that works brings the edit back.
+    const back = Edit.rebaseLiturgy(unread, STORED, [D1, D2]);
+    assert.strictEqual(Edit.liturgyAt(back, D1).preacherId, 'p1');
+    // A fresh draft that could not read the services has no liturgy places on the grid.
+    const grid = gridOf(Edit.rebaseLiturgy({ dates: draftWith().dates }, null, [D1, D2]));
+    assert.ok(grid.rows.filter(r => r.kind === 'liturgy').every(r => r.cells.every((/** @type {any} */ c) => !c.applicable)));
+});
+
+test('a Sunday written on Accept is settled, so a retry sends only what failed', () => {
+    let draft = Edit.place(draftWith(), { personId: 'p1', to: lit('preacher'), nameOf }).draft;
+    draft = Edit.place(draft, { personId: 'p5', to: Object.assign(lit('preacher'), { date: D2 }), nameOf }).draft;
+    assert.deepStrictEqual(Edit.draftLiturgyChanges(draft).map(c => c.date), [D1, D2]);
+    assert.deepStrictEqual(Edit.draftLiturgyChanges(Edit.settleLiturgy(draft, [D1])).map(c => c.date), [D2]);
 });

@@ -1859,15 +1859,6 @@ function serviceForm() {
                 const batch = db.batch();
                 const original = JSON.parse(this.originalService);
 
-                // Role synchronization logic
-                const roles = [
-                    { field: 'serviceLeader', role: 'service_leader' },
-                    { field: 'musicLeader', role: 'worship_leader' },
-                    { field: 'preacher', role: 'preacher' },
-                    { field: 'elements', role: 'elements' },
-                    { field: 'other', role: 'other' }
-                ];
-
                 // An Involvement is the fact that somebody served, so it is not
                 // written until the day has been (MS-160, ADR-0018 §1). Putting a
                 // preacher down for a Sunday six weeks out used to count as
@@ -1885,48 +1876,21 @@ function serviceForm() {
                 const hasHappened = ServiceInvolvementCore.hasPassed(
                     this.date, window.DateUtils.todayStr());
 
-                if (hasHappened) {
-                    // 1. Process Standard Roles
-                    for (const { field, role, metadata } of roles) {
-                        const oldId = original[field] ? original[field].id : null;
-                        const newId = this.service[field].id;
-                        if (oldId !== newId) {
-                            if (oldId) await this._removeInvolvement(batch, oldId, role, metadata);
-                            if (newId) await this._addInvolvement(batch, newId, role, metadata);
-                        }
-                    }
-
-                    // 1b. Process Music Helpers (a set of worship_helper involvements)
-                    const helperChanges = worshipHelperInvolvementChanges(original.musicHelpers, this.service.musicHelpers);
-                    for (const personId of helperChanges.removed) {
-                        await this._removeInvolvement(batch, personId, 'worship_helper');
-                    }
-                    for (const personId of helperChanges.added) {
-                        await this._addInvolvement(batch, personId, 'worship_helper');
-                    }
-                    await this._syncPrayerLeaderInvolvement(batch, original, this.service);
-                } else {
-                    // Nothing is owed yet — and anything already here is a record
-                    // of something that has not happened, whether this save put it
-                    // there or the old write-on-save behaviour did. Clearing it on
-                    // the way past means a Sunday heals itself the next time it is
-                    // touched, rather than waiting on the migration.
-                    for (const { field, role, metadata } of roles) {
-                        const oldId = original[field] ? original[field].id : null;
-                        const newId = this.service[field].id;
-                        if (oldId) await this._removeInvolvement(batch, oldId, role, metadata);
-                        if (newId && newId !== oldId) {
-                            await this._removeInvolvement(batch, newId, role, metadata);
-                        }
-                    }
-
-                    const helperIds = new Set(
-                        [...(original.musicHelpers || []), ...(this.service.musicHelpers || [])]
-                            .map(h => h && h.id).filter(Boolean));
-                    for (const personId of helperIds) {
-                        await this._removeInvolvement(batch, personId, 'worship_helper');
-                    }
-                    await this._syncPrayerLeaderInvolvement(batch, original, this.service);
+                // Which serve records move, by the rules every door that sets
+                // the liturgy shares (ServiceInvolvementCore.serveRecordChanges,
+                // MS-831). On a Sunday still ahead nothing is owed — and
+                // anything already here is a record of something that has not
+                // happened, whether this save put it there or the old
+                // write-on-save behaviour did, so it is cleared on the way past
+                // and the Sunday heals itself the next time it is touched.
+                const serve = ServiceInvolvementCore.serveRecordChanges(
+                    flattenServiceForSave(original), flattenServiceForSave(this.service),
+                    { passed: hasHappened, catalog: this.liturgyCatalog });
+                for (const rec of serve.remove) {
+                    await this._removeInvolvement(batch, rec.personId, rec.type, rec.metadata || null);
+                }
+                for (const rec of serve.add) {
+                    await this._addInvolvement(batch, rec.personId, rec.type, rec.metadata || null);
                 }
 
                 // Baptism presence is read off this Sunday's Liturgy Order and its
@@ -2870,23 +2834,6 @@ function serviceForm() {
         },
 
         // --- Involvement Helpers ---
-        async _syncPrayerLeaderInvolvement(batch, originalService, nextService) {
-            if (typeof ServiceInvolvementCore === 'undefined') return;
-            const catalog = this.liturgyCatalog;
-            const kinds = ['praise', 'confession'];
-            const prayerRecords = (doc) => ServiceInvolvementCore.servingInvolvement(
-                flattenServiceForSave(doc), catalog).filter((r) => r.type === 'prayer');
-            const oldList = prayerRecords(originalService);
-            const newList = prayerRecords(nextService);
-            for (const kind of kinds) {
-                const oldId = (oldList.find(r => r.metadata && r.metadata.prayer_type === kind) || {}).personId || null;
-                const newId = (newList.find(r => r.metadata && r.metadata.prayer_type === kind) || {}).personId || null;
-                if (oldId === newId) continue;
-                if (oldId) await this._removeInvolvement(batch, oldId, 'prayer', { prayer_type: kind });
-                if (newId) await this._addInvolvement(batch, newId, 'prayer', { prayer_type: kind });
-            }
-        },
-
         async _addInvolvement(batch, personId, role, metadata = null) {
             const personRef = db.collection('people').doc(personId);
             const invRef = personRef.collection('involvement').doc();

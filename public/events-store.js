@@ -1494,50 +1494,161 @@
         }
     }
 
-    // Write one liturgy patch (EventsOccurrenceCore.liturgyPatch / liturgyChanges)
-    // onto a Sunday's service record (MS-831) — the same fields the Order of
-    // Service writes and the booklet prints. Nothing else on the document moves.
+    // ── Setting a Sunday's liturgy, from any door (MS-831) ───────────────────
     //
-    // `update`, not `set(merge)`: an update reads `carriedBy.<key>` as a path,
-    // so one prayer leader changes and the others stay; set(merge) would store
-    // the dotted name as a field of its own (ADR-0034). A Sunday with no
-    // document yet has nothing to update, so that one takes the nested shape
-    // through set(merge) — the same fallback the Order of Service save uses.
+    // One write for every door that sets a liturgical Role — the draft room,
+    // a Sunday's Event page, the Services planning view — onto the same
+    // `services/{date}` fields the Order of Service writes and the booklet
+    // prints. `change` is EventsOccurrenceCore.liturgyChange /
+    // liturgyChangeBetween.
     //
-    // A Sunday still ahead is stamped `involvementDeferred`, so its serve
-    // records are paid the night it passes (ADR-0018 §1). A past Sunday is
-    // left as it stands: stamping one would make the job write a second set
-    // beside records it already has.
+    // ⚠ IN A TRANSACTION, against the Sunday as it is stored at that moment.
+    // Music Helpers are one field, a list, and an edit to them is "add this
+    // person" / "take this person off" — applied to the list as stored, so a
+    // helper somebody else added a second ago survives. The single Roles and
+    // each `carriedBy.<key>` are field paths: an `update` reads them as paths,
+    // so one prayer leader changes and the others stay. A Sunday with no
+    // document yet is created with the nested shape (a dotted name given to
+    // set() would be stored as a field called "carriedBy.a", ADR-0034).
     //
-    //   options.today      — 'YYYY-MM-DD', the church's today
+    // SERVE HISTORY is kept exactly as the Order of Service keeps it
+    // (ServiceInvolvementCore.serveRecordChanges): a Sunday still ahead is
+    // stamped `involvementDeferred` and loses any record already written for
+    // it; a Sunday that has passed moves the record from the old holder to
+    // the new. Written after the Sunday, because a transaction cannot run the
+    // queries that find a person's records.
+    //
+    //   options.today      — 'YYYY-MM-DD', the church's today (required)
+    //   options.catalog    — the church's Liturgy catalog, for its own prayers
     //   options.FieldValue — firestore FieldValue (the browser's by default)
-    /** @param {any} db @param {string} date @param {Record<string, any>} patch @param {any=} options */
-    async function saveLiturgy(db, date, patch, options) {
+    //
+    // Resolves to the Sunday as it now stands.
+    /** @param {any} db @param {string} date @param {any} change @param {any} options */
+    async function saveLiturgy(db, date, change, options) {
         const o = options || {};
-        const paths = Object.keys(patch || {});
-        if (!paths.length) return false;
+        if (!o.today) throw new Error('saveLiturgy needs options.today.');
+        if (Core.isEmptyChange(change)) return null;
+        // Serve history is not optional: no Involvement model, no write.
+        const Inv = Involvement();
+        if (!Inv) throw new Error('saveLiturgy needs ServiceInvolvementCore on the page.');
         const FieldValue = o.FieldValue
             || (typeof firebase !== 'undefined' ? firebase.firestore.FieldValue : null);
-        /** @type {Record<string, any>} */
-        const extra = {};
-        if (FieldValue) extra.updatedAt = FieldValue.serverTimestamp();
-        if (o.today && !(String(date) < String(o.today))) extra.involvementDeferred = true;
+        const passed = String(date) < String(o.today);
+        const ref = db.collection('services').doc(String(date));
+        const fields = (change && change.fields) || {};
+        const touchesHelpers = !Core.isEmptyChange({ fields: {}, helpers: change.helpers });
 
-        /** @type {Record<string, any>} */
-        const update = {};
-        paths.forEach(path => {
-            update[path] = (patch[path] === null && FieldValue) ? FieldValue.delete() : patch[path];
+        /** @type {any} */
+        let before = null;
+        /** @type {any} */
+        let after = null;
+        await db.runTransaction(async (/** @type {any} */ tx) => {
+            const snap = await tx.get(ref);
+            before = snap.exists ? snap.data() : {};
+            after = Core.applyLiturgyChange(before, change);
+
+            /** @type {Record<string, any>} */
+            const extra = { involvementDeferred: !passed };
+            if (FieldValue) extra.updatedAt = FieldValue.serverTimestamp();
+            if (touchesHelpers) extra.musicHelpers = after.musicHelpers;
+
+            if (snap.exists) {
+                /** @type {Record<string, any>} */
+                const update = {};
+                Object.keys(fields).forEach(path => {
+                    update[path] = (fields[path] === null && FieldValue) ? FieldValue.delete() : fields[path];
+                });
+                tx.update(ref, Object.assign(update, extra));
+            } else {
+                // Nothing to take off a Sunday that does not exist yet.
+                /** @type {Record<string, any>} */
+                const nested = {};
+                Object.keys(fields).forEach(path => {
+                    if (fields[path] === null) return;
+                    if (path.indexOf('carriedBy.') === 0) {
+                        nested.carriedBy = Object.assign(nested.carriedBy || {},
+                            { [path.slice('carriedBy.'.length)]: fields[path] });
+                    } else {
+                        nested[path] = fields[path];
+                    }
+                });
+                tx.set(ref, Object.assign(nested, extra), { merge: true });
+            }
         });
 
-        const ref = db.collection('services').doc(String(date));
-        try {
-            await ref.update(Object.assign(update, extra));
-        } catch (e) {
-            const code = e && /** @type {any} */ (e).code;
-            if (code !== 'not-found' && code !== 5) throw e;
-            await ref.set(Object.assign(Core.nestedLiturgyPatch(patch), extra), { merge: true });
+        await writeServeRecords(db, String(date), Inv.serveRecordChanges(before, after,
+            { passed: passed, catalog: o.catalog || null }), FieldValue);
+        return after;
+    }
+
+    // Read when asked: only the liturgy write needs the Involvement model, so
+    // only the pages that set the liturgy load it.
+    function Involvement() {
+        if (typeof require !== 'undefined' && typeof module !== 'undefined' && module.exports) {
+            return require('./service-involvement-core.js');
         }
-        return true;
+        return (global && typeof global.ServiceInvolvementCore !== 'undefined') ? global.ServiceInvolvementCore : null;
+    }
+
+    // A read that decides a delete asks the server, never the cache: a record
+    // list a minute old deletes the wrong things (see local-cache.js).
+    var FRESH_READ = { source: 'server' };
+
+    // The serve records a liturgy save moves, the way the Order of Service
+    // writes them: every record of that person, type (and prayer kind) on the
+    // Sunday removed; a new one added under a fresh id, stamped with the
+    // Sunday Service series; each person's running total kept in step.
+    /** @param {any} db @param {string} date @param {any} changes @param {any} FieldValue */
+    async function writeServeRecords(db, date, changes, FieldValue) {
+        if (!changes || (!changes.remove.length && !changes.add.length)) return;
+        const batch = db.batch();
+        const inc = (/** @type {number} */ n) => (FieldValue ? FieldValue.increment(n) : n);
+        for (const rec of changes.remove) {
+            const person = db.collection('people').doc(rec.personId);
+            let query = person.collection('involvement')
+                .where('serviceDate', '==', date)
+                .where('type', '==', rec.type);
+            if (rec.metadata && rec.metadata.prayer_type) {
+                query = query.where('metadata.prayer_type', '==', rec.metadata.prayer_type);
+            }
+            const snap = await query.get(FRESH_READ);
+            snap.docs.forEach((/** @type {any} */ d) => batch.delete(d.ref));
+            if (snap.docs.length) batch.update(person, { totalInvolvements: inc(-snap.docs.length) });
+        }
+        for (const rec of changes.add) {
+            const person = db.collection('people').doc(rec.personId);
+            /** @type {Record<string, any>} */
+            const data = Events.stampSeries({
+                serviceDate: date,
+                type: rec.type,
+                createdAt: FieldValue ? FieldValue.serverTimestamp() : new Date().toISOString(),
+            }, Events.SUNDAY_SERVICE_ID);
+            if (rec.metadata) data.metadata = rec.metadata;
+            batch.set(person.collection('involvement').doc(), data);
+            batch.update(person, { totalInvolvements: inc(1) });
+        }
+        await batch.commit();
+    }
+
+    // A run of Sundays' service records and the church's Liturgy catalog —
+    // what every door drawing the liturgy reads. `loadCatalog` is
+    // LiturgyOrderStore.loadCatalog, passed in so this store needs no Liturgy
+    // store of its own. A refused services read is `services: null`: the
+    // caller must then treat those Sundays' liturgy as unknown, never as
+    // empty. A refused catalog read is the Standard one.
+    /** @param {any} db @param {string} from @param {string} to @param {any=} loadCatalog */
+    async function loadSundayLiturgy(db, from, to, loadCatalog) {
+        const [services, catalog] = await Promise.all([
+            loadServices(db, from, to).catch(() => null),
+            loadCatalog ? Promise.resolve().then(() => loadCatalog(db)).catch(() => null) : Promise.resolve(null),
+        ]);
+        /** @type {?Record<string, any>} */
+        let byDate = null;
+        if (services) {
+            byDate = {};
+            services.forEach((/** @type {any} */ s) => { /** @type {any} */ (byDate)[s.date] = s; });
+        }
+        return { services: byDate, catalog: catalog };
     }
 
     // ── Managing a series ────────────────────────────────────────────────────
@@ -2163,6 +2274,7 @@
         setSeriesColour,
         loadSeries,
         saveLiturgy,
+        loadSundayLiturgy,
         loadSundayRoster,
         loadRoleDefinitions,
         loadServices,

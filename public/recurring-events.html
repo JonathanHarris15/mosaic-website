@@ -850,10 +850,9 @@
                             </table>
                             </div>
 
-                            <p x-show="!tableRoles.length" class="re-standfirst">
-                                No roles yet. Add the jobs that come round every time — welcome team,
-                                sound desk, coffee.
-                            </p>
+                            <p x-show="!tableRoles.length" class="re-standfirst"
+                               x-text="(liturgicalRows.length ? 'No other roles yet.' : 'No roles yet.') +
+                                   ' Add the jobs that come round every time — welcome team, sound desk, coffee.'"></p>
 
                             <div x-show="rolesAvailable.length" class="flex items-center gap-2" style="flex-wrap:wrap">
                                 <label class="m-select-wrap" style="width:280px">

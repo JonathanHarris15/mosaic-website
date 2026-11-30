@@ -1038,17 +1038,15 @@
 
             // Reads the Sunday's service record and the church's Liturgy
             // catalog (which says which prayers this Sunday has). Resolves to
-            // who holds liturgy, for the Servant picker.
+            // who holds liturgy, for the Servant picker. A refused read leaves
+            // the liturgy unknown — the section stays hidden rather than
+            // offering a Sunday it cannot see as an empty one.
             async loadLiturgy(date) {
-                const [snap, catalog] = await Promise.all([
-                    db.collection('services').doc(String(date)).get(),
-                    window.LiturgyOrderStore
-                        ? window.LiturgyOrderStore.loadCatalog(db).catch(() => null)
-                        : Promise.resolve(null),
-                ]);
-                this.liturgyService = snap.exists ? snap.data() : {};
-                this.liturgyCatalog = catalog;
-                return Core.liturgicalHolders(this.liturgyService, catalog);
+                const read = await Store.loadSundayLiturgy(db, date, date,
+                    window.LiturgyOrderStore ? window.LiturgyOrderStore.loadCatalog : null);
+                this.liturgyCatalog = read.catalog;
+                this.liturgyService = read.services ? (read.services[date] || {}) : null;
+                return this.liturgyService ? Core.liturgicalHolders(this.liturgyService, read.catalog) : [];
             },
 
             // Changing the liturgy is the Order of Service's permission.
@@ -1064,7 +1062,7 @@
             // can take one more; Prayer has a place per prayer in the order.
             get liturgyRows() {
                 if (!this.liturgyService) return [];
-                const places = Core.liturgyPlaces(this.liturgyService, this.liturgyCatalog);
+                const places = Core.liturgyPlaceList(this.liturgyService, this.liturgyCatalog);
                 return Roles.LITURGICAL_SLUGS.map(slug => {
                     const mine = places.filter(p => p.roleSlug === slug);
                     return {
@@ -1116,14 +1114,16 @@
             // Put somebody in a liturgy place, or empty it (`person` null).
             async setLiturgy(place, person) {
                 if (!this.canEditLiturgy || !place || !this.occurrence) return;
-                const patch = Core.liturgyPatch(this.liturgyService, place,
+                const change = Core.liturgyChange(this.liturgyService, place,
                     person ? { id: person.personId, name: person.name } : null);
                 this.liturgyPicker.saving = true;
                 this.liturgyPicker.error = '';
                 try {
-                    await Store.saveLiturgy(db, this.occurrence.date, patch,
-                        { today: window.DateUtils.todayStr() });
-                    this.liturgyService = Core.applyLiturgyPatch(this.liturgyService, patch);
+                    // The Sunday as stored once the write landed — anybody
+                    // else's edit to it included.
+                    const after = await Store.saveLiturgy(db, this.occurrence.date, change,
+                        { today: window.DateUtils.todayStr(), catalog: this.liturgyCatalog });
+                    if (after) this.liturgyService = after;
                     this.liturgicalHolders = Core.liturgicalHolders(this.liturgyService, this.liturgyCatalog);
                     this.liturgyPicker.open = false;
                 } catch (e) {

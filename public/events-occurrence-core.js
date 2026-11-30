@@ -655,14 +655,21 @@
     // prints — name kept beside id, as the Order of Service keeps them. One
     // record: never an Assignment (ADR-0018 §2).
     //
-    // A PLACE says which liturgical place is meant:
+    // A PLACE is one fillable position in a liturgical Role on a Sunday:
     //   { roleSlug: 'service_leader' | 'preacher' | 'worship_leader' }
     //   { roleSlug: 'worship_helper', index }   — index past the end is a new one
     //   { roleSlug: 'prayer', key }             — key is the prayer element's id
     //
-    // A PATCH is Firestore update paths: `carriedBy.<key>` is dotted so the
-    // other prayers on the Sunday survive the write; Music Helpers are one
-    // field, a list, and are written whole (as the Order of Service does).
+    // A LITURGY CHANGE is what one edit means, in a shape that survives
+    // somebody else editing the same Sunday at the same time:
+    //   fields  — Firestore update paths for the single Roles and for
+    //             `carriedBy.<key>` (dotted, so the other prayers survive);
+    //             null on a carriedBy path takes that leader off.
+    //   helpers — { add: [ref], remove: [ref] }: Music Helpers by WHO, never
+    //             by position, applied to the list as it is stored when the
+    //             write lands (EventsStore.saveLiturgy does it in a
+    //             transaction), so a helper somebody else added meanwhile is
+    //             not lost.
 
     const SINGLE_LITURGY_FIELDS = Object.freeze({
         service_leader: Object.freeze({ name: 'serviceLeader', id: 'serviceLeaderId' }),
@@ -672,6 +679,7 @@
     const HELPER_SLUG = 'worship_helper';
     const PRAYER_SLUG = 'prayer';
     const CARRIED_PREFIX = 'carriedBy.';
+    const HELPERS_FIELD = 'musicHelpers';
 
     // Read lazily: pages load the Liturgy model after this file.
     function liturgyOrderCore() {
@@ -687,18 +695,27 @@
         return { id: person.id || null, name: String(person.name || '').trim() };
     }
 
+    /** @param {{ id: ?string, name: string }} ref */
+    const named = ref => !!(ref.id || ref.name);
+
+    // Who a helper is, for matching: the Person, or — for a name typed with
+    // nobody behind it — the name.
+    /** @param {{ id: ?string, name: string }} ref */
+    const helperKey = ref => (ref.id ? 'id:' + ref.id : 'name:' + ref.name.toLowerCase());
+
     /** @param {any} service @return {Array<{ id: ?string, name: string }>} */
     function helpersOf(service) {
-        const list = service && Array.isArray(service.musicHelpers) ? service.musicHelpers : [];
-        return list.map(personRef);
+        const list = service && Array.isArray(service[HELPERS_FIELD]) ? service[HELPERS_FIELD] : [];
+        return list.map(personRef).filter(named);
     }
 
-    // The prayers on this Sunday that somebody other than the leader prays —
-    // one place each. No prayer item in the Sunday's order, no place: a prayer
-    // the order does not have is nothing to fill. `catalog` is the church's
-    // Liturgy catalog; without one, the Standard order (which has no prayer).
+    // The prayer ELEMENTS in this Sunday's order that somebody other than the
+    // leader prays — one place each. No prayer item in the order, no place.
+    // `catalog` is the church's Liturgy catalog (its own Liturgy Orders and
+    // elements, LiturgyOrderStore.loadCatalog); without one, the Standard
+    // order, which has no prayer.
     /** @param {any} service @param {any=} catalog @return {Array<{ key: string, name: string }>} */
-    function prayerPlaces(service, catalog) {
+    function prayerElements(service, catalog) {
         const Liturgy = liturgyOrderCore();
         if (!Liturgy) return [];
         const cat = Liturgy.catalogFrom(catalog || null);
@@ -707,14 +724,15 @@
             .map((/** @type {any} */ el) => ({ key: String(el.id), name: Liturgy.elementDisplayName(el) }));
     }
 
-    // Every liturgical place on this Sunday, in booklet order, with who is in
-    // it — what a door draws. Music Helpers: one place per helper (the caller
-    // offers the extra one). Prayer: one place per prayer place above.
+    // Every liturgical place on this Sunday, EMPTY ONES INCLUDED, in booklet
+    // order, with who is in each — what a door draws. (`liturgicalPlaces`
+    // above is the other question: only the filled ones, as holders.) Music
+    // Helpers: one place per helper (the caller offers the extra one).
     /**
      * @param {any} service @param {any=} catalog
      * @return {Array<{ roleSlug: string, key: ?string, index: ?number, label: string, personId: ?string, name: string }>}
      */
-    function liturgyPlaces(service, catalog) {
+    function liturgyPlaceList(service, catalog) {
         const doc = service || {};
         /** @type {Array<{ roleSlug: string, key: ?string, index: ?number, label: string, personId: ?string, name: string }>} */
         const out = [];
@@ -729,11 +747,29 @@
             out.push({ roleSlug: HELPER_SLUG, key: null, index: i, label: '', personId: h.id, name: h.name });
         });
         const carried = (doc.carriedBy && typeof doc.carriedBy === 'object') ? doc.carriedBy : {};
-        prayerPlaces(doc, catalog).forEach(p => {
+        prayerElements(doc, catalog).forEach(p => {
             const ref = personRef(carried[p.key]);
             out.push({ roleSlug: PRAYER_SLUG, key: p.key, index: null, label: p.name, personId: ref.id, name: ref.name });
         });
         return out;
+    }
+
+    // The place a planning-view cell edits, from the name the cell goes by:
+    // a single Role's own field, `musicHelpers.<index>`, or `carriedBy.<key>`.
+    /** @param {string} field @return {?{ roleSlug: string, index?: number, key?: string }} */
+    function liturgyPlaceForField(field) {
+        const f = String(field || '');
+        const slug = Object.keys(SINGLE_LITURGY_FIELDS)
+            .filter(s => SINGLE_LITURGY_FIELDS[/** @type {'preacher'} */ (s)].name === f)[0];
+        if (slug) return { roleSlug: slug };
+        if (f.indexOf(HELPERS_FIELD + '.') === 0) {
+            const index = Number(f.slice(HELPERS_FIELD.length + 1));
+            return isFinite(index) ? { roleSlug: HELPER_SLUG, index: index } : null;
+        }
+        if (f.indexOf(CARRIED_PREFIX) === 0 && f.length > CARRIED_PREFIX.length) {
+            return { roleSlug: PRAYER_SLUG, key: f.slice(CARRIED_PREFIX.length) };
+        }
+        return null;
     }
 
     // Who is in one place now, or null. Same names-and-ids rule as the rest:
@@ -747,69 +783,85 @@
         if (single) ref = personRef({ id: doc[single.id], name: doc[single.name] });
         else if (p.roleSlug === HELPER_SLUG) ref = helpersOf(doc)[p.index] || null;
         else if (p.roleSlug === PRAYER_SLUG && p.key) ref = personRef((doc.carriedBy || {})[p.key]);
-        return ref && (ref.id || ref.name) ? ref : null;
+        return ref && named(ref) ? ref : null;
     }
 
-    // Just the liturgy of a Sunday, and what decides its prayer places — the
-    // part of a service record a door holding edits needs to keep.
-    const LITURGY_KEYS = Object.freeze(['serviceLeader', 'serviceLeaderId', 'preacher', 'preacherId',
-        'musicLeader', 'musicLeaderId', 'musicHelpers', 'carriedBy', 'liturgyOrderId']);
+    // Just the people of a Sunday's liturgical Roles, and what decides its
+    // prayer places — the part of a service record a door holding edits keeps.
+    // (Not `liturgy.<elementId>`, the Liturgy Element values.)
+    const HOLDER_KEYS = Object.freeze(['serviceLeader', 'serviceLeaderId', 'preacher', 'preacherId',
+        'musicLeader', 'musicLeaderId', HELPERS_FIELD, 'carriedBy', 'liturgyOrderId']);
     /** @param {any} service @return {Record<string, any>} */
-    function liturgyOf(service) {
+    function liturgyHoldersOf(service) {
         const doc = service || {};
         /** @type {Record<string, any>} */
         const out = {};
-        LITURGY_KEYS.forEach(k => {
+        HOLDER_KEYS.forEach(k => {
             if (doc[k] !== undefined) out[k] = JSON.parse(JSON.stringify(doc[k]));
         });
         return out;
     }
 
-    // The patch that puts `person` ({ id, name }) in `place`, or empties it
-    // when `person` is null. {} for a place that is not liturgy.
-    //
-    // Music Helpers: a person is never a helper twice — putting somebody in
-    // who is already a helper moves them rather than copying them. Emptying a
-    // helper place takes it out of the list.
-    // Prayer: an emptied place is null — the leader slot is taken off, not
-    // left blank. A blank slot is the Order of Service's "somebody still has
-    // to be named here" (MS-808), which is not what emptying it here means.
-    /** @param {any} service @param {any} place @param {any} person @return {Record<string, any>} */
-    function liturgyPatch(service, place, person) {
-        const p = place || {};
-        const who = person ? personRef(person) : null;
-        const single = SINGLE_LITURGY_FIELDS[/** @type {'preacher'} */ (p.roleSlug)];
-        if (single) {
-            return { [single.name]: who ? who.name : '', [single.id]: who ? who.id : null };
-        }
-        if (p.roleSlug === HELPER_SLUG) {
-            const list = helpersOf(service);
-            const at = (typeof p.index === 'number' && p.index >= 0 && p.index < list.length) ? p.index : -1;
-            /** @type {Array<?{ id: ?string, name: string }>} */
-            const next = list.slice();
-            if (at === -1) {
-                if (!who) return {};
-                next.push(who);
-            } else {
-                next[at] = who;
-            }
-            const placed = at === -1 ? next.length - 1 : at;
-            const kept = next.filter((h, i) => h && !(who && who.id && i !== placed && h.id === who.id));
-            return { musicHelpers: kept };
-        }
-        if (p.roleSlug === PRAYER_SLUG && p.key) {
-            return { [CARRIED_PREFIX + p.key]: (who && (who.id || who.name)) ? who : null };
-        }
-        return {};
+    /** @return {{ fields: Record<string, any>, helpers: { add: Array<any>, remove: Array<any> } }} */
+    function emptyChange() {
+        return { fields: {}, helpers: { add: [], remove: [] } };
     }
 
-    // The Sunday with a patch applied — what the screen shows straight after
-    // a write, and how a door asks "this Sunday without that place".
-    /** @param {any} service @param {Record<string, any>} patch @return {any} */
-    function applyLiturgyPatch(service, patch) {
+    // The change that puts `person` ({ id, name }) in `place`, or empties it
+    // when `person` is null. Nothing for a place that is not liturgy.
+    //
+    // A Music Helper place filled by somebody else is that person out and the
+    // new one in. Putting in somebody already a helper changes nothing — a
+    // person is never a helper twice.
+    // An emptied prayer place takes the leader slot off rather than leaving it
+    // blank: a blank slot is the Order of Service's "somebody still has to be
+    // named here" (MS-808), which is not what emptying it here means.
+    /** @param {any} service @param {any} place @param {any} person */
+    function liturgyChange(service, place, person) {
+        const p = place || {};
+        const who = person ? personRef(person) : null;
+        const change = emptyChange();
+        const single = SINGLE_LITURGY_FIELDS[/** @type {'preacher'} */ (p.roleSlug)];
+        if (single) {
+            change.fields[single.name] = who ? who.name : '';
+            change.fields[single.id] = who ? who.id : null;
+        } else if (p.roleSlug === HELPER_SLUG) {
+            const was = liturgyHolderAt(service, p);
+            if (was && !(who && helperKey(who) === helperKey(was))) change.helpers.remove.push(was);
+            if (who && named(who)) change.helpers.add.push(who);
+        } else if (p.roleSlug === PRAYER_SLUG && p.key) {
+            change.fields[CARRIED_PREFIX + p.key] = (who && named(who)) ? who : null;
+        }
+        return change;
+    }
+
+    // Music Helpers with one change applied to the list AS IT IS — removals
+    // matched by who, additions only when not already there.
+    /** @param {any} list @param {any} helpers @return {Array<{ id: ?string, name: string }>} */
+    function applyHelperChange(list, helpers) {
+        const h = helpers || {};
+        const gone = new Set((h.remove || []).map(personRef).filter(named).map(helperKey));
+        const next = helpersOf({ musicHelpers: list }).filter(ref => !gone.has(helperKey(ref)));
+        (h.add || []).map(personRef).filter(named).forEach(ref => {
+            if (!next.some(other => helperKey(other) === helperKey(ref))) next.push(ref);
+        });
+        return next;
+    }
+
+    /** @param {any} change */
+    function changesHelpers(change) {
+        const h = (change && change.helpers) || {};
+        return !!((h.add && h.add.length) || (h.remove && h.remove.length));
+    }
+
+    // The Sunday with a change applied — what the screen shows straight
+    // after a write, and how a door asks "this Sunday without that place".
+    /** @param {any} service @param {any} change @return {any} */
+    function applyLiturgyChange(service, change) {
+        const c = change || emptyChange();
         const next = Object.assign({}, service || {});
-        Object.keys(patch || {}).forEach(path => {
-            const value = patch[path];
+        Object.keys(c.fields || {}).forEach(path => {
+            const value = c.fields[path];
             if (path.indexOf(CARRIED_PREFIX) === 0) {
                 const carried = Object.assign({}, next.carriedBy || {});
                 if (value === null) delete carried[path.slice(CARRIED_PREFIX.length)];
@@ -819,56 +871,50 @@
                 next[path] = value;
             }
         });
+        if (changesHelpers(c)) next[HELPERS_FIELD] = applyHelperChange(next[HELPERS_FIELD], c.helpers);
         return next;
     }
 
-    // The same patch shaped for a `set(merge)` — for a Sunday with no document
-    // yet, where a dotted path would be stored as a field NAME with a dot in it
-    // (ADR-0034). A taken-off prayer leader has nothing to take off there.
-    /** @param {Record<string, any>} patch @return {Record<string, any>} */
-    function nestedLiturgyPatch(patch) {
-        /** @type {Record<string, any>} */
-        const out = {};
-        Object.keys(patch || {}).forEach(path => {
-            if (path.indexOf(CARRIED_PREFIX) === 0) {
-                if (patch[path] === null) return;
-                out.carriedBy = Object.assign(out.carriedBy || {}, { [path.slice(CARRIED_PREFIX.length)]: patch[path] });
-            } else {
-                out[path] = patch[path];
-            }
-        });
-        return out;
+    /** @param {any} change */
+    function isEmptyChange(change) {
+        return !Object.keys((change && change.fields) || {}).length && !changesHelpers(change);
     }
 
     // What changed in the liturgy between two versions of a Sunday, as one
-    // patch — the draft room holds its edits and writes this on Accept.
-    /** @param {any} before @param {any} after @return {Record<string, any>} */
-    function liturgyChanges(before, after) {
+    // change — the draft room holds its edits and sends this on Accept. Only
+    // what moved: a carrier of a reading in the same map, or a helper nobody
+    // touched, is left alone.
+    /** @param {any} before @param {any} after */
+    function liturgyChangeBetween(before, after) {
         const was = before || {};
         const now = after || {};
         const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
-        /** @type {Record<string, any>} */
-        const patch = {};
+        const change = emptyChange();
         Object.keys(SINGLE_LITURGY_FIELDS).forEach(slug => {
             const f = SINGLE_LITURGY_FIELDS[/** @type {'preacher'} */ (slug)];
             const a = personRef({ id: was[f.id], name: was[f.name] });
             const b = personRef({ id: now[f.id], name: now[f.name] });
-            if (!same(a, b)) Object.assign(patch, { [f.name]: b.name, [f.id]: b.id });
+            if (!same(a, b)) {
+                change.fields[f.name] = b.name;
+                change.fields[f.id] = b.id;
+            }
         });
-        if (!same(helpersOf(was), helpersOf(now))) patch.musicHelpers = helpersOf(now);
-        // Only the carried places that changed — a reading's carrier is in
-        // the same map and is no business of a liturgy edit. Somebody to
-        // nobody takes the leader slot off, as liturgyPatch does.
+        const wasHelpers = helpersOf(was);
+        const nowHelpers = helpersOf(now);
+        const keysOf = (/** @type {Array<any>} */ list) => new Set(list.map(helperKey));
+        const wasKeys = keysOf(wasHelpers);
+        const nowKeys = keysOf(nowHelpers);
+        change.helpers.remove = wasHelpers.filter(h => !nowKeys.has(helperKey(h)));
+        change.helpers.add = nowHelpers.filter(h => !wasKeys.has(helperKey(h)));
         const wasCarried = was.carriedBy || {};
         const nowCarried = now.carriedBy || {};
-        const named = (/** @type {{ id: ?string, name: string }} */ r) => !!(r.id || r.name);
         Object.keys(Object.assign({}, wasCarried, nowCarried)).forEach(key => {
             const a = personRef(wasCarried[key]);
             const b = personRef(nowCarried[key]);
             if (same(a, b) || (!named(a) && !named(b))) return;
-            patch[CARRIED_PREFIX + key] = named(b) ? b : null;
+            change.fields[CARRIED_PREFIX + key] = named(b) ? b : null;
         });
-        return patch;
+        return change;
     }
 
     // Would putting `personId` in `place` double-book them (MS-830)? Checked
@@ -884,7 +930,7 @@
         return liturgicalClashes({
             personId: s.personId,
             roleSlug: place.roleSlug,
-            service: applyLiturgyPatch(s.service, liturgyPatch(s.service, place, null)),
+            service: applyLiturgyChange(s.service, liturgyChange(s.service, place, null)),
             roster: s.roster,
             catalog: s.catalog,
         });
@@ -1344,14 +1390,15 @@
         liturgicalPlaces,
         liturgicalClashes,
         clashSentence,
-        prayerPlaces,
-        liturgyPlaces,
+        prayerElements,
+        liturgyPlaceList,
+        liturgyPlaceForField,
         liturgyHolderAt,
-        liturgyOf,
-        liturgyPatch,
-        applyLiturgyPatch,
-        nestedLiturgyPatch,
-        liturgyChanges,
+        liturgyHoldersOf,
+        liturgyChange,
+        applyLiturgyChange,
+        isEmptyChange,
+        liturgyChangeBetween,
         placeClashes,
         notHappening,
         timeOf,

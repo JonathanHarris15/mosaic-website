@@ -98,7 +98,7 @@
             occurrences: {},
             // A Sunday's service records in the window (date → record) and
             // the church's Liturgy catalog, for the read-only liturgy rows.
-            liturgyServices: {},
+            liturgyServices: null,
             liturgyCatalog: null,
 
             // Every date the rule produces across the reach, and the slice of it
@@ -689,21 +689,16 @@
             },
 
             // The liturgy is fields on each Sunday's service record, not the
-            // roster, so it is read beside it. A refused read draws the rows
-            // empty rather than failing the rota.
+            // roster, so it is read beside it. A refused read leaves those
+            // cells unknown ("·") rather than failing the rota — or drawing
+            // every Sunday as nobody preaching.
             async loadLiturgyWindow(dates) {
-                this.liturgyServices = {};
+                this.liturgyServices = null;
                 if (!this.showsLiturgyRows) return;
-                const [services, catalog] = await Promise.all([
-                    Store.loadServices(db, dates[0], dates[dates.length - 1]).catch(() => []),
-                    (window.LiturgyOrderStore && !this.liturgyCatalog)
-                        ? window.LiturgyOrderStore.loadCatalog(db).catch(() => null)
-                        : Promise.resolve(this.liturgyCatalog),
-                ]);
-                const byDate = {};
-                services.forEach((/** @type {*} */ s) => { byDate[s.date] = s; });
-                this.liturgyServices = byDate;
-                this.liturgyCatalog = catalog;
+                const read = await Store.loadSundayLiturgy(db, dates[0], dates[dates.length - 1],
+                    window.LiturgyOrderStore ? window.LiturgyOrderStore.loadCatalog : null);
+                this.liturgyServices = read.services;
+                this.liturgyCatalog = read.catalog;
             },
 
             get showsLiturgyRows() {
@@ -784,7 +779,9 @@
                     assignmentsAt: date => (this.occurrences[date] || {}).assignments || [],
                     // Read-only liturgy rows on a Sunday (MS-831).
                     liturgyPlacesAt: this.showsLiturgyRows
-                        ? (/** @type {string} */ date) => Core.liturgyPlaces(this.liturgyServices[date] || {}, this.liturgyCatalog)
+                        ? (/** @type {string} */ date) => (this.liturgyServices
+                            ? Core.liturgyPlaceList(this.liturgyServices[date] || {}, this.liturgyCatalog)
+                            : null)
                         : null,
                     roleNameOf: (/** @type {string} */ slug) => this.roleName(slug),
                 });
@@ -793,7 +790,9 @@
             // A series carrying no Roles has nothing to lay out, and an empty
             // table with date headings reads as a failed load rather than as a
             // thing nobody has set up yet.
-            get hasRoles() { return this.gridRoles.length > 0; },
+            // The Sunday Service's liturgy is rows of its own (MS-831), so a
+            // Sunday carrying only liturgy still has a rota to show.
+            get hasRoles() { return this.gridRoles.length > 0 || this.showsLiturgyRows; },
 
             // ── Roles & rules (the table) ────────────────────────────────────
             //
@@ -1512,9 +1511,9 @@
             },
 
             roleCountOf(s) {
-                const slugs = (s.roleSlugs || [])
-                    .filter(slug => Roles.LITURGICAL_SLUGS.indexOf(slug) === -1);
-                if (!slugs.length) return 'No roles yet';
+                const all = s.roleSlugs || [];
+                const slugs = all.filter(slug => Roles.LITURGICAL_SLUGS.indexOf(slug) === -1);
+                if (!slugs.length) return all.length ? 'Liturgy only' : 'No roles yet';
                 return slugs.length + (slugs.length === 1 ? ' role' : ' roles');
             },
 

@@ -36,18 +36,18 @@
         { elementId: 'prayerOfConfession', prayerType: 'confession' },
     ]);
 
-    function catalogFrom(catalog) {
+    function catalogFrom(/** @type {any} */ catalog) {
         return Liturgy ? Liturgy.catalogFrom(catalog) : { elements: [], orders: [] };
     }
 
-    function carrierAt(service, elementId) {
+    function carrierAt(/** @type {any} */ service, /** @type {any} */ elementId) {
         const carried = (service && service.carriedBy) || {};
         const ref = carried[elementId];
         if (!ref || typeof ref !== 'object') return { id: null, name: '' };
         return { id: ref.id || null, name: String(ref.name || '').trim() };
     }
 
-    function prayerTypeForElement(el) {
+    function prayerTypeForElement(/** @type {any} */ el) {
         if (!el || el.kind !== 'prayer') return null;
         const id = String(el.id || '');
         const name = String(el.name || '').toLowerCase();
@@ -57,10 +57,10 @@
     }
 
     /** Prayer leaders from `carriedBy` only (MS-771: no legacy top-level fields). */
-    function prayerCarriedByInvolvement(service, catalog) {
+    function prayerCarriedByInvolvement(/** @type {any} */ service, /** @type {any} */ catalog) {
         const doc = service || {};
         const records = [];
-        const pushCarrier = (elementId, prayerType) => {
+        const pushCarrier = (/** @type {any} */ elementId, /** @type {any} */ prayerType) => {
             const carrier = carrierAt(doc, elementId);
             if (!carrier.id) return;
             records.push({
@@ -72,7 +72,7 @@
         if (Liturgy) {
             const cat = catalogFrom(catalog);
             const order = Liturgy.orderFor(doc, cat);
-            Liturgy.elementsOf(order, cat).forEach((el) => {
+            Liturgy.elementsOf(order, cat).forEach((/** @type {any} */ el) => {
                 if (!el || el.kind !== 'prayer' || !el.prayedByOther) return;
                 const prayerType = prayerTypeForElement(el);
                 if (!prayerType) return;
@@ -113,23 +113,23 @@
         [...new Set([...SERVING_FIELDS.map(f => f.slug), 'prayer'])]
     );
 
-    const isDateStr = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const isDateStr = (/** @type {any} */ v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
     // ── Who served ───────────────────────────────────────────────────────────
 
     // The full set of Involvement records a stored Service should produce, in
     // field order. A name with no id is not a Person and is skipped — the same
     // rule `EventsOccurrenceCore.liturgicalHolders` applies, for the same reason.
-    function servingInvolvement(service, catalog) {
+    function servingInvolvement(/** @type {any} */ service, /** @type {any} */ catalog) {
         const doc = service || {};
         const records = [];
 
         SERVING_FIELDS.forEach(f => {
             const ids = f.list
-                ? (Array.isArray(doc[f.idField]) ? doc[f.idField] : []).map(h => h && h.id)
+                ? (Array.isArray(doc[f.idField]) ? doc[f.idField] : []).map((/** @type {any} */ h) => h && h.id)
                 : [doc[f.idField]];
 
-            ids.filter(Boolean).forEach(personId => {
+            ids.filter(Boolean).forEach((/** @type {any} */ personId) => {
                 const record = { personId: personId, type: f.slug };
                 if (f.metadata) record.metadata = Object.assign({}, f.metadata);
                 records.push(record);
@@ -150,7 +150,7 @@
     //
     // Keyed by date + slug + prayer type, and NOT by person: the record already
     // lives under `people/{id}/involvement`, so the person is the path.
-    function involvementId(date, record) {
+    function involvementId(/** @type {any} */ date, /** @type {any} */ record) {
         if (!isDateStr(date) || !record || !record.type) return null;
         const parts = [date, record.type];
         const prayerType = record.metadata && record.metadata.prayer_type;
@@ -164,7 +164,7 @@
     // and so the caller is forced to decide whose today it is. Callers use the
     // church's timezone: a Sunday is over when it is over at the church, not
     // when it is over wherever the server happens to be running.
-    function hasPassed(date, today) {
+    function hasPassed(/** @type {any} */ date, /** @type {any} */ today) {
         if (!isDateStr(date) || !isDateStr(today)) return false;
         return date < today;
     }
@@ -172,7 +172,7 @@
     // The records that should exist for this Service AS AT `today` — the set
     // once the date has passed, and nothing before it. This is the whole of the
     // timing rule, in one place, for both the editor and the scheduled job.
-    function involvementAsAt(service, date, today) {
+    function involvementAsAt(/** @type {any} */ service, /** @type {any} */ date, /** @type {any} */ today) {
         return hasPassed(date, today) ? servingInvolvement(service) : [];
     }
 
@@ -189,21 +189,21 @@
     // — and the two Music Helpers on a Sunday share the `worship_helper` slug and
     // therefore share an id. Keying by id alone collapses them into one and the
     // helper that loses is never credited for a Sunday they actually played.
-    const keyOf = record => (
+    const keyOf = (/** @type {any} */ record) => (
         record && record.id && record.personId
             ? record.personId + '/' + record.id
             : null
     );
 
-    function reconcile(desired, existing) {
+    function reconcile(/** @type {any} */ desired, /** @type {any} */ existing) {
         const want = new Map();
-        (desired || []).forEach(r => {
+        (desired || []).forEach((/** @type {any} */ r) => {
             const key = keyOf(r);
             if (key) want.set(key, r);
         });
 
         const have = new Map();
-        (existing || []).forEach(r => {
+        (existing || []).forEach((/** @type {any} */ r) => {
             const key = keyOf(r);
             if (key) have.set(key, r);
         });
@@ -223,11 +223,87 @@
 
     // Every desired record, stamped with the id it will be written under. The
     // shape both the editor and the scheduled job hand to `reconcile`.
-    function desiredFor(service, date, today) {
+    function desiredFor(/** @type {any} */ service, /** @type {any} */ date, /** @type {any} */ today) {
         return involvementAsAt(service, date, today).map(r => Object.assign({
             id: involvementId(date, r),
             serviceDate: date,
         }, r));
+    }
+
+    // ── What a save does to the serve records (MS-831) ────────────────────────
+    //
+    // The Order of Service's rules, stated once so every door that sets the
+    // liturgy keeps serve history the same way. `before` and `after` are the
+    // Sunday in its SAVED shape either side of the save.
+    //
+    //   A Sunday that has PASSED: a single Role whose person changed loses the
+    //   old person's record and gains the new one's; Music Helpers as a set;
+    //   each prayer kind (praise, confession) the same as a single Role.
+    //
+    //   A Sunday STILL AHEAD owes nothing yet (ADR-0018 §1), and anything
+    //   already recorded for it is a record of something that has not
+    //   happened — so every single Role's old and new person, and every helper
+    //   either side, has any record for that Sunday removed. The Sunday is
+    //   stamped `involvementDeferred` and the nightly job pays it once it has
+    //   been. Prayer is synced as on a past Sunday, as the Order of Service
+    //   always has.
+    //
+    // Returns the records to remove ({ personId, type, metadata? } — every
+    // record of that person, type and prayer kind on that Sunday) and to add,
+    // removals first.
+    /** @type {Array<any>} */
+    const SINGLE_SERVING = SERVING_FIELDS.filter((/** @type {any} */ f) => !f.list);
+    const PRAYER_KINDS = Object.freeze(['praise', 'confession']);
+
+    function serveRecordChanges(/** @type {any} */ before, /** @type {any} */ after, /** @type {any} */ options) {
+        const o = options || {};
+        const was = before || {};
+        const now = after || {};
+        const remove = [];
+        const add = [];
+        const out = (/** @type {any} */ list, /** @type {any} */ personId, /** @type {any} */ type, /** @type {any} */ metadata) => {
+            const rec = { personId: personId, type: type };
+            if (metadata) rec.metadata = metadata;
+            list.push(rec);
+        };
+
+        SINGLE_SERVING.forEach(f => {
+            const oldId = was[f.idField] || null;
+            const newId = now[f.idField] || null;
+            if (o.passed) {
+                if (oldId === newId) return;
+                if (oldId) out(remove, oldId, f.slug);
+                if (newId) out(add, newId, f.slug);
+            } else {
+                if (oldId) out(remove, oldId, f.slug);
+                if (newId && newId !== oldId) out(remove, newId, f.slug);
+            }
+        });
+
+        const helperIds = (/** @type {any} */ doc) => new Set((Array.isArray(doc.musicHelpers) ? doc.musicHelpers : [])
+            .map((/** @type {any} */ h) => h && h.id).filter(Boolean));
+        const oldHelpers = helperIds(was);
+        const newHelpers = helperIds(now);
+        if (o.passed) {
+            [...oldHelpers].filter(id => !newHelpers.has(id)).forEach(id => out(remove, id, 'worship_helper'));
+            [...newHelpers].filter(id => !oldHelpers.has(id)).forEach(id => out(add, id, 'worship_helper'));
+        } else {
+            new Set([...oldHelpers, ...newHelpers]).forEach(id => out(remove, id, 'worship_helper'));
+        }
+
+        const prayers = (/** @type {any} */ doc) => prayerCarriedByInvolvement(doc, o.catalog || null);
+        const oldPrayers = prayers(was);
+        const newPrayers = prayers(now);
+        const leaderOf = (/** @type {any} */ list, /** @type {any} */ kind) => (list.find((/** @type {any} */ r) => r.metadata && r.metadata.prayer_type === kind) || {}).personId || null;
+        PRAYER_KINDS.forEach(kind => {
+            const oldId = leaderOf(oldPrayers, kind);
+            const newId = leaderOf(newPrayers, kind);
+            if (oldId === newId) return;
+            if (oldId) out(remove, oldId, 'prayer', { prayer_type: kind });
+            if (newId) out(add, newId, 'prayer', { prayer_type: kind });
+        });
+
+        return { remove: remove, add: add, deferred: !o.passed };
     }
 
     const ServiceInvolvementCore = {
@@ -240,6 +316,7 @@
         involvementAsAt,
         desiredFor,
         reconcile,
+        serveRecordChanges,
     };
 
     if (typeof module !== 'undefined' && module.exports) {

@@ -1373,11 +1373,16 @@
                     <span x-text="accepted && accepted.occurrences"></span> dates. Everybody is
                     Pending until they answer.
                     <!-- The liturgy is written Sunday by Sunday; one that
-                         failed is named, because the roster above landed. -->
+                         failed is named, because the roster above landed.
+                         Its edits are kept, so trying again needs nothing redone. -->
                     <span x-show="liturgyFailed.length" class="block text-error mt-0.5"
                           x-text="'The liturgy did not save for ' + liturgyFailed.map(d => pretty(d)).join(', ') +
-                              '. Set it in the Order of Service, or accept again.'"></span>
+                              '. Your changes to it are kept here — try again.'"></span>
                 </p>
+                <button type="button" x-show="!acceptError && liturgyFailed.length"
+                        @click="retryLiturgy()" :disabled="retryingLiturgy"
+                        class="text-[12.5px] text-primary underline underline-offset-2 shrink-0 disabled:opacity-40"
+                        x-text="retryingLiturgy ? 'Saving…' : 'Try the liturgy again'"></button>
                 <p class="text-[13px] flex-grow" x-show="acceptError" x-text="acceptError"></p>
                 <a href="calendar.html" x-show="!acceptError"
                    class="text-[12.5px] text-primary underline underline-offset-2 shrink-0">Go to the Calendar</a>

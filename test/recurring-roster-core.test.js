@@ -453,7 +453,7 @@ test('a Sunday draws one read-only row per liturgical Role, above the Servant on
     };
     const names = { service_leader: 'Service Leader', preacher: 'Preacher', worship_leader: 'Music Leader', worship_helper: 'Music Helper' };
     const grid = build({
-        liturgyPlacesAt: (/** @type {any} */ date) => Occ.liturgyPlaces(services[date] || {}),
+        liturgyPlacesAt: (/** @type {any} */ date) => Occ.liturgyPlaceList(services[date] || {}),
         roleNameOf: (/** @type {any} */ slug) => names[slug] || slug,
         cancelledAt: (/** @type {any} */ date) => date === '2026-08-30',
     });
@@ -486,9 +486,16 @@ test('a prayer place per prayer in the order, labelled with the prayer', () => {
     const service = { carriedBy: { [made.element.id]: { id: 'p4', name: 'Sam Idowu' } } };
     const grid = build({
         dates: ['2026-08-09'],
-        liturgyPlacesAt: () => Occ.liturgyPlaces(service, made.catalog),
+        liturgyPlacesAt: () => Occ.liturgyPlaceList(service, made.catalog),
     });
     const prayer = grid.rows.filter(r => r.slug === 'prayer')[0];
     assert.strictEqual(prayer.cells[0].places[0].label, 'Prayer of Praise');
     assert.strictEqual(prayer.cells[0].places[0].card.name, 'Sam Idowu');
+});
+
+test('a Sunday whose service record could not be read draws its liturgy as unknown, not empty', () => {
+    const grid = build({ dates: ['2026-08-09'], liturgyPlacesAt: () => null });
+    const liturgy = grid.rows.filter(r => r.kind === 'liturgy');
+    assert.ok(liturgy.length > 0);
+    assert.ok(liturgy.every(r => !r.cells[0].applicable && !r.cells[0].places.length));
 });

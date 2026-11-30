@@ -198,7 +198,7 @@ function calendarPage() {
         // in the field the picker is open on, or ''.
         /** @param {?string} personId @return {string} */
         clashTextFor(personId) {
-            const place = liturgyPlaceOf(this.selectorField);
+            const place = EventsOccurrenceCore.liturgyPlaceForField(this.selectorField);
             if (!place || !personId) return '';
             // Checked against the Sunday WITHOUT the place being filled, so
             // nobody clashes with the very place they are going into.
@@ -260,11 +260,11 @@ function calendarPage() {
         },
 
         getRoleName(field) {
-            const place = liturgyPlaceOf(field);
+            const place = EventsOccurrenceCore.liturgyPlaceForField(field);
             if (place && place.roleSlug === 'worship_helper') return 'Music Helper';
             if (place && place.roleSlug === 'prayer') {
                 const svc = serviceDataMap[this.selectorDateKey] || {};
-                const found = EventsOccurrenceCore.prayerPlaces(svc, currentCatalog())
+                const found = EventsOccurrenceCore.prayerElements(svc, currentCatalog())
                     .filter(p => p.key === place.key)[0];
                 return found ? found.name : 'Prayer';
             }
@@ -280,11 +280,6 @@ function calendarPage() {
         async savePersonSelection() {
             if (!this.selectorDateKey || !this.selectorField) return;
 
-            if (!this.selectedPersonRef.id && this.selectedPersonRef.name) {
-                alert('Please select a person from the list or add them as a new person.');
-                return;
-            }
-
             // ⚠ Assigned leaves before any of the machinery below.
             //
             // Everything past this point treats a person on a Sunday as a
@@ -292,111 +287,23 @@ function calendarPage() {
             // their number in the fairness engine. Being down to write an order
             // of service is not serving, and running it through here would make
             // whoever volunteers for the most Sundays look over-used and stop
-            // being asked. One field, nothing else touched.
+            // being asked. One field, nothing else touched. It needs a Person:
+            // a typed name cannot be asked to write anything.
             if (this.selectorField === ASSIGNED_FIELD) {
+                if (!this.selectedPersonRef.id && this.selectedPersonRef.name) {
+                    alert('Please select a person from the list or add them as a new person.');
+                    return;
+                }
                 await this.saveAssignedWriter();
                 return;
             }
 
-            // A Music Helper or a prayer leader goes through the one liturgy
-            // writer every door shares (MS-831) — the same fields the Order of
-            // Service writes, and its serve records paid when the date passes.
-            const place = liturgyPlaceOf(this.selectorField);
-            if (place && (place.roleSlug === 'worship_helper' || place.roleSlug === 'prayer')) {
-                await this.saveLiturgyPlace(place);
-                return;
-            }
-
-            this.saving = true;
-            try {
-                const batch = db.batch();
-                const serviceRef = db.collection('services').doc(this.selectorDateKey);
-                const svcDoc = await serviceRef.get();
-                const svc = svcDoc.data() || {};
-
-                const idFieldMap = {
-                    'serviceLeader': 'serviceLeaderId',
-                    'musicLeader': 'musicLeaderId',
-                    'preacher': 'preacherId',
-                };
-                const roleMap = {
-                    'serviceLeader': 'service_leader',
-                    'musicLeader': 'worship_leader',
-                    'preacher': 'preacher',
-                };
-
-                const idField = idFieldMap[this.selectorField];
-                let oldId = idField ? svc[idField] : null;
-                // One id for the Service slot and the history. Reading the
-                // picker again after an await is how those two drift apart.
-                const chosenId = this.selectedPersonRef.id || null;
-                const chosenName = this.selectedPersonRef.name || '';
-                const newId = chosenId;
-                const role = roleMap[this.selectorField];
-
-                let metadata = null;
-
-                if (oldId !== newId) {
-                    if (oldId) {
-                        const oldPersonRef = db.collection('people').doc(oldId);
-                        let query = oldPersonRef.collection('involvement')
-                            .where('serviceDate', '==', this.selectorDateKey)
-                            .where('type', '==', role);
-                        if (metadata && metadata.prayer_type) query = query.where('metadata.prayer_type', '==', metadata.prayer_type);
-                        const invSnap = await query.get(FRESH_READ);
-                        invSnap.forEach(d => batch.delete(d.ref));
-                        if (!invSnap.empty) {
-                            batch.update(oldPersonRef, { totalInvolvements: firebase.firestore.FieldValue.increment(-invSnap.size) });
-                        }
-                    }
-
-                    if (newId) {
-                        const newPersonRef = db.collection('people').doc(newId);
-                        // The series this serve belonged to, so fairness can
-                        // be counted per Event series (ADR-0016 §5). The
-                        // calendar only ever assigns a Sunday.
-                        const invData = EventsCore.stampSeries({
-                            serviceDate: this.selectorDateKey,
-                            type: role,
-                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                        }, EventsCore.SUNDAY_SERVICE_ID);
-                        if (metadata) invData.metadata = metadata;
-                        batch.set(newPersonRef.collection('involvement').doc(), invData);
-                        batch.update(newPersonRef, { totalInvolvements: firebase.firestore.FieldValue.increment(1) });
-                    }
-                }
-
-                const updates = {
-                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                };
-
-                // Update Optimistic Local State
-                if (!serviceDataMap[this.selectorDateKey]) serviceDataMap[this.selectorDateKey] = {};
-                const localSvc = serviceDataMap[this.selectorDateKey];
-
-                updates[this.selectorField] = chosenName;
-                if (idField) updates[idField] = newId || null;
-
-                localSvc[this.selectorField] = chosenName;
-                if (idField) localSvc[idField] = newId || null;
-
-                // Trigger optimistic update
-                injectServiceData(serviceDataMap);
-
-                batch.set(serviceRef, updates, { merge: true });
-                await batch.commit();
-
-                this.closePersonSelector();
-                // Redraw from the map the live listener maintains. The write
-                // above will arrive through that listener anyway; this just
-                // puts it on screen without waiting for the round trip.
-                if (window.loadServiceData) await window.loadServiceData();
-            } catch (error) {
-                console.error('Error saving person selection:', error);
-                alert('Failed to save.');
-            } finally {
-                this.saving = false;
-            }
+            // Every liturgical place — the three single Roles, a Music Helper,
+            // a prayer leader — goes through the one liturgy writer every door
+            // shares (MS-831): the same fields the Order of Service writes, and
+            // serve history kept the way it keeps it.
+            const place = EventsOccurrenceCore.liturgyPlaceForField(this.selectorField);
+            if (place) await this.saveLiturgyPlace(place);
         },
 
         /** @param {any} place */
@@ -405,12 +312,16 @@ function calendarPage() {
             try {
                 const dateKey = this.selectorDateKey;
                 const svc = serviceDataMap[dateKey] || {};
-                const person = this.selectedPersonRef.id
-                    ? { id: this.selectedPersonRef.id, name: this.selectedPersonRef.name || '' }
+                // A name with no Person behind it — a visiting speaker — is
+                // kept as the name, not taken as nobody.
+                const ref = this.selectedPersonRef;
+                const person = (ref.id || String(ref.name || '').trim())
+                    ? { id: ref.id || null, name: ref.name || '' }
                     : null;
-                const patch = EventsOccurrenceCore.liturgyPatch(svc, place, person);
-                await window.EventsStore.saveLiturgy(db, dateKey, patch, { today: DateUtils.todayStr() });
-                serviceDataMap[dateKey] = EventsOccurrenceCore.applyLiturgyPatch(svc, patch);
+                const change = EventsOccurrenceCore.liturgyChange(svc, place, person);
+                const after = await window.EventsStore.saveLiturgy(db, dateKey, change,
+                    { today: DateUtils.todayStr(), catalog: currentCatalog() });
+                if (after) serviceDataMap[dateKey] = after;
                 this.closePersonSelector();
                 injectServiceData(serviceDataMap);
             } catch (err) {
@@ -1941,7 +1852,7 @@ function injectServiceData(serviceMap) {
         if (prayersCell && !hasEditorOpen(prayersCell)) {
             prayersCell.innerHTML = '';
             const carried = svc.carriedBy || {};
-            const places = EventsOccurrenceCore.prayerPlaces(svc, currentCatalog());
+            const places = EventsOccurrenceCore.prayerElements(svc, currentCatalog());
             places.forEach(p => {
                 const ref = carried[p.key] || {};
                 prayersCell.appendChild(liturgyLine(p.name, ref.name || '—', ref.id, dateKey, 'carriedBy.' + p.key));
@@ -2304,20 +2215,6 @@ function liturgyLine(label, name, personId, dateKey, field, adding) {
     return row;
 }
 
-// Which liturgical place a cell's field is (MS-831): the three single Roles
-// by their own field, a helper as `musicHelpers.<index>`, a prayer leader as
-// `carriedBy.<element id>`. Null for anything that is not liturgy.
-function liturgyPlaceOf(field) {
-    const single = { serviceLeader: 'service_leader', preacher: 'preacher', musicLeader: 'worship_leader' };
-    const f = String(field || '');
-    if (single[f]) return { roleSlug: single[f] };
-    if (f.indexOf('musicHelpers.') === 0) {
-        return { roleSlug: 'worship_helper', index: Number(f.slice('musicHelpers.'.length)) };
-    }
-    if (f.indexOf('carriedBy.') === 0) return { roleSlug: 'prayer', key: f.slice('carriedBy.'.length) };
-    return null;
-}
-
 function setupInlineEdit(el, dateKey, field) {
     // A cell somebody else is in gets a face instead of an editor. Checked
     // before the handler is attached, so the cell is not merely refusing
@@ -2343,7 +2240,7 @@ function setupInlineEdit(el, dateKey, field) {
         // never in the same cell to disagree about whose version wins.
         if (!PresenceStore.claim(dateKey, presenceKeyFor(field))) return;
 
-        if (personFields.includes(field) || liturgyPlaceOf(field)) {
+        if (personFields.includes(field) || EventsOccurrenceCore.liturgyPlaceForField(field)) {
             let currentVal = el.hasAttribute('data-person-name')
                 ? el.getAttribute('data-person-name')
                 : (el.textContent === '—' ? '' : el.textContent);
