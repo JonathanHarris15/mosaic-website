@@ -31,7 +31,8 @@
 //      Asked first for a second reason: somebody refused at the rung must not be
 //      told the Role wanted a woman. They should learn nothing about it at all.
 //
-//   2. THE ROLE'S OWN RULES — refuse a member, advise an editor.
+//   2. WHETHER THEY SERVE AT ALL — a Non-server is refused, editor or not.
+//      Then THE ROLE'S OWN RULES — refuse a member, advise an editor.
 //
 //   3. YOUR OWN AWAY — a warning, and you go through. ADR-0023 makes Away
 //      absolute to the machine because it is a fact a Person asserted about
@@ -61,6 +62,10 @@
         // to judge it by, and judging it by none is how it got taken.
         ROLE_GONE: 'roleGone',
         SLOT_GONE: 'slotGone',
+        // A Non-server (ADR 0086): the Person's own mark, or a tag or group the
+        // church has marked as not serving. Absolute like Inactive — the
+        // pickers never offer them, and this is the wall behind the pickers.
+        DOES_NOT_SERVE: 'doesNotServe',
     });
 
     // The slug every one-off job carries. Restated rather than imported for
@@ -121,6 +126,28 @@
     function verdictFor(spec) {
         const s = spec || {};
         const person = s.person || {};
+
+        // 1. The rung, first and absolutely. Fails closed — `canSee` already
+        //    refuses an occurrence with no visibility or an unrecognised one.
+        if (!Occurrences.canSee(s.rank, s.occurrence, person.id)) {
+            return { permitted: false, reason: REASONS.NOT_VISIBLE, warning: null, detail: null };
+        }
+        return rulesVerdictFor(s);
+    }
+
+    // Everything `verdictFor` asks AFTER the rung: is this Person somebody who
+    // serves at all, and do the Role's own rules let them into this slot.
+    //
+    // ⚠ FOR A CALLER THAT HAS ALREADY SETTLED SIGHT ITS OWN WAY. Inviting
+    // somebody to a Trade judges visibility through `inviteEligibility`, where
+    // a Person with no account passes on a public Event — `canSee` with no
+    // rank would refuse them all. Everyone else wants `verdictFor`.
+    //
+    // `context.nonServing` is the church's `{ tagIds, groupIds }` setting, and
+    // `context.groups` must then hold this Person's own groups.
+    function rulesVerdictFor(spec) {
+        const s = spec || {};
+        const person = s.person || {};
         const context = s.context || {};
 
         const refused = (reason, detail) => ({
@@ -130,10 +157,11 @@
             permitted: true, reason: null, warning: warning || null, detail: detail || null,
         });
 
-        // 1. The rung, first and absolutely. Fails closed — `canSee` already
-        //    refuses an occurrence with no visibility or an unrecognised one.
-        if (!Occurrences.canSee(s.rank, s.occurrence, person.id)) {
-            return refused(REASONS.NOT_VISIBLE);
+        // Not a rule about the roster, so no editor flag softens it; and above
+        // the Role's rules, because there is no Role they might have had.
+        if (Roles.doesNotServe(person) ||
+            Roles.nonServingIds([person], context.nonServing, context.groups).has(person.id)) {
+            return refused(REASONS.DOES_NOT_SERVE);
         }
 
         // ⚠ NO DEFINITION IS NOT THE SAME AS A ONE-OFF (MS-820). A Role that
@@ -198,6 +226,7 @@
     const CoverCore = {
         REASONS,
         verdictFor,
+        rulesVerdictFor,
     };
 
     if (typeof module !== 'undefined' && module.exports) {

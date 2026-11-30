@@ -517,8 +517,10 @@
         if ((s.alreadyAsked || []).indexOf(inviteeId) !== -1) {
             return refuse(REASONS.ALREADY_ASKED);
         }
-        if (s.roleEligible === false) return refuse(REASONS.NOT_ELIGIBLE);
+        // Sight before the Role's rules, the order CoverCore and the server's
+        // `invite` ask them in: one picker row, one server refusal, same cause.
         if (!inviteVisibility(s)) return refuse(REASONS.NOT_VISIBLE);
+        if (s.roleEligible === false) return refuse(REASONS.NOT_ELIGIBLE);
         return { ok: true };
     }
 

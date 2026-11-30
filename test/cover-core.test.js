@@ -421,3 +421,43 @@ test('an editor taking it on their behalf is warned, not refused', () => {
     assert.equal(verdict.permitted, true);
     assert.equal(verdict.warning, Roles.REASONS.PAIRED_ROLE_CONFLICT);
 });
+
+// ── Whether they serve at all (ADR 0086) ─────────────────────────────────────
+//
+// A Non-server is never offered anything, and the pickers already hide them.
+// This is the wall behind the pickers: a take, an invitation or a settlement
+// that names one anyway is refused — editor or not, since it is not a rule
+// about the roster.
+
+test('a Person marked as not serving is refused, editor or not', () => {
+    const hal = Object.assign({}, carl, { doesNotServe: true });
+    assert.equal(ask({ person: hal }).reason, Cover.REASONS.DOES_NOT_SERVE);
+    assert.equal(ask({ person: hal, asEditor: true }).permitted, false);
+});
+
+test('carrying a tag the church marked as not serving refuses them', () => {
+    const verdict = ask({
+        context: { people: EVERYONE, assigned: [], assignedElsewhere: [], awayPersonIds: [],
+            nonServing: { tagIds: ['kids-cleared'], groupIds: [] } },
+    });
+    assert.equal(verdict.reason, Cover.REASONS.DOES_NOT_SERVE);
+});
+
+test('belonging to a group the church marked as not serving refuses them', () => {
+    const verdict = ask({
+        context: { people: EVERYONE, assigned: [], assignedElsewhere: [], awayPersonIds: [],
+            nonServing: { tagIds: [], groupIds: ['g-young'] },
+            groups: [{ id: 'g-young', memberIds: [carl.id] }] },
+    });
+    assert.equal(verdict.reason, Cover.REASONS.DOES_NOT_SERVE);
+});
+
+test('rulesVerdictFor judges the Role without the rung — for an invitee with no account', () => {
+    // No rank at all: verdictFor refuses at the rung, rulesVerdictFor does not ask.
+    assert.equal(ask({ rank: null }).reason, Cover.REASONS.NOT_VISIBLE);
+    const spec = { rank: null, person: carl, occurrence: openEvent,
+        roleDef: kidsMinistry(), slot: eitherSlot,
+        context: { people: EVERYONE, assigned: [], assignedElsewhere: [], awayPersonIds: [] } };
+    assert.equal(Cover.rulesVerdictFor(spec).permitted, true);
+    assert.equal(Cover.rulesVerdictFor(Object.assign({}, spec, { roleDef: womenOnly })).permitted, false);
+});

@@ -432,6 +432,93 @@ suite('the writes under answering and taking', () => {
 
     // ── The rung, which never bends ──────────────────────────────────────────
 
+    // ── Another Role that day (ADR-0020) ─────────────────────────────────────
+    //
+    // Exclusive is the default, but each Role may say "yes, another Role that
+    // day". A member is refused only when one of the Roles involved says no —
+    // the same answer the editor's picker gives. The server used to treat
+    // every Role already held as saying no, whatever it was set to.
+
+    const holdingSound = async (soundAllows, ushersAllow) => {
+        await H.seedRole(db, {
+            slug: USHERS, name: 'Ushers',
+            slots: [{ id: S1 }, { id: S2 }], restrictions: [],
+            allowsAnotherRole: ushersAllow,
+        });
+        await H.seedRole(db, {
+            slug: 'sound', name: 'Sound',
+            slots: [{ id: 'sound-1' }], restrictions: [],
+            allowsAnotherRole: soundAllows,
+        });
+        await H.seedOccurrence(db, {
+            id: OCC, date: DATE, visibility: 'member', name: 'Morning Service',
+            roster: [
+                assignment(ANN, S1, 'declined'),
+                assignment(BEN, S2, 'confirmed'),
+                Object.assign(assignment(CARA, 'sound-1', 'confirmed'),
+                    { roleSlug: 'sound' }),
+            ],
+        });
+    };
+
+    test('two Roles that both allow another can be held by one member',
+        async () => {
+            await holdingSound(true, true);
+
+            const result = await take(CARA, S1);
+            assert.equal(result.ok, true, JSON.stringify(result));
+        });
+
+    test('the Role already held saying no still refuses the take', async () => {
+        await holdingSound(false, true);
+
+        const result = await take(CARA, S1);
+        assert.equal(result.ok, false);
+        assert.equal(result.reason, 'servingElsewhere');
+    });
+
+    test('the Role being taken saying no still refuses the take', async () => {
+        await holdingSound(true, false);
+
+        const result = await take(CARA, S1);
+        assert.equal(result.reason, 'servingElsewhere');
+    });
+
+    test('somebody marked as not serving cannot take a place (ADR 0086)', async () => {
+        await decline(ANN, S1);
+        await H.seedPerson(db, CARA, { doesNotServe: true });
+
+        const result = await take(CARA, S1);
+        assert.equal(result.ok, false);
+        assert.equal(result.reason, 'doesNotServe');
+    });
+
+    test('a whole tag that does not serve keeps its people off a place, read ' +
+        'from serving_settings', async () => {
+        await decline(ANN, S1);
+        await H.seedPerson(db, CARA, { tags: ['tag-little-ones'] });
+        await db.collection('serving_settings').doc('church')
+            .set({ doesNotServeTagIds: ['tag-little-ones'] });
+
+        const result = await take(CARA, S1);
+        assert.equal(result.ok, false,
+            'the setting has to reach the wall, or it hides them from pickers ' +
+            'and nothing else');
+        assert.equal(result.reason, 'doesNotServe');
+    });
+
+    test('a whole group that does not serve keeps its members off a place',
+        async () => {
+            await decline(ANN, S1);
+            await db.collection('relationship_groups').doc('g-young')
+                .set({ name: 'Young ones', memberIds: [CARA] });
+            await db.collection('serving_settings').doc('church')
+                .set({ doesNotServeGroupIds: ['g-young'] });
+
+            const result = await take(CARA, S1);
+            assert.equal(result.reason, 'doesNotServe');
+        });
+
     test('a place on an Event above the caller’s rung cannot be taken',
         async () => {
             await H.seedOccurrence(db, {

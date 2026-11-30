@@ -306,6 +306,153 @@ suite('the five ways a Trade moves', () => {
         assert.deepEqual(await tradesNow(), []);
     });
 
+    // ── The Role's own rules, before anybody is asked (ADR-0030) ─────────────
+    //
+    // Settling refuses a move the Role does not allow. An invitation or an
+    // offer that can only end there is the accident: refused when it is made,
+    // with nothing written.
+
+    const WOMEN_ONLY = [{ kind: 'anyOf', scope: 'person',
+        options: [{ conditions: [{ kind: 'sex', sex: 'female' }] }] }];
+
+    test('somebody the Role does not allow cannot be invited', async () => {
+        await H.seedRole(db, {
+            slug: 'kids', name: 'Kids Ministry',
+            slots: [{ id: 's1' }], restrictions: WOMEN_ONLY,
+        });
+        await H.seedPerson(db, SARAH, { sex: 'male' });
+
+        const result = await invite(SARAH);
+
+        assert.equal(result.ok, false);
+        assert.equal(result.reason, 'sexMismatch');
+        assert.deepEqual(await tradesNow(), []);
+    });
+
+    test('somebody marked as not serving cannot be invited (ADR 0086)', async () => {
+        await H.seedPerson(db, SARAH, { doesNotServe: true });
+
+        const result = await invite(SARAH);
+
+        assert.equal(result.ok, false);
+        assert.equal(result.reason, 'doesNotServe');
+        assert.deepEqual(await tradesNow(), []);
+    });
+
+    test('a tag the church marked as not serving stops the invitation too',
+        async () => {
+            await H.seedPerson(db, SARAH, { tags: ['tag-resting'] });
+            await db.collection('serving_settings').doc('church')
+                .set({ doesNotServeTagIds: ['tag-resting'] });
+
+            const result = await invite(SARAH);
+            assert.equal(result.reason, 'doesNotServe');
+        });
+
+    test('an uninvited offer from somebody the Role refuses is not filed',
+        async () => {
+            await H.seedRole(db, {
+                slug: 'kids', name: 'Kids Ministry',
+                slots: [{ id: 's1' }], restrictions: WOMEN_ONLY,
+            });
+            await H.seedPerson(db, SARAH, { sex: 'male' });
+
+            const result = await writes.offer(db, {
+                actorId: SARAH, assignment: KIDS, offered: [COFFEE],
+                today: TODAY, now: H.now(),
+            });
+
+            assert.equal(result.ok, false);
+            assert.equal(result.reason, 'sexMismatch');
+            assert.deepEqual(await tradesNow(), []);
+        });
+
+    test('an offer of a date in a Role the holder cannot take is refused',
+        async () => {
+            const one = await invite(SARAH);
+            await H.seedRole(db, {
+                slug: 'coffee', name: 'Coffee',
+                slots: [{ id: 's1' }], restrictions: WOMEN_ONLY,
+            });
+            await H.seedPerson(db, BOB, { sex: 'male' });
+
+            const result = await writes.offer(db, {
+                actorId: SARAH, tradeId: one.tradeId, offered: [COFFEE],
+                today: TODAY, now: H.now(),
+            });
+
+            assert.equal(result.ok, false);
+            assert.equal(result.reason, 'sexMismatch');
+            const all = await tradesNow();
+            assert.equal(all[0].state, Core.STATES.INVITED, 'still waiting on Sarah');
+        });
+
+    // ── Another Role that day (ADR-0020) ─────────────────────────────────────
+
+    const sameMorning = async (kidsAllows, coffeeAllows) => {
+        await Promise.all([
+            H.seedRole(db, { slug: 'kids', name: 'Kids Ministry',
+                slots: [{ id: 's1' }], restrictions: [], allowsAnotherRole: kidsAllows }),
+            H.seedRole(db, { slug: 'coffee', name: 'Coffee',
+                slots: [{ id: 's1' }], restrictions: [], allowsAnotherRole: coffeeAllows }),
+        ]);
+        // Sarah is on Coffee the same morning Bob wants Kids covered.
+        await H.seedOccurrence(db, {
+            id: OCC_A, date: KIDS.date, visibility: 'member', name: 'Morning Service',
+            roster: [assignment('kids', 's1', BOB, 'declined'),
+                assignment('coffee', 's1', SARAH, 'confirmed')],
+        });
+    };
+
+    test('somebody on a Role that allows another can take a place in one that does too',
+        async () => {
+            await sameMorning(true, true);
+
+            const one = await invite(SARAH);
+            assert.equal(one.ok, true, JSON.stringify(one));
+            const taken = await writes.offer(db, {
+                actorId: SARAH, tradeId: one.tradeId, offered: [],
+                today: TODAY, now: H.now(),
+            });
+            assert.equal(taken.ok, true, JSON.stringify(taken));
+            const kids = (await rosterOf(OCC_A)).find(r => r.roleSlug === 'kids');
+            assert.equal(kids.personId, SARAH);
+        });
+
+    test('either Role saying no still refuses her', async () => {
+        await sameMorning(true, false);
+        const result = await invite(SARAH);
+        assert.equal(result.ok, false);
+        assert.equal(result.reason, 'servingElsewhere');
+    });
+
+    test('a same-morning swap is not a clash — each gives up the other place',
+        async () => {
+            // Both Roles exclusive. Bob takes Coffee and leaves Kids; Sarah
+            // takes Kids and leaves Coffee. Nobody ends up holding two.
+            await sameMorning(false, false);
+            const SAME_DAY_COFFEE = { occurrenceId: OCC_A, roleSlug: 'coffee',
+                slotId: 's1', date: KIDS.date };
+
+            // She cannot simply be asked to take it — she would hold both.
+            assert.equal((await invite(SARAH)).ok, false);
+
+            const offered = await writes.offer(db, {
+                actorId: SARAH, assignment: KIDS, offered: [SAME_DAY_COFFEE],
+                today: TODAY, now: H.now(),
+            });
+            assert.equal(offered.ok, true, JSON.stringify(offered));
+
+            const result = await writes.accept(db, {
+                actorId: BOB, tradeId: offered.tradeId, chosen: SAME_DAY_COFFEE,
+                today: TODAY, now: H.now(),
+            });
+            assert.equal(result.ok, true, JSON.stringify(result));
+            const after = await rosterOf(OCC_A);
+            assert.equal(after.find(r => r.roleSlug === 'kids').personId, SARAH);
+            assert.equal(after.find(r => r.roleSlug === 'coffee').personId, BOB);
+        });
+
     // ── Unlinked invitees (MS-538 / MS-593) ──────────────────────────────────
     //
     // beforeEach seeds every named person as a member Linked User, so the
@@ -329,15 +476,16 @@ suite('the five ways a Trade moves', () => {
         async () => {
             await H.seedPerson(db, ANN);
             await H.assertUnlinked(db, ANN);
-            // Already a participant — inviting them discloses nothing.
+            // Already a participant — inviting them discloses nothing. She is
+            // on the Event without a place in another Role: one would make
+            // Kids itself refuse her (ADR-0020), which is a different test.
             await H.seedOccurrence(db, {
                 id: OCC_A, date: KIDS.date, visibility: 'member',
                 name: 'Morning Service',
-                roster: [
-                    assignment('kids', 's1', BOB, 'declined'),
-                    assignment('coffee', 's1', ANN, 'confirmed'),
-                ],
+                roster: [assignment('kids', 's1', BOB, 'declined')],
             });
+            await db.collection('event_occurrences').doc(OCC_A)
+                .update({ participantIds: [BOB, ANN] });
 
             const result = await invite(ANN);
 
@@ -620,18 +768,20 @@ suite('the five ways a Trade moves', () => {
 
     test('a settlement the Role refuses is refused server-side, and writes nothing',
         async () => {
-            // Kids now asks for a woman, and Sarah's record does not say.
+            const one = await invite(SARAH);
+            await writes.offer(db, {
+                actorId: SARAH, tradeId: one.tradeId, offered: [COFFEE],
+                today: TODAY, now: H.now(),
+            });
+
+            // Kids gains a rule while the offer sits: it now asks for a woman,
+            // and Sarah's record does not say. Asking and offering were both
+            // legal when they happened; settling is judged as things stand.
             await H.seedRole(db, {
                 slug: 'kids', name: 'Kids Ministry',
                 slots: [{ id: 's1' }],
                 restrictions: [{ kind: 'anyOf', scope: 'person',
                     options: [{ conditions: [{ kind: 'sex', sex: 'female' }] }] }],
-            });
-
-            const one = await invite(SARAH);
-            await writes.offer(db, {
-                actorId: SARAH, tradeId: one.tradeId, offered: [COFFEE],
-                today: TODAY, now: H.now(),
             });
 
             const result = await writes.accept(db, {
