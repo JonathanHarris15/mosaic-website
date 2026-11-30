@@ -1520,6 +1520,52 @@
         }
     }
 
+    // Write one liturgy patch (EventsOccurrenceCore.liturgyPatch / liturgyChanges)
+    // onto a Sunday's service record (MS-831) — the same fields the Order of
+    // Service writes and the booklet prints. Nothing else on the document moves.
+    //
+    // `update`, not `set(merge)`: an update reads `carriedBy.<key>` as a path,
+    // so one prayer leader changes and the others stay; set(merge) would store
+    // the dotted name as a field of its own (ADR-0034). A Sunday with no
+    // document yet has nothing to update, so that one takes the nested shape
+    // through set(merge) — the same fallback the Order of Service save uses.
+    //
+    // A Sunday still ahead is stamped `involvementDeferred`, so its serve
+    // records are paid the night it passes (ADR-0018 §1). A past Sunday is
+    // left as it stands: stamping one would make the job write a second set
+    // beside records it already has.
+    //
+    //   options.today      — 'YYYY-MM-DD', the church's today
+    //   options.FieldValue — firestore FieldValue (the browser's by default)
+    /** @param {any} db @param {string} date @param {Record<string, any>} patch @param {any=} options */
+    async function saveLiturgy(db, date, patch, options) {
+        const o = options || {};
+        const paths = Object.keys(patch || {});
+        if (!paths.length) return false;
+        const FieldValue = o.FieldValue
+            || (typeof firebase !== 'undefined' ? firebase.firestore.FieldValue : null);
+        /** @type {Record<string, any>} */
+        const extra = {};
+        if (FieldValue) extra.updatedAt = FieldValue.serverTimestamp();
+        if (o.today && !(String(date) < String(o.today))) extra.involvementDeferred = true;
+
+        /** @type {Record<string, any>} */
+        const update = {};
+        paths.forEach(path => {
+            update[path] = (patch[path] === null && FieldValue) ? FieldValue.delete() : patch[path];
+        });
+
+        const ref = db.collection('services').doc(String(date));
+        try {
+            await ref.update(Object.assign(update, extra));
+        } catch (e) {
+            const code = e && /** @type {any} */ (e).code;
+            if (code !== 'not-found' && code !== 5) throw e;
+            await ref.set(Object.assign(Core.nestedLiturgyPatch(patch), extra), { merge: true });
+        }
+        return true;
+    }
+
     // ── Managing a series ────────────────────────────────────────────────────
     //
     // MS-13 built this model — a locked series carrying locked Roles, and a
@@ -2143,6 +2189,7 @@
         setSeriesColour,
         loadSeries,
         loadLiturgicalHolders,
+        saveLiturgy,
         loadSundayRoster,
         loadRoleDefinitions,
         loadServices,
