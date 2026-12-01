@@ -269,3 +269,51 @@ test('with nothing named it opens where an answer is wanted, places before swaps
 test('with nothing wanting you it opens on what you are down for', () => {
     assert.strictEqual(Commitments.openingTab({}), 'scheduled');
 });
+
+// ── What else you have that day (asked to cover) ─────────────────────────────
+//
+// Somebody asks you to take their place on the 20th. Before you answer, the
+// card says what you already have on the 20th — a place in any state, or that
+// you said you would be away — so you are not left working it out from memory.
+
+const SAME_DAY = '2026-12-20';
+const theirPlace = { date: SAME_DAY, occurrenceId: 'occ-20' };
+const mine = (/** @type {*} */ extra = {}) => Object.assign({
+    date: SAME_DAY, occurrenceId: 'occ-20-evening', eventName: 'Evening Prayer',
+    roleName: 'Setup & Teardown', state: Core.STATES.CONFIRMED, liturgical: false,
+}, extra);
+const lines = (/** @type {*} */ over) => Commitments.alsoThatDay(Object.assign({}, theirPlace, over))
+    .map((/** @type {*} */ l) => l.text);
+
+test('nothing that day says nothing', () => {
+    assert.deepStrictEqual(lines({ commitments: [mine({ date: '2026-12-13' })], away: false }), []);
+});
+
+test('each state of a place you hold that day reads in your own words', () => {
+    assert.deepStrictEqual(lines({ commitments: [mine()] }),
+        ['You confirmed Setup & Teardown at Evening Prayer that day.']);
+    assert.deepStrictEqual(lines({ commitments: [mine({ state: Core.STATES.PENDING })] }),
+        ['You have Setup & Teardown at Evening Prayer that day, not confirmed yet.']);
+    assert.deepStrictEqual(lines({ commitments: [mine({ state: Core.STATES.DECLINED })] }),
+        ['You declined Setup & Teardown at Evening Prayer that day.']);
+});
+
+test('a place on the very same Event says so rather than naming it', () => {
+    assert.deepStrictEqual(lines({ commitments: [mine({ occurrenceId: 'occ-20' })] }),
+        ['You confirmed Setup & Teardown at this same Event.']);
+});
+
+test('a liturgical Role reads as being on the booklet', () => {
+    assert.deepStrictEqual(lines({
+        commitments: [mine({ roleName: 'Preacher', state: null, liturgical: true, eventName: 'Sunday Service' })],
+    }), ['You are on the booklet as Preacher at Sunday Service that day.']);
+});
+
+test('being away comes first, then every place that day', () => {
+    const out = Commitments.alsoThatDay(Object.assign({}, theirPlace, {
+        away: true,
+        commitments: [mine(), mine({ roleName: 'Coffee', state: Core.STATES.PENDING })],
+    }));
+    assert.deepStrictEqual(out.map(l => l.kind), ['away', 'confirmed', 'pending']);
+    assert.strictEqual(out[0].text, 'You marked yourself away that day.');
+});

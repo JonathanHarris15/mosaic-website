@@ -186,8 +186,9 @@ window.RolesManager = () => ({
     // would fail its rule — it does not return fewer rows.
     async loadAllSeries() {
         try {
-            const rank = AccessCore.permissionLevelOf(this.account || this.currentPermissionLevel);
-            const all = await EventsStore.loadVisibleSeries(db, { rank: rank });
+            const W = /** @type {*} */ (window);
+            const rank = W.AccessCore.permissionLevelOf(this.account || this.currentPermissionLevel);
+            const all = await W.EventsStore.loadVisibleSeries(db, { rank: rank });
             this.allSeries = all.filter(s => Array.isArray(s.roleSlugs));
             this.seriesUnreadable = false;
         } catch (e) {
