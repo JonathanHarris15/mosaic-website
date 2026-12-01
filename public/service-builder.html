@@ -1799,6 +1799,12 @@
     <script src="printable-live.js"></script>
     <script src="printable-export-core.js"></script>
     <script src="printable-pdf.js"></script>
+    <!-- calendar-event.js reads who is away before anybody is placed on this
+         Sunday. Left out, its picker believed nobody was ever away and its
+         roster never warned — which is how somebody came to be put on a Sunday
+         they had marked (Dec 2026). -->
+    <script src="away-core.js"></script>
+    <script src="away-store.js"></script>
     <script src="calendar-event.js"></script>
 
     <!-- Fills the data-roles-panel placeholders. Must run AFTER them and BEFORE

@@ -150,7 +150,9 @@ function publishedBy(stripped) {
 function isOptional(src, name) {
     const forms = [
         new RegExp('typeof\\s+(?:window\\.|global(?:This)?\\.)?' + name + '\\s*[!=]=='),
-        new RegExp('(?:window|global(?:This)?)\\.' + name + '\\s*(?:&&|\\|\\||\\?)')
+        new RegExp('(?:window|global(?:This)?)\\.' + name + '\\s*(?:&&|\\|\\||\\?)'),
+        // `if (window.Name)` / `if (!window.Name)` — auth.js reads its cache so.
+        new RegExp('if\\s*\\(\\s*!?\\s*(?:window|global(?:This)?)\\.' + name + '\\s*\\)')
     ];
     return forms.some(re => re.test(src));
 }
@@ -176,11 +178,16 @@ function referencesOf(file, src, definedBy) {
         note(definedBy.get(m[1]), { name: m[1], binds: 'load', optional: isOptional(src, m[1]) });
     }
 
-    // Spelling 3 — a bare use, which runs after every script has loaded.
+    // Spelling 3 — a use inside a function, which runs after every script
+    // has loaded. Bare (`AwayStore.x`) OR through the global object
+    // (`window.AwayStore.x`). The second form used to be invisible here, and
+    // that is how the Order of Service shipped without away-store.js: its
+    // picker read `window.AwayStore.loadStretchesOn`, this guard saw nothing,
+    // and somebody was placed on a Sunday they had marked away (Dec 2026).
     for (const name of definedBy.keys()) {
         const owner = definedBy.get(name);
         if (owner === file || found.has(owner)) continue;
-        const use = new RegExp('(?:^|[^\\w.$])' + name + '\\s*\\.');
+        const use = new RegExp('(?:(?:^|[^\\w.$])|(?:^|[^\\w.$])(?:window|global(?:This)?)\\.)' + name + '\\s*\\.');
         if (!use.test(src)) continue;
         note(owner, { name, binds: 'deferred', optional: isOptional(src, name) });
     }
@@ -307,6 +314,32 @@ test('breakage A — a bare deferred read with no <script> tag turns it red', ()
     assert.deepEqual(
         { page: missing[0].page, script: missing[0].script, module: missing[0].module },
         { page: 'p.html', script: 'page.js', module: 'alpha-core.js' });
+});
+
+test('breakage A2 — a read through window.Name.member with no <script> tag turns it red', () => {
+    // The spelling the Event module used for Away. Not a capture (no `const`),
+    // not bare (a dot before the name) — so it fell between spellings 2 and 3.
+    const { missing } = analyse({
+        js: {
+            'alpha-core.js': CORE,
+            'page.js': '(function () { async function load() { await window.AlphaCore.run(); } })();'
+        },
+        html: { 'p.html': '<script src="page.js"></script>' }
+    });
+
+    assert.equal(missing.length, 1);
+    assert.equal(missing[0].module, 'alpha-core.js');
+});
+
+test('a guarded window.Name.member read is still an optional neighbour', () => {
+    const { missing } = analyse({
+        js: {
+            'alpha-core.js': CORE,
+            'page.js': '(function () { function f() { if (window.AlphaCore && window.AlphaCore.run) window.AlphaCore.run(); } })();'
+        },
+        html: { 'p.html': '<script src="page.js"></script>' }
+    });
+    assert.equal(missing.length, 0);
 });
 
 test('breakage B — a load-time capture before its module turns it red', () => {

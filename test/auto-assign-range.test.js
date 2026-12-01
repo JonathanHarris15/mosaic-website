@@ -75,6 +75,7 @@ function options(over) {
         liturgicalHoldersFor: () => [],
         relationships: [],
         groups: [],
+        awayOn: () => [],   // nobody away — said, never assumed
     }, over || {});
 }
 

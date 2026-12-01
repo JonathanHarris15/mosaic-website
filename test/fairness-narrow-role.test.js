@@ -92,6 +92,7 @@ function options(over) {
         intensityOf: () => 1,
         liturgicalSlugs: [],
         liturgicalHoldersFor: () => [],
+        awayOn: () => [],   // nobody away — said, never assumed
         relationships: [],
         groups: [],
     }, over || {});

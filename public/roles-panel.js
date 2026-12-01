@@ -155,6 +155,10 @@
                                                         class="material-symbols-outlined text-[16px] text-on-surface-variant hover:text-error cal-focus rounded"
                                                         title="Take them off">close</button>
                                             </div>
+                                            <p x-show="liturgyPlaceWarning(p)" class="text-[11.5px] text-error flex items-start gap-1">
+                                                <span class="material-symbols-outlined text-[13px] mt-px">warning</span>
+                                                <span x-text="liturgyPlaceWarning(p)"></span>
+                                            </p>
                                         </template>
                                         <button type="button" x-show="row.canAdd && canEditLiturgy"
                                                 @click="openLiturgyPicker({ roleSlug: row.slug, index: row.addIndex, label: '' })"
@@ -536,6 +540,12 @@
                         <span class="text-[12px] text-on-surface-variant">Only the free ones</span>
                     </label>
                 </div>
+                <!-- Said, never left silent: a picker that could not read who is
+                     away and shows nobody as away is lying by omission. -->
+                <p x-show="awayUnknown" class="mt-2 flex items-center gap-1 text-[12.5px] text-error">
+                    <span class="material-symbols-outlined text-[15px]">warning</span>
+                    <span>Couldn't check who has said they're away. Check with people before placing them.</span>
+                </p>
             </div>
 
             <div class="max-h-[45vh] overflow-y-auto">

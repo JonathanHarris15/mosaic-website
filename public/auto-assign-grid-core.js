@@ -328,7 +328,18 @@
             const spent = {};
 
             rows.forEach((/** @type {any} */ row) => {
-                if (row.kind === 'liturgy') return;
+                // A liturgy place is not a Servant place: an empty one is not
+                // counted, and its holder is not tired. But a WARNING on it —
+                // somebody in the pulpit on a Sunday they said they are away,
+                // or double-booked — is a problem the editor has to look at
+                // before accepting, like any other (Dec 2026).
+                if (row.kind === 'liturgy') {
+                    const lit = row.cells[index];
+                    ((lit && lit.places) || []).forEach((/** @type {any} */ place) => {
+                        if (place.filled && place.card && place.card.warning) problems++;
+                    });
+                    return;
+                }
                 const cell = row.cells[index];
                 if (!cell || !cell.applicable) return;
                 cell.places.forEach((/** @type {any} */ place) => {

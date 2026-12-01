@@ -182,6 +182,9 @@ function calendarPage() {
         // decides; this gathers the Sunday's roster on demand, once per date.
         sundayRosters: /** @type {Object<string, Array<any>>} */ ({}),
         roleDefinitions: /** @type {Array<any>} */ ([]),
+        // Who said they will not be here, per Sunday, read alongside the roster
+        // (Dec 2026). `false` means the read failed and the picker says so.
+        sundayAway: /** @type {Object<string, Array<any> | false>} */ ({}),
 
         /** @param {string} dateKey */
         async loadClashContext(dateKey) {
@@ -189,9 +192,42 @@ function calendarPage() {
                 window.EventsStore.loadRoleDefinitions(db)
                     .then((/** @type {Array<any>} */ defs) => { this.roleDefinitions = defs; });
             }
+            if (!(dateKey in this.sundayAway)) this.loadSundayAway(dateKey);
             if (this.sundayRosters[dateKey]) return;
             const roster = await window.EventsStore.loadSundayRoster(db, dateKey);
             this.sundayRosters = Object.assign({}, this.sundayRosters, { [dateKey]: roster });
+        },
+
+        // A liturgical Role is only ever set by hand, so this is what tells
+        // the editor before they put somebody in the pulpit who said they are
+        // away. A failed read is remembered as `false` and said in the picker,
+        // never left quiet — quiet reads as "nobody is away".
+        /** @param {string} dateKey */
+        async loadSundayAway(dateKey) {
+            /** @type {Array<any> | false} */
+            let stretches;
+            try {
+                stretches = await window.AwayStore.loadStretchesOn(db, dateKey);
+            } catch (e) {
+                console.error('Away load failed:', e);
+                stretches = false;
+            }
+            this.sundayAway = Object.assign({}, this.sundayAway, { [dateKey]: stretches });
+        },
+
+        // "Tony said they're away", or null, for the Sunday the picker is on.
+        /** @param {string} personId @return {?string} */
+        awayNoteFor(personId) {
+            const list = this.sundayAway[this.selectorDateKey];
+            if (list === false) return "Couldn't check who is away";
+            const stretch = (list || []).find((/** @type {any} */ s) => s && s.personId === personId);
+            if (!stretch) return null;
+            const registry = /** @type {Array<any>} */ (this.peopleRegistry || []);
+            const subject = registry.find(p => p && p.id === personId) || null;
+            const author = stretch.authorPersonId
+                ? registry.find(p => p && p.id === stretch.authorPersonId) || { name: stretch.authorName || '' }
+                : null;
+            return window.AwayCore.awayNote(stretch, subject, author);
         },
 
         // "Already on Sound desk" / "Already Preacher" for putting `personId`
@@ -212,7 +248,7 @@ function calendarPage() {
             return window.EventsOccurrenceCore.clashSentence(clashes, (/** @type {string} */ slug) => {
                 const def = window.RolesCore.roleBySlug(slug, this.roleDefinitions);
                 return (def && def.name) || slug;
-            });
+            }, this.awayNoteFor(personId));
         },
         
         // One field, one write, nothing else. See the guard in

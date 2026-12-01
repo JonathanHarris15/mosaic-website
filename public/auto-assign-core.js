@@ -150,8 +150,9 @@
     // an unfilled place can name it, where being Out simply removes the person
     // from the pool. The solve seats only eligible people, so neither can ever
     // be drafted over — but only one of them is a claim about the person.
+    // Required — `assertReady` refuses a solve without it.
     function awayOn(o, date) {
-        return (typeof o.awayOn === 'function' ? o.awayOn(date) : []) || [];
+        return o.awayOn(date) || [];
     }
 
     const excluding = (list, out, idOf) => (
@@ -300,6 +301,18 @@
             throw new Error(
                 'AutoAssignCore needs options.windowSize — use ' +
                 'EventsCore.fairnessWindowOf(series), which owns the default.'
+            );
+        }
+        // ⚠ NOT KNOWING WHO IS AWAY IS NOT THE SAME AS NOBODY BEING AWAY.
+        // This used to be optional, and a caller that forgot it got a draft
+        // that seated people over their own word without a murmur (Dec 2026:
+        // somebody away on the 13th was put on that Sunday). The rule is
+        // absolute to the machine (ADR-0023 §3), so the machine refuses to run
+        // without an answer — `() => []` if nobody is away, said on purpose.
+        if (typeof o.awayOn !== 'function') {
+            throw new Error(
+                'AutoAssignCore needs options.awayOn — who said they are away ' +
+                'on each date. A draft never assumes nobody is.'
             );
         }
     }
