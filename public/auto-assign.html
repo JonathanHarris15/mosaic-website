@@ -96,6 +96,12 @@
            shouting — a warm tint and a gold hairline, not a red box. */
         .aa-card-spent { background: rgba(184,155,106,.10); border-color: var(--gold); }
         .aa-card-warn { background: rgba(168,70,62,.06); border-color: var(--error); }
+        /* Somebody who said no and is still down for it. Amber, the Calendar's
+           "places to fill" colour, never the error red: it is a place waiting on
+           cover, not a rule broken. */
+        .aa-card-declined { background: color-mix(in srgb, var(--warning-container) 55%, transparent); border-color: var(--warning); }
+        .aa-declined-note { color: var(--on-warning-container); }
+        .aa-dot-declined { background: var(--warning); }
 
         .aa-empty {
             border: 1px dashed var(--outline-variant);
@@ -602,6 +608,8 @@
                                 <span class="flex items-center gap-[3px] h-[6px]">
                                     <span x-show="col.empty" class="aa-dot bg-outline"
                                           :title="col.empty + ' still empty'"></span>
+                                    <span x-show="col.declined" class="aa-dot aa-dot-declined"
+                                          :title="col.declined + ' declined, waiting on cover'"></span>
                                     <span x-show="col.spent" class="aa-dot bg-gold"
                                           :title="col.spent + ' over budget'"></span>
                                     <span x-show="col.problems" class="aa-dot bg-error"
@@ -652,8 +660,9 @@
                                                            hover:text-primary aa-motion aa-focus rounded shrink-0">refresh</button>
                                         </div>
                                         <span class="text-[11px] text-on-surface-variant"
-                                              x-show="col.empty || col.problems"
+                                              x-show="col.empty || col.declined || col.problems"
                                               x-text="[col.empty ? col.empty + ' empty' : '',
+                                                       col.declined ? col.declined + ' declined' : '',
                                                        col.problems ? col.problems + ' to fix' : '']
                                                       .filter(Boolean).join(' · ')"></span>
                                         <!-- Balanced against a Sunday that no longer exists.
@@ -814,7 +823,8 @@
                                                                  :class="[
                                                                      isSelected(cell.date, place) ? 'aa-picked' : '',
                                                                      place.card.warning ? 'aa-card-warn'
-                                                                         : (place.card.spent ? 'aa-card-spent' : ''),
+                                                                         : (place.card.declined ? 'aa-card-declined'
+                                                                         : (place.card.spent ? 'aa-card-spent' : '')),
                                                                      dragging && dragging.personId === place.card.personId
                                                                          ? 'aa-lifting' : '']">
                                                                 <div class="flex items-center gap-2">
@@ -847,6 +857,17 @@
                                                                     <span class="text-[9.5px] text-on-surface-variant tabular-nums shrink-0"
                                                                           x-text="place.card.load + '/' + place.card.budget"></span>
                                                                 </div>
+
+                                                                <!-- They said no, and it is still theirs until
+                                                                     somebody takes it (CONTEXT: Cover). Dropping
+                                                                     somebody on it takes them off and asks the
+                                                                     new person. -->
+                                                                <p x-show="place.card.declined"
+                                                                   class="aa-declined-note mt-1 text-[10.5px] leading-snug flex items-center gap-1"
+                                                                   title="They said no, but it is theirs until somebody takes it. Drop someone here to give it to them instead.">
+                                                                    <span class="material-symbols-outlined text-[13px]">do_not_disturb_on</span>
+                                                                    Declined · looking for cover
+                                                                </p>
 
                                                                 <p x-show="place.card.warning"
                                                                    class="mt-1 text-[10.5px] text-error leading-snug"
@@ -1322,6 +1343,9 @@
                     <!-- Quiet at zero: a clean draft should feel clean. -->
                     <span x-show="tally.empty" class="text-[13px] text-on-surface">
                         <span x-text="tally.empty"></span> still empty
+                    </span>
+                    <span x-show="tally.declined" class="aa-declined-note text-[13px]">
+                        <span x-text="tally.declined"></span> declined
                     </span>
                     <button type="button" x-show="problemCount" @click="goToProblems()"
                             class="text-[13px] text-error underline underline-offset-2 aa-focus rounded shrink-0">

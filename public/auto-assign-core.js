@@ -43,8 +43,9 @@
     'use strict';
 
     // What to do with places on dates in the range that already have somebody
-    // in them. Confirmed is never touched by any of the three, and Declined
-    // always reads as an empty place — so all three are really about Pending.
+    // in them. Confirmed and Declined are never touched by any of the three —
+    // a decline is still its holder's place until somebody takes it — so all
+    // three are really about Pending.
     const CHOICES = Object.freeze({
         KEEP: 'keep',           // fill around what is there
         REPLACE: 'replace',     // draw those places again
@@ -68,9 +69,13 @@
     // `metadata` is carried because a one-off Role's intensity is resolved
     // through it — every one-off shares the reserved `one_off` slug, so the
     // record is the only thing that can tell two of them apart.
+    //
+    // A Declined seat is never history, even while it is held: nobody served,
+    // and resting somebody for a job they turned down is wrong.
     function historyFrom(seats, date, seriesId) {
         return (seats || [])
-            .filter(seat => seat && seat.personId && seat.roleSlug)
+            .filter(seat => seat && seat.personId && seat.roleSlug &&
+                seat.state !== STATES.DECLINED)
             .map(seat => ({
                 personId: seat.personId,
                 type: seat.roleSlug,
@@ -80,25 +85,28 @@
             }));
     }
 
-    // Assignments already on a date, as history. A Declined assignment is left
-    // out: nobody served, and treating it as history would rest somebody for a
-    // job they turned down.
+    // Assignments already on a date, as history. A Declined one is left out,
+    // by `historyFrom`, for the reason given there.
     function carriedHistory(assignments, date, seriesId) {
-        const counted = (assignments || []).filter(a => (
-            a && a.personId && a.state !== STATES.DECLINED
-        ));
-        return historyFrom(counted, date, seriesId);
+        return historyFrom(assignments, date, seriesId);
     }
 
     // ── Which places are already taken ────────────────────────────────────────
 
-    // A Declined assignment holds nothing — its place goes back on offer, which
-    // is what "flagged for reassignment" means (ADR-0018 §5). Confirmed always
-    // holds. Pending holds only when the editor said to keep it.
+    // Confirmed always holds. Pending holds only when the editor said to keep it.
+    //
+    // ⚠ DECLINED HOLDS TOO, under every choice. Declining asks for cover; it does
+    // not hand the place to an editor, and until somebody takes it the place is
+    // still the decliner's (CONTEXT: Cover). The draft shows them in it, saying
+    // they said no, and only the editor's own hand puts somebody else there —
+    // which takes them off and asks the new person. It used to read as an empty
+    // place: the solve filled it unasked, and accepting a draft that left it
+    // empty deleted the decline, the cover request with it, and told the
+    // decliner an admin had taken them off.
     function heldSeats(assignments, choice) {
         return (assignments || []).filter(a => {
             if (!a || !a.personId || !a.roleSlug) return false;
-            if (a.state === STATES.DECLINED) return false;
+            if (a.state === STATES.DECLINED) return true;
             if (a.state === STATES.CONFIRMED) return true;
             return choice !== CHOICES.REPLACE;
         });
@@ -260,7 +268,8 @@
         const choice = o.choice || CHOICES.KEEP;
 
         // Left out: the date keeps exactly what it had and is not drafted. It
-        // still counts as history, because those people are still serving.
+        // still counts as history, because those people are still serving
+        // (all but a decliner, whom `historyFrom` leaves out).
         if (choice === CHOICES.LEAVE_OUT && existing.length) {
             const kept = excluding(
                 heldSeats(existing, CHOICES.KEEP), outOn(o, date), a => a.personId

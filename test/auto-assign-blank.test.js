@@ -148,13 +148,14 @@ test('somebody who said yes stays whatever the choice is', () => {
     assert.deepEqual(result.dates[1].seats.map(s => s.personId), ['ann']);
 });
 
-test('a declined place reads as empty, not as somebody sitting in it', () => {
+test('a declined place keeps the decliner in it, flagged', () => {
     const result = AutoAssign.blank(options({
         existing: { '2026-10-11': [assignment('coffee', 's1', 'ann', 'declined')] },
     }));
 
-    assert.equal(result.dates[1].seats.length, 0);
-    assert.equal(result.dates[1].gaps.length, 3);
+    assert.deepEqual(result.dates[1].seats.map(s => [s.personId, s.state]), [['ann', 'declined']],
+        'declining asks for cover; until somebody takes it the place is still theirs');
+    assert.equal(result.dates[1].gaps.length, 2, 'so their place is not also offered as empty');
 });
 
 test('leave out still means the date is not touched at all', () => {

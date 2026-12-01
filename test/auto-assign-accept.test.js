@@ -177,6 +177,45 @@ test('a kept Confirmed seat stays Confirmed', async () => {
         'accepting a draft must not un-say somebody\'s yes');
 });
 
+// A decline is the decliner's own word, and often a quiet request for cover
+// only the people they invite can see. Accepting a draft that kept them must
+// leave that row exactly as it was — rewriting it as the editor's would lose
+// `quiet`, and lose who said no.
+test('a kept Declined seat is left exactly as the decliner left it', async () => {
+    const date = '2026-10-04';
+    const row = {
+        personId: 'ann', roleSlug: 'setup', slotId: 's1', oneOffId: null, label: null,
+        state: Core.STATES.DECLINED, quiet: true,
+        stateSetBy: 'ann', stateSetAt: '2026-09-30T09:00:00Z',
+    };
+    const db = fakeDb();
+    db._rosters[String(idFor(date))] = { setup__s1__ann: row };
+
+    await accept(db, draftOf([{
+        date: date,
+        seats: [seat('setup', 's1', 'ann', { held: true, state: Core.STATES.DECLINED })],
+    }]));
+
+    assert.deepEqual(rosterFor(db, date), [row]);
+});
+
+test('drafting somebody over a decline takes the decliner off and asks the new person', async () => {
+    const date = '2026-10-04';
+    const db = fakeDb();
+    db._rosters[String(idFor(date))] = {
+        setup__s1__ann: {
+            personId: 'ann', roleSlug: 'setup', slotId: 's1',
+            state: Core.STATES.DECLINED, stateSetBy: 'ann', stateSetAt: '2026-09-30T09:00:00Z',
+        },
+    };
+
+    await accept(db, draftOf([{ date: date, seats: [seat('setup', 's1', 'ben')] }]));
+
+    const roster = rosterFor(db, date);
+    assert.deepEqual(roster.map(r => [r.personId, r.state]), [['ben', Core.STATES.PENDING]],
+        'the new person is asked; the decliner is off it');
+});
+
 test('an occurrence document is created for a date that had none', async () => {
     const db = fakeDb();
     assert.equal(db._docs[idFor('2026-10-04')], undefined);

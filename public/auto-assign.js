@@ -500,13 +500,12 @@
                 ];
             },
 
-            // Whatever the choice, a Confirmed assignment is never touched and a
-            // Declined one always reads as an empty place. Said out loud,
-            // because all three options otherwise look more destructive than
-            // they are.
+            // Whatever the choice, a Confirmed or Declined assignment is never
+            // touched. Said out loud, because all three options otherwise look
+            // more destructive than they are.
             get choiceFootnote() {
                 return 'Anyone who has already said yes stays put, whichever you pick. ' +
-                    'Anyone who said no has their place offered to somebody else.';
+                    'So does anyone who said no, marked declined until you drop somebody on them.';
             },
 
             // ── Drafting ─────────────────────────────────────────────────────
@@ -2193,9 +2192,10 @@
                         places += cell.places.length;
                     });
                 });
-                cols.forEach(col => { empty += col.empty; });
+                let declined = 0;
+                cols.forEach(col => { empty += col.empty; declined += col.declined || 0; });
 
-                return { dates: cols.length, places: places, empty: empty };
+                return { dates: cols.length, places: places, empty: empty, declined: declined };
             },
 
             // ── Warnings, and getting to them ────────────────────────────────
