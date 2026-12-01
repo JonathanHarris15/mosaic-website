@@ -188,16 +188,36 @@ test('a Confirmed assignment in the range counts as history for later dates', ()
         'and the date after it knows they served');
 });
 
-test('a Declined assignment is not history and its place is offered again', () => {
+// Declining asks for cover; it does not hand the place to an editor (CONTEXT:
+// Cover). Until somebody takes it, the place is still the decliner's — so the
+// draft shows them in it, and only the editor's own hand puts somebody else
+// there. Before this, the draft read a decline as an empty place, filled it,
+// and accepting wiped the decline — and the decliner's cover request with it.
+test('a Declined assignment keeps its place, under any choice', () => {
+    Object.values(AutoAssign.CHOICES).forEach(choice => {
+        const result = AutoAssign.draft(options({
+            dates: RANGE.slice(0, 1),
+            choice: choice,
+            existing: { [RANGE[0]]: [held('coffee', 's1', 'ann', 'declined')] },
+        }));
+
+        const day = result.dates[0];
+        assert.deepEqual(whoIsOn(result, 0), ['ann'],
+            choice + ': the decliner is still down for it until somebody takes it');
+        assert.equal(day.seats[0].held, true);
+        assert.equal(day.seats[0].state, 'declined', choice + ': and the draft says they said no');
+    });
+});
+
+test('a Declined place is never history, even while it is held', () => {
     const result = AutoAssign.draft(options({
-        dates: RANGE.slice(0, 1),
+        dates: RANGE.slice(0, 2),
         existing: { [RANGE[0]]: [held('coffee', 's1', 'ann', 'declined')] },
     }));
+    const records = AutoAssign.historyFrom(result.dates[0].seats, RANGE[0], SERIES);
 
-    const day = result.dates[0];
-    assert.equal(day.seats.length, 1, 'the declined place is filled by somebody else');
-    assert.notEqual(day.seats[0].personId, 'ann',
-        'a decline never becomes serving, and never holds the place');
+    assert.deepEqual(records, [],
+        'nobody served, and resting somebody for a job they turned down is wrong');
 });
 
 test('a Confirmed assignment is never replaced, under any choice', () => {

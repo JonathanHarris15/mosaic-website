@@ -1900,16 +1900,22 @@
             const id = Core.occurrenceId(o.seriesId, day.date);
             const existing = await occurrenceRef(db, id).collection(ROSTER).get();
 
-            const kept = existing.docs
-                .map(doc => doc.data())
-                .filter(a => a && owned.indexOf(a.roleSlug) === -1);
+            /** @type {any[]} */
+            const rows = existing.docs.map(doc => doc.data()).filter(Boolean);
+            const kept = rows.filter(row => owned.indexOf(row.roleSlug) === -1);
+            const asItWas = new Map(rows.map(row => [rosterId(row), row]));
 
             const drafted = (day.seats || [])
                 .filter(seat => seat && seat.personId && seat.roleSlug)
                 .map(seat => {
+                    // A kept seat is the row as it already stands — its state,
+                    // who set it, and a decline's `quiet` — so it is not written
+                    // at all. Rebuilding it as the editor's would lose a quiet
+                    // request for cover and who said yes or no. Only a newly
+                    // drafted seat starts Pending.
+                    const was = seat.held ? asItWas.get(rosterId(seat)) : null;
+                    if (was) return was;
                     const fresh = Core.newAssignment(seat, o.actor);
-                    // A kept seat keeps its own state and who set it; only a
-                    // newly drafted one starts Pending.
                     return seat.held && seat.state
                         ? Object.assign(fresh, { state: seat.state })
                         : fresh;

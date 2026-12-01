@@ -97,6 +97,9 @@
             recencyLabel: recencyLabel(recency, budget),
             held: !!seat.held,
             state: seat.state || null,
+            // They said no, and nobody has taken it yet — so it is still theirs,
+            // and the editor may put somebody else in it (CONTEXT: Cover).
+            declined: seat.state === 'declined',
             warning: warning
                 ? o.reasonText(warning, { date: date, roleSlug: roleSlug, slotId: seat.slotId })
                 : null,
@@ -325,6 +328,10 @@
         return o.dates.map((/** @type {any} */ day, /** @type {any} */ index) => {
             let empty = 0;
             let problems = 0;
+            // Its own count: not empty (somebody holds it) and not a problem
+            // (accepting with it standing is a real answer), but worth seeing
+            // from six columns away.
+            let declined = 0;
             const spent = {};
 
             rows.forEach((/** @type {any} */ row) => {
@@ -344,6 +351,7 @@
                 if (!cell || !cell.applicable) return;
                 cell.places.forEach((/** @type {any} */ place) => {
                     if (!place.filled) { empty++; return; }
+                    if (place.card.declined) declined++;
                     if (place.card.warning) problems++;
                     if (place.card.spent) spent[place.card.personId] = true;
                 });
@@ -359,6 +367,7 @@
                 // is down for two jobs is one tired person, not two.
                 spent: Object.keys(spent).length,
                 problems: problems,
+                declined: declined,
             };
         });
     }

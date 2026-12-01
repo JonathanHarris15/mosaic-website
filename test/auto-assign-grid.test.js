@@ -264,9 +264,30 @@ test('each date gets a tick counting empty places, tired people and problems', (
 
     assert.deepEqual(grid.columns[0], {
         date: '2026-10-04', index: 0, label: 'the 2026-10-04', skipped: false,
-        empty: 1, spent: 1, problems: 1,
+        empty: 1, spent: 1, problems: 1, declined: 0,
     });
     assert.equal(grid.columns[1].empty, 3, 'nothing filled on the 11th');
+});
+
+// Somebody who declined is still down for the place until somebody takes it
+// (CONTEXT: Cover), so they are drawn in it — saying they said no, so the
+// editor can choose to put somebody else there. Not a problem: accepting with
+// it standing is a real answer, the same as leaving a place empty.
+test('a declined place shows the decliner, says so, and is counted on its own', () => {
+    const grid = Grid.gridFrom(options({
+        dates: [day('2026-10-04', [
+            { roleSlug: 'coffee', slotId: 's1', personId: 'p1', held: true, state: 'declined' },
+            { roleSlug: 'coffee', slotId: 's2', personId: 'p2', held: true, state: 'confirmed' },
+        ], [])],
+    }));
+
+    const cards = grid.roleRows[0].cells[0].places.map((/** @type {any} */ p) => p.card);
+    assert.equal(cards[0].name, 'Alice Brown', 'the decliner is still in their place');
+    assert.equal(cards[0].declined, true);
+    assert.equal(cards[1].declined, false);
+    assert.equal(grid.columns[0].declined, 1);
+    assert.equal(grid.columns[0].empty, 0, 'a declined place is not an empty one');
+    assert.equal(grid.columns[0].problems, 0, 'and not a rule broken');
 });
 
 test('one tired person doing two jobs is one tired person', () => {
