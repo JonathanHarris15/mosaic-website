@@ -491,3 +491,50 @@ test('no account outranks the Role — the reason shown is the one to act on fir
     assert.equal(found[0].selectable, false);
     assert.equal(found[0].disabledReason, Core.INVITE_NO_ACCOUNT_REASON);
 });
+
+// ── One swap per place, however many people you asked ───────────────────────
+//
+// Bob declines the 14th and asks Sarah, Ian and Josiah. That is ONE swap — one
+// place looking for somebody — not three. The page draws it as one card with a
+// line per person, and the tab counts it once.
+
+const IAN = 'person-ian';
+const JOSIAH = 'person-josiah';
+const places = (/** @type {*} */ trades, /** @type {string} */ personId) =>
+    View.byPlace(View.rowsFor(trades, { personId, today: TODAY, nameOf }));
+
+test('three asks about one place are one swap', () => {
+    const out = places([
+        trade({ id: 'a', counterpartyId: SARAH }),
+        trade({ id: 'b', counterpartyId: IAN }),
+        trade({ id: 'c', counterpartyId: JOSIAH }),
+    ], BOB);
+    assert.strictEqual(out.count, 1);
+    assert.strictEqual(out.yours.length, 0);
+    assert.strictEqual(out.theirs.length, 1);
+    assert.deepStrictEqual(out.theirs[0].rows.map((/** @type {*} */ r) => r.id), ['a', 'b', 'c']);
+    assert.strictEqual(out.theirs[0].roleName, 'Kids Ministry');
+    assert.strictEqual(out.theirs[0].date, '2026-03-14');
+});
+
+test('one of them answering puts the whole place in front of you, answer first', () => {
+    const out = places([
+        trade({ id: 'a', counterpartyId: SARAH }),
+        trade({ id: 'b', counterpartyId: IAN, state: Core.STATES.OFFERED, offered: [COFFEE] }),
+    ], BOB);
+    assert.strictEqual(out.count, 1);
+    assert.strictEqual(out.theirs.length, 0);
+    assert.deepStrictEqual(out.yours[0].rows.map((/** @type {*} */ r) => r.id), ['b', 'a']);
+    assert.strictEqual(out.yours[0].waitingOnYou, true);
+});
+
+test('somebody asking you is its own swap, and two places are two', () => {
+    const out = places([
+        trade({ id: 'a', counterpartyId: SARAH }),
+        trade({ id: 'b', counterpartyId: IAN, assignment: COFFEE }),
+        trade({ id: 'c', holderId: IAN, counterpartyId: BOB, assignment: COFFEE }),
+    ], BOB);
+    assert.strictEqual(out.count, 3);
+    assert.strictEqual(out.yours.length, 1);
+    assert.strictEqual(out.yours[0].mine, false);
+});

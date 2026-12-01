@@ -313,6 +313,59 @@
         };
     }
 
+    // ── One swap per place ───────────────────────────────────────────────────
+    //
+    // ⚠ A PLACE YOU ASKED THREE PEOPLE ABOUT IS ONE SWAP, NOT THREE. Each ask is
+    // its own Trade, but what the reader has going is one place looking for
+    // somebody. So your asks are gathered by the place they are about — one
+    // card, a line per person — and the tab counts places. An ask SENT TO you
+    // stays its own: it is somebody else's place, and each one wants its own
+    // answer.
+    //
+    // A place sits in front of you if ANY line on it waits on you; those lines
+    // come first inside it. Ended rows are news, not swaps, and stay apart —
+    // but each still counts, as it did before.
+    /**
+     * @param {*} rows what rowsFor returned
+     * @return {{yours: Array<*>, theirs: Array<*>, count: number}}
+     */
+    function byPlace(rows) {
+        const r = rows || { live: [], ended: [] };
+        /** @type {Array<*>} */
+        const groups = [];
+        /** @type {Object<string, *>} */
+        const mineByPlace = {};
+        (r.live || []).forEach((/** @type {*} */ row) => {
+            const placeKey = row.mine ? Core.assignmentKey(row.assignment) : null;
+            let group = placeKey ? mineByPlace[placeKey] : null;
+            if (!group) {
+                group = {
+                    key: placeKey ? 'place:' + placeKey : row.key,
+                    mine: row.mine,
+                    rows: [],
+                    assignment: row.assignment,
+                    date: row.date,
+                    roleName: row.roleName,
+                    eventName: row.eventName,
+                    placeLabel: row.placeLabel,
+                };
+                groups.push(group);
+                if (placeKey) mineByPlace[placeKey] = group;
+            }
+            group.rows.push(row);
+        });
+        groups.forEach(g => {
+            g.rows = g.rows.filter((/** @type {*} */ x) => x.waitingOnYou)
+                .concat(g.rows.filter((/** @type {*} */ x) => !x.waitingOnYou));
+            g.waitingOnYou = g.rows[0].waitingOnYou;
+        });
+        return {
+            yours: groups.filter(g => g.waitingOnYou),
+            theirs: groups.filter(g => !g.waitingOnYou),
+            count: groups.length + (r.ended || []).length,
+        };
+    }
+
     // How many things this person has not seen — the whole notification
     // (MS-215). Both halves count: something waiting on an answer, and something
     // that ended while they were not looking. The second is the one the first
@@ -481,6 +534,7 @@
         wordingFor,
         rowFor,
         rowsFor,
+        byPlace,
         needingYou,
         askableFrom,
         alreadyAsked,

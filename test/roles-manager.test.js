@@ -41,6 +41,7 @@ function fakeDb(seed = {}, { deny = [], failWrites = false } = {}) {
                 // rows. The shared-records rule is modelled here so an
                 // unconstrained relationship query blows up in the test exactly
                 // as it would in production.
+                /** @param {*} doc @param {*} f */
                 const matches = (doc, f) => (f.op === 'in'
                     ? f.value.includes(doc.data()[f.field])
                     : doc.data()[f.field] === f.value);
@@ -57,9 +58,8 @@ function fakeDb(seed = {}, { deny = [], failWrites = false } = {}) {
                 if (name === 'events' && rows.some(doc => (
                     doc.id !== 'sunday_service' && !editorSees.includes(doc.data().visibility)
                 ))) {
-                    const e = new Error('Missing or insufficient permissions.');
-                    e.code = 'permission-denied';
-                    throw e;
+                    throw Object.assign(new Error('Missing or insufficient permissions.'),
+                        { code: 'permission-denied' });
                 }
                 return { docs: rows, empty: rows.length === 0 };
             },
@@ -113,7 +113,7 @@ global.window = global;
 global.AccessCore = require('../public/access-core.js');
 const Roles = require('../public/roles-core.js');
 require('../public/events-core.js');
-global.EventsStore = require('../public/events-store.js');
+/** @type {*} */ (global).EventsStore = require('../public/events-store.js');
 require('../public/relationship-core.js');
 require('../public/role-editor-core.js');
 require('../public/roles-manager.js');
@@ -1171,11 +1171,11 @@ test('an Event the editor may not see does not empty every Role\'s "Runs in"', a
         },
     });
     assert.equal(page.seriesUnreadable, false);
-    assert.deepStrictEqual(page.usesOf('kids_ministry').map(u => u.id), ['sunday_service', 'midweek']);
+    assert.deepStrictEqual(page.usesOf('kids_ministry').map((/** @type {*} */ u) => u.id), ['sunday_service', 'midweek']);
 });
 
 test('when the events cannot be read, a Role does not claim to be on none', async () => {
-    const page = await mountPage({ roles: { r1: kidsDefinition() } }, { deny: ['events'] });
+    const page = await mountPage({ roles: { r1: kidsDefinition() } }, { deny: /** @type {*} */ (['events']) });
     assert.equal(page.seriesUnreadable, true);
     const html = rolesManagerHtml();
     assert.match(html, /x-show="!seriesUnreadable && !usesOf\(role\.slug\)\.length"/);
