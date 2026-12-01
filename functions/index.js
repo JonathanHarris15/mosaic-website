@@ -1061,6 +1061,38 @@ exports.takeAssignment = onCall(
 );
 
 /**
+ * Judge the cover list for the member reading it (MS-20, ADR-0030 as amended).
+ *
+ * The page sends the ids of the places it was shown; this answers, for each,
+ * whether the caller may take it and who is asking. Judged here because a
+ * Role's rules can turn on who else is on the team, and a member may not read
+ * anybody else's roster row — so the page alone would offer places that Take
+ * then refuses. Reads only; Take still re-judges inside its own transaction.
+ */
+exports.judgeCoverList = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      if (!request.auth) {
+        throw new HttpsError("unauthenticated", "Sign in to see the list.");
+      }
+      const db = admin.firestore();
+      // The Person linked BOTH ways (MS-811), as Take reads it.
+      const {user, personId} =
+        await linkedPerson.callerOf(db, request.auth.uid);
+      const {coverIds} = request.data || {};
+      if (!Array.isArray(coverIds)) {
+        throw new HttpsError("invalid-argument", "Missing the list.");
+      }
+      const verdicts = await aw.judgeCover(db, {
+        personId: personId,
+        rank: AccountLevels.accessRank(user),
+        coverIds: coverIds,
+      });
+      return {verdicts: verdicts};
+    },
+);
+
+/**
  * A member confirms or declines their own Assignment (MS-20).
  *
  * ⚠ WHY THIS EXISTS AT ALL. A member cannot make this change from the browser.
@@ -1248,8 +1280,8 @@ exports.offerTrade = onCall(
       const {tradeId, occurrenceId, roleSlug, slotId, oneOffId, offered} =
         request.data || {};
       // ⚠ NO `holderId`. Who holds the place is read off the roster inside
-      // `tw.offer` — the caller may not name them, and the cover list an
-      // uninvited offer starts from deliberately does not disclose them.
+      // `tw.offer` — the caller may not name them. The cover list now shows
+      // who is asking, but a name on a screen is not an identity to trust.
       if (!tradeId && (!occurrenceId || !roleSlug)) {
         throw new HttpsError("invalid-argument", "Missing what you are after.");
       }

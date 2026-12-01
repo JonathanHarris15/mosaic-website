@@ -155,10 +155,11 @@ test('somebody the context does not know is left out of the count, not guessed a
     assert.equal(r.eligible, true);
 });
 
-test('judgesLineups finds a line-up, inside an option or on its own', () => {
-    assert.equal(Roles.judgesLineups([lineups(['male'])]), true);
-    assert.equal(Roles.judgesLineups([{ kind: 'lineup', sexes: ['male'] }]), true);
-    assert.equal(Roles.judgesLineups([{ kind: 'requireTag', tagId: 'x' }]), false);
+test('judgesTheTeam finds a line-up or a tagged count, inside an option or on its own', () => {
+    assert.equal(Roles.judgesTheTeam([lineups(['male'])]), true);
+    assert.equal(Roles.judgesTheTeam([{ kind: 'lineup', sexes: ['male'] }]), true);
+    assert.equal(Roles.judgesTheTeam([{ kind: 'atLeastTagged', tagId: 'x', atLeast: 1 }]), true);
+    assert.equal(Roles.judgesTheTeam([{ kind: 'requireTag', tagId: 'x' }]), false);
 });
 
 // ── Line-ups across Roles ────────────────────────────────────────────────────

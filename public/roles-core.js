@@ -1082,11 +1082,16 @@
             .map(p => p.sex || null);
     }
 
-    // Does any of these rules judge a line-up? A caller that would otherwise
-    // load only the one person being judged needs to load the team as well.
+    // Does any of these rules judge the TEAM — a line-up, or "at least n
+    // tagged"? A caller that would otherwise load only the one person being
+    // judged needs to load the people already on it as well. Left unloaded, a
+    // count of the tagged sees nobody seated and refuses a place the team
+    // already satisfies.
     /** @param {Array<Record<string, *>>} rules */
-    function judgesLineups(rules) {
-        return kindsIn(rules).indexOf(RESTRICTIONS.LINEUP) !== -1;
+    function judgesTheTeam(rules) {
+        const kinds = kindsIn(rules);
+        return kinds.indexOf(RESTRICTIONS.LINEUP) !== -1 ||
+            kinds.indexOf(RESTRICTIONS.AT_LEAST_TAGGED) !== -1;
     }
 
     // Every kind of condition a set of rules uses — inside an OR rule's options
@@ -1547,7 +1552,7 @@
         nonServingIds,
         coveredByNonServing,
         lineupFits,
-        judgesLineups,
+        judgesTheTeam,
         kindsIn,
         warningsFor,
         // relationship group membership (MS-141)
