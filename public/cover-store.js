@@ -19,10 +19,11 @@
 // discipline `participantIds` and `needsAttention` already follow: denormalise
 // onto a document the rule can afford to read.
 //
-// It deliberately does NOT name who declined. The list's job is "this place
-// needs somebody", and the callable that hands the place over reads the roster
-// server-side, where it has no such limit. Naming the decliner would disclose
-// something the list does not need.
+// It deliberately does NOT name who declined. The page does show who is asking,
+// but that name comes from `judgeCoverList`, which reads the roster
+// server-side and names the asker only to somebody judged able to see the
+// place. Stamped here, it would be a person's name on a document the rule can
+// only gate by rung.
 //
 // ⚠ CONSTRAIN THE QUERY. Firestore evaluates rules PER RETURNED DOCUMENT and
 // fails the WHOLE query if any row would fail. An unconstrained read does not

@@ -72,9 +72,11 @@ test('a reply to an invitation still reads its holder off the Trade', () => {
 // ── The cover list keeps its silence about who declined ──────────────────────
 
 test('the cover entry still does not name the decliner', () => {
-    // The whole reason the holder is resolved server-side. If this ever starts
-    // carrying a person, the reasoning above changes and somebody should come
-    // back and re-read the decision rather than discovering it.
+    // The page shows who is asking, but that name comes from judgeCoverList,
+    // which names the asker only to somebody who may see the place. The
+    // document itself, readable by the whole rung, stays nameless. If this ever
+    // starts carrying a person, somebody should come back and re-read the
+    // decision rather than discovering it.
     assert.match(COVER_STORE, /deliberately does NOT name who declined/i,
         'the cover entry has started naming the decliner');
 });
@@ -102,11 +104,12 @@ test('an offer names something, or it is not an offer', () => {
 
 test('the offer door only appears where taking is allowed', () => {
     // Offering a swap for a place you could not take even if they said yes is a
-    // conversation that ends in a refusal. Both doors sit behind the same test.
-    const both = COVER_HTML.match(/<div x-show="row\.permitted"[\s\S]*?<\/div>/);
-    assert.ok(both, 'the two doors are no longer behind row.permitted');
-    assert.match(both[0], /take\(row\)/);
-    assert.match(both[0], /openOffer\(row\)/);
+    // conversation that ends in a refusal. Both doors sit on rows drawn only
+    // from the places you may take (ADR-0030 §2, as amended).
+    assert.match(COVER_HTML, /x-for="row in takeable"/,
+        'the list draws rows you may not take, and each carries both doors');
+    assert.match(COVER_JS, /get takeable\(\) \{ return this\.rows\.filter\(r => r\.permitted\); \}/,
+        'the takeable rows are no longer only the permitted ones');
 });
 
 test('you cannot offer the very place you are asking for', () => {

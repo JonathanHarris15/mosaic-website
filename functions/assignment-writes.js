@@ -32,6 +32,7 @@ const place = require("./shared/place-core.js");
 const {loadRoleRegistry} = require("./roles-read");
 const eventsCore = require("./shared/events-core.js");
 const rolesCore = require("./shared/roles-core.js");
+const personName = require("./shared/person-name.js");
 
 /** @typedef {import("firebase-admin/firestore").Firestore} Firestore */
 
@@ -141,8 +142,8 @@ async function reconcileCover(db, occurrenceId, opts) {
 
 /**
  * The people already on an occurrence's roster — loaded only when one of the
- * rules judges a line-up, since a line-up has to know who is on the team and
- * the take itself only ever loads the one person taking.
+ * rules judges the team, since a line-up or a tagged count has to know who is
+ * on it and the take itself only ever loads the one person taking.
  * @param {Object} db the Firestore handle
  * @param {Array<Object>} roster the occurrence's assignments
  * @param {Object} context what takeContext returned
@@ -151,7 +152,7 @@ async function reconcileCover(db, occurrenceId, opts) {
 async function rosterPeople(db, roster, context) {
   const rules = ((context.roleDef && context.roleDef.restrictions) || [])
       .concat(context.crossRoleRules || []);
-  if (!rolesCore.judgesLineups(rules)) return [];
+  if (!rolesCore.judgesTheTeam(rules)) return [];
   const ids = [...new Set((roster || [])
       .map((a) => a.personId).filter(Boolean))];
   if (!ids.length) return [];
@@ -422,6 +423,49 @@ async function answer(db, spec) {
 }
 
 /**
+ * Whether this Person may take this one place, judged with the whole team in
+ * view — the verdict `take` acts on and `judgeCover` reports.
+ *
+ * ⚠ ONE FUNCTION FOR BOTH. The cover list hides what you cannot take on the
+ * strength of this answer, and Take refuses on the strength of it. Two copies
+ * would let the list offer a place the button then refuses, or hide one it
+ * would have given.
+ *
+ * @param {Object} db the Firestore handle
+ * @param {*} context what takeContext returned for this Person and Role
+ * @param {*} occurrence the Event occurrence, with its id
+ * @param {Array<*>} roster every Assignment on it
+ * @param {*} spec rank, roleSlug and slotId of the place
+ * @return {Promise<*>} cover-core's verdict
+ */
+async function verdictOn(db, context, occurrence, roster, spec) {
+  const s = spec || {};
+  const slot = (context.roleDef && (context.roleDef.slots || [])
+      .find((sl) => sl.id === (s.slotId || null))) || null;
+  return coverCore.verdictFor({
+    rank: s.rank,
+    person: context.person,
+    occurrence: occurrence,
+    roleSlug: s.roleSlug,
+    roleDef: context.roleDef,
+    slot: slot,
+    context: {
+      people: context.person ? [context.person] : [],
+      knownPeople: await rosterPeople(db, roster, context),
+      relationships: context.relationships,
+      groups: context.groups,
+      awayPersonIds: context.awayPersonIds,
+      assigned: roster.filter((a) => a.roleSlug === s.roleSlug)
+          .map((a) => ({slotId: a.slotId, personId: a.personId})),
+      assignedElsewhere: context.heldElsewhere(
+          roster, s.roleSlug, occurrence),
+      crossRoleRules: context.crossRoleRules,
+      nonServing: context.nonServing,
+    },
+  });
+}
+
+/**
  * Hand one open place to the member taking it.
  *
  * ⚠ THE PLACE CHANGES HANDS AS A DELETE PLUS A CREATE. A roster row's id
@@ -477,30 +521,7 @@ async function take(db, spec) {
     const rosterSnap = await tx.get(rosterCol);
     const roster = rosterSnap.docs.map((d) => d.data());
 
-    const slot = (context.roleDef && (context.roleDef.slots || [])
-        .find((sl) => sl.id === (s.slotId || null))) || null;
-
-    const verdict = coverCore.verdictFor({
-      rank: s.rank,
-      person: context.person,
-      occurrence: occurrence,
-      roleSlug: s.roleSlug,
-      roleDef: context.roleDef,
-      slot: slot,
-      context: {
-        people: context.person ? [context.person] : [],
-        knownPeople: await rosterPeople(db, roster, context),
-        relationships: context.relationships,
-        groups: context.groups,
-        awayPersonIds: context.awayPersonIds,
-        assigned: roster.filter((a) => a.roleSlug === s.roleSlug)
-            .map((a) => ({slotId: a.slotId, personId: a.personId})),
-        assignedElsewhere: context.heldElsewhere(
-            roster, s.roleSlug, occurrence),
-        crossRoleRules: context.crossRoleRules,
-        nonServing: context.nonServing,
-      },
-    });
+    const verdict = await verdictOn(db, context, occurrence, roster, s);
 
     const plan = at.planTake({
       occurrence: occurrence,
@@ -535,6 +556,92 @@ async function take(db, spec) {
   }, "Somebody has already sorted that one out.");
 }
 
+// The most places one call judges. The list is the places currently going
+// unfilled, not a log — a church with more than this open at once has a
+// bigger problem than this page.
+const JUDGE_LIMIT = 60;
+
+/**
+ * Judge every place on the cover list for one member: may they take it, and
+ * who is asking for somebody to (MS-20, ADR-0030 as amended).
+ *
+ * ⚠ WHY THE SERVER. Whether a place breaks a Role's rules can turn on who ELSE
+ * is on the team — "at least one of the three is a woman" — and a member may
+ * not read anybody else's roster row (ADR-0018 §5). The page could only guess,
+ * so it showed places it would then refuse. Here the whole roster is in view
+ * and the verdict is `verdictOn`'s, the one Take acts on.
+ *
+ * ⚠ NOTHING IS WRITTEN AND NOTHING IS RESERVED. This is a reading taken now;
+ * Take re-judges inside its transaction, so a place that changes between the
+ * two is still refused cleanly.
+ *
+ * Who declined is named only when the place is one this Person may see at all
+ * — a place behind the rung discloses nothing, its asker included.
+ *
+ * @param {Object} db the Firestore handle
+ * @param {Object} spec the question
+ * @param {?string} spec.personId the member asking
+ * @param {?string} spec.rank their permission level
+ * @param {Array<string>} spec.coverIds the cover entries on their list
+ * @return {Promise<Array<{id: string, permitted: boolean, reason: ?string,
+ *   warning: ?string, askerName: ?string}>>} one verdict per entry still
+ *   open; an entry that has gone is left out
+ */
+async function judgeCover(db, spec) {
+  const s = spec || {};
+  const ids = [...new Set((s.coverIds || [])
+      .filter((id) => typeof id === "string" && id))].slice(0, JUDGE_LIMIT);
+  if (!s.personId || !ids.length) return [];
+
+  const entries = (await db.getAll(
+      ...ids.map((id) => db.collection(COVER).doc(id))))
+      .filter((d) => d.exists)
+      .map((d) => Object.assign({id: d.id}, d.data()));
+
+  // One read of each Event and its roster, however many of its places are
+  // open.
+  const byOccurrence = {};
+  const eventOf = (occurrenceId) => byOccurrence[occurrenceId] ||
+    (byOccurrence[occurrenceId] = (async () => {
+      const ref = db.collection(OCCURRENCES).doc(occurrenceId);
+      const [occSnap, rosterSnap] = await Promise.all([
+        ref.get(), ref.collection("roster").get()]);
+      return occSnap.exists ? {
+        occurrence: Object.assign({id: occSnap.id}, occSnap.data()),
+        roster: rosterSnap.docs.map((d) => d.data()),
+      } : null;
+    })());
+
+  const names = {};
+  const nameOf = (personId) => names[personId] ||
+    (names[personId] = db.collection("people").doc(personId).get()
+        .then((d) => (d.exists ? personName.fullName(d.data()) : "") || null));
+
+  const judged = await Promise.all(entries.map(async (entry) => {
+    const event = entry.occurrenceId && await eventOf(entry.occurrenceId);
+    if (!event) return null;
+    const {occurrence, roster} = event;
+    const held = roster.find((a) => a.state === place.STATES.DECLINED &&
+      place.samePlace(a, entry));
+    if (!held) return null; // Sorted since the list was drawn.
+
+    const context = await takeContext(db, s.personId, entry.roleSlug,
+        occurrence.date, occurrence.seriesId, roster);
+    const verdict = await verdictOn(db, context, occurrence, roster, {
+      rank: s.rank, roleSlug: entry.roleSlug, slotId: entry.slotId || null,
+    });
+    const seen = verdict.reason !== coverCore.REASONS.NOT_VISIBLE;
+    return {
+      id: entry.id,
+      permitted: verdict.permitted === true,
+      reason: verdict.reason || null,
+      warning: verdict.warning || null,
+      askerName: seen && held.personId ? await nameOf(held.personId) : null,
+    };
+  }));
+  return judged.filter(Boolean);
+}
+
 module.exports = {
   OCCURRENCES,
   COVER,
@@ -542,4 +649,5 @@ module.exports = {
   reconcileCover,
   answer,
   take,
+  judgeCover,
 };

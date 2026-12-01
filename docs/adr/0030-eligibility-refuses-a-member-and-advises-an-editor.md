@@ -129,3 +129,30 @@ at neither: the roster ends up wrong in a way the screen that built it never
 shows. Anything added to the eligibility model from outside a Role Definition has
 to ask the same question — *what does the server now have to load that it did
 not?*
+
+*Amended (2026-12-01).* **§2 is reversed: the cover list shows only what you
+can take, and who is asking.** Two things changed the trade-off.
+
+First, the list could not honestly judge a place. Whether you may take one can
+turn on who *else* is on the team — "at least one of the three is a woman" —
+and a member may not read anybody else's roster row (ADR-0018 §5). So the page
+judged what it could see and offered "Take it" on places the server then
+refused: a guy was offered the place the only woman on Kids stepped out of. The
+list is now judged on the server by `judgeCoverList`, with the whole roster in
+view and through the same verdict `takeAssignment` acts on.
+
+Second, with an honest verdict, showing the refused rows bought little. §2's
+worry was a list that understates the church's need; the headline still counts
+every open place ("4 places need somebody. You can take 3 of them."), so the
+need is stated without listing doors that will not open. What is lost is §2's
+"showing the reason teaches the rule" — accepted; a member learns little from a
+rule they cannot act on, and the editor reads the need on the Calendar anyway.
+
+Each row now names **who is asking** — the person who declined. The cover
+document itself still carries no name: it is gated only by rung, so the name
+comes back from `judgeCoverList`, and only for a place the reader may see.
+
+Found alongside: the server loaded the people already on a team only for a
+line-up rule, so an "at least n tagged" rule counted nobody seated and refused
+every untagged member a place the team already satisfied.
+`RolesCore.judgesTheTeam` now answers for both.

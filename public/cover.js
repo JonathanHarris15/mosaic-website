@@ -4,25 +4,19 @@
 // one. `cover-store.js` reads the list; `cover-core.js` decides whether you may
 // take a given place; this renders what they say and decides nothing.
 //
-// ⚠ REFUSALS SIT LEVEL WITH EVERYTHING ELSE. A place you cannot take is the
-// same row, the same weight, in the same order — the reason simply replaces the
-// button. No red, no dimming, no strikethrough.
+// ⚠ ONLY WHAT YOU CAN TAKE IS LISTED (ADR-0030 §2, as amended). A place you
+// cannot take — the Role wants a woman, the team would lose its only one, you
+// are already serving that morning — is left off the rows. The headline still
+// counts every open place, so the list does not understate what the church
+// needs; it just stops showing you doors that would not open.
 //
-// That is deliberate and it is the hardest call on this page. The list shows
-// what you cannot take because hiding it would make the list understate how
-// much the church actually needs (ADR-0030 §2) — but a list that then
-// DRAMATISES half its own rows as failures reads as a wall of no, and the
-// reader stops before the row they could have taken. Level, quiet, and the
-// reason stated once is the whole treatment.
-//
-// ⚠ THE CLIENT'S VERDICT IS A COURTESY; THE SERVER'S IS THE WALL. Judging a
-// place properly needs that Event's whole roster — who else is seated, who is
-// serving elsewhere that morning — and reading every roster on the list is both
-// slow and something the rules would refuse. So the page checks what it can see
-// (the rung, your tags, the Role's rules about each person, your own Away)
-// and `takeAssignment` re-checks everything with the full picture. A "Take it"
-// the server then refuses is not a bug: it is the one place that could know
-// telling you so.
+// ⚠ THE SERVER JUDGES THE LIST. Whether a place breaks a Role's rules can turn
+// on who ELSE is on the team, and a member may not read anybody else's roster
+// row (ADR-0018 §5). So `judgeCoverList` judges every place with the whole
+// roster in view — the same verdict `takeAssignment` acts on — and names who is
+// asking. If that call fails the page falls back to what it can see for itself
+// (the rung, your tags, your own Away); Take still re-checks everything, so a
+// place the fallback let through is refused there, plainly.
 
 (function () {
     'use strict';
@@ -34,25 +28,6 @@
         'July', 'August', 'September', 'October', 'November', 'December'];
     const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
         'Friday', 'Saturday'];
-
-    // How a refusal reads to the person refused. RolesCore returns a machine
-    // reason; these are the sentences. Written as what the ROLE asks rather
-    // than as what you lack — "this Role asks for X" not "you do not have X".
-    const REASONS = {
-        notVisible: 'This one is not open to you.',
-        inactive: 'Your record is not active.',
-        doesNotServe: 'You are not on the rota just now.',
-        sexMismatch: 'This Role is set aside for somebody else.',
-        sexUnknown: 'This Role asks for a man or a woman, and your record does not say.',
-        missingRequiredTag: 'This Role asks for something your record does not carry yet.',
-        excludedByTag: 'This Role is not one you are offered.',
-        notOnAllowlist: 'Only people on this Role’s list may take it.',
-        alreadyAssigned: 'You are already standing in this Role that day.',
-        servingElsewhere: 'You are already down for something else that morning.',
-        relationshipConflict: 'This Role asks that certain people do not serve in it together.',
-        sameGroupConflict: 'Somebody from your group is already on this one.',
-        notInRequiredGroup: 'This Role is staffed from one group.',
-    };
 
     // A year ahead — the same reach the Commitments page uses, because somebody
     // down for Christmas in August should be able to offer it.
@@ -120,6 +95,7 @@
 
             busyOffering: false,
 
+            // Every open place you can see, judged; `takeable` is the ones listed.
             rows: [],
             roleDefinitions: [],
             seriesById: {},
@@ -196,13 +172,37 @@
                         this.loadMe(),
                         this.loadMine(),
                     ]);
-                    await this.loadSeries(entries);
-                    this.rows = entries.map(e => this.decorate(e));
+                    const [judged] = await Promise.all([
+                        this.judge(entries),
+                        this.loadSeries(entries),
+                    ]);
+                    this.rows = entries
+                        .map(e => this.decorate(e, judged && judged[e.id]))
+                        // Judged and found gone — sorted since the list was read.
+                        .filter(r => !(judged && !judged[r.id]));
                 } catch (e) {
                     console.error('Cover list load failed:', e);
                     this.error = friendlyError(e);
                 } finally {
                     this.loading = false;
+                }
+            },
+
+            // The server's verdict on every place, by cover id, with who is
+            // asking. Null when it could not be had — the page then judges what
+            // it can see for itself.
+            async judge(entries) {
+                if (!this.personId || !(entries || []).length) return null;
+                try {
+                    const call = firebase.functions().httpsCallable('judgeCoverList');
+                    const res = await call({ coverIds: entries.map(e => e.id) });
+                    const byId = {};
+                    ((res && res.data && res.data.verdicts) || [])
+                        .forEach(v => { byId[v.id] = v; });
+                    return byId;
+                } catch (e) {
+                    console.error('Could not judge the cover list:', e);
+                    return null;
                 }
             },
 
@@ -248,7 +248,7 @@
                 this.seriesById = byId;
             },
 
-            decorate(entry) {
+            decorate(entry, judged) {
                 const dt = partsOf(entry.date);
                 const def = window.EventsCore.effectiveRole(
                     this.seriesById[entry.seriesId] || null,
@@ -270,7 +270,7 @@
                 const isAway = window.AwayCore &&
                     window.AwayCore.isAwayOn(this.awayStretches, entry.date);
 
-                const verdict = this.person ? Cover.verdictFor({
+                const verdict = judged || (this.person ? Cover.verdictFor({
                     rank: this.rank,
                     person: this.person,
                     occurrence: occurrence,
@@ -280,12 +280,13 @@
                     context: {
                         people: [this.person],
                         awayPersonIds: isAway ? [this.personId] : [],
-                        // Not known here — see the note at the top of this file.
-                        // The server checks these with the full roster.
+                        // Not known here — only reached when the server could
+                        // not judge the list. Take checks these with the full
+                        // roster.
                         assigned: [], assignedElsewhere: [],
                         relationships: [], groups: [],
                     },
-                }) : { permitted: false, reason: 'notVisible', warning: null };
+                }) : { permitted: false, reason: 'notVisible', warning: null });
 
                 return Object.assign({}, entry, {
                     key: entry.id,
@@ -301,16 +302,20 @@
                     weekday: DAYS[dt.getDay()],
                     when: whenOf(entry.date, this.today),
                     soon: Math.round((dt - partsOf(this.today)) / 86400000) <= 9,
+                    // Who declined it and is asking for somebody to step in.
+                    askerName: (judged && judged.askerName) || null,
                     permitted: verdict.permitted === true,
                     warning: verdict.warning || null,
-                    reason: verdict.permitted
-                        ? null
-                        : (REASONS[verdict.reason] || 'This one is not yours to take.'),
                 });
             },
 
-            get takeableCount() { return this.rows.filter(r => r.permitted).length; },
+            get takeable() { return this.rows.filter(r => r.permitted); },
+            get takeableCount() { return this.takeable.length; },
             get isEmpty() { return !this.loading && !this.rows.length; },
+            // Places are open, but none is one you may take.
+            get noneForYou() {
+                return !this.loading && this.rows.length > 0 && !this.takeableCount;
+            },
             get headline() {
                 const n = this.rows.length;
                 if (!n) return '';
