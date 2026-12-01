@@ -4421,6 +4421,9 @@ function draftedPage(overrides, sandbox) {
         { id: 'p1', name: 'Alice Brown', sex: 'female' },
         { id: 'p2', name: 'Bob Carter', sex: 'male' },
     ];
+    // Every way onto the grid reads who is away first; a page here stands for
+    // one that already has. Nobody is away unless a test says so.
+    page.awayByDate = {};
     Object.assign(page, overrides || {});
     page.series = page.series.map(s => runBy(s, page.storedRoleDefinitions));
     return page;
@@ -7836,4 +7839,162 @@ test('MS-721: a Member level holding only calendar.events.edit is offered the Ev
     assert.strictEqual(re.canEditPrintables, false);
     const ed = liveSeriesPage({ rank: 'editor' }).page;
     assert.strictEqual(ed.editorLanes, true);
+});
+
+// ── Away reaches every roster surface (Dec 2026 incident) ─────────────────────
+//
+// ⚠ THE BUG THESE EXIST FOR. Somebody marked themselves away for 13 December
+// and still ended up on that Sunday's Coffee rota. Nothing refused it, and
+// nothing said so: the Order of Service page never loaded the Away store, so
+// its picker believed nobody was ever away; the roster's own warnings never
+// asked about Away on any page; and the Auto-assign draft that came after
+// kept the place with no warning on the grid. Each of these pins one hole.
+
+test('the Event roster warns when somebody stands on a date they said they are away', () => {
+    const Roles = require('../public/roles-core.js');
+    const page = loadComponent('calendar-event.js', 'eventDetailPage');
+    page.rank = 'editor';
+    page.occurrence = { id: 'sunday_service_2026-12-13', date: '2026-12-13' };
+    const COFFEE = { slug: 'coffee', name: 'Coffee', slots: [{ id: 's1' }] };
+    page.roleDefinitions = [COFFEE];
+    page.series = runBy({ id: 'sunday_service', roleSlugs: ['coffee'] }, [COFFEE]);
+    page.people = [{ id: 'jh', name: 'Jonathan Harris' }];
+    page.assignments = [{ personId: 'jh', roleSlug: 'coffee', slotId: 's1', state: 'pending' }];
+
+    page.awayPersonIds = [];
+    assert.deepStrictEqual(page.rosterWarnings, [], 'fixture: nobody away, nothing to warn');
+
+    page.awayPersonIds = ['jh'];
+    const reasons = page.rosterWarnings.map((/** @type {any} */ w) => w.reason);
+    assert.ok(reasons.includes(Roles.REASONS.AWAY),
+        'standing over their own Away must warn; got ' + JSON.stringify(reasons));
+});
+
+test('the Event page says so when it could not read who is away', async () => {
+    // A picker that cannot read Away and stays quiet is exactly a picker that
+    // believes nobody is away. It must say it does not know.
+    const page = loadComponent('calendar-event.js', 'eventDetailPage', {
+        AwayStore: { loadStretchesOn: async () => { throw new Error('offline'); } },
+    });
+    page.rank = 'editor';
+    page.occurrence = { id: 'x', date: '2026-12-13' };
+    await page.loadAway();
+    assert.strictEqual(page.awayUnknown, true);
+});
+
+test('Auto-assign refuses to draft when it cannot read who is away', async () => {
+    const page = draftedPage({}, {
+        AwayStore: { loadAwayBetween: async () => { throw new Error('index missing'); } },
+    });
+    page.rank = 'editor';
+    page.loadForDraft = async () => {};
+    await page.runDraft();
+
+    assert.strictEqual(page.draft, null, 'a draft was made without knowing who is away');
+    assert.match(page.error, /away/i);
+});
+
+test('Auto-assign drafts once it has read who is away, and seats nobody over it', async () => {
+    const page = draftedPage({}, {
+        AwayStore: { loadAwayBetween: async () => ({ '2026-10-04': ['p1'] }) },
+    });
+    page.rank = 'editor';
+    page.loadForDraft = async () => {};
+    await page.runDraft();
+
+    assert.ok(page.draft, page.error);
+    const first = page.draft.dates.find((/** @type {any} */ d) => d.date === '2026-10-04');
+    assert.ok(!first.seats.some((/** @type {any} */ s) => s.personId === 'p1'), 'drafted over their own word');
+});
+
+test('a redraw is refused until who is away has been read', () => {
+    // A draft resumed from the browser, or one whose Away read failed, must not
+    // be redrawn on the assumption that nobody is away.
+    const page = draftedPage();
+    const before = { dates: [drafted('2026-10-04'), drafted('2026-10-11')] };
+    page.draft = before;
+    page.awayByDate = null;
+
+    page.redraftAll();
+    assert.strictEqual(page.draft, before, 'redrawn without knowing who is away');
+    assert.match(page.error, /away/i);
+});
+
+test('a draft picked back up from the browser reads who is away before it is offered', async () => {
+    let asked = 0;
+    const Saved = require('../public/auto-assign-saved-core.js');
+    /** @type {Record<string, string>} */
+    const kept = {};
+    const page = draftedPage({}, {
+        AwayStore: { loadAwayBetween: async () => { asked++; return {}; } },
+        localStorage: {
+            getItem: (/** @type {string} */ k) => (k in kept ? kept[k] : null),
+            setItem: (/** @type {string} */ k, /** @type {*} */ v) => { kept[k] = String(v); },
+            removeItem: (/** @type {string} */ k) => { delete kept[k]; },
+        },
+    });
+    page.loadForDraft = async () => {};
+    Saved.save(page.storage, page.savedKey, Saved.pack({ dates: [] }, page.savedContext()));
+    await page.offerStored();
+    assert.ok(asked > 0, 'a resumed draft would be redrawn blind');
+});
+
+test('somebody away on a date shows as a problem on the draft, so it cannot be accepted unlooked', () => {
+    // A place they already hold stays theirs (ADR-0023 §4) — but the grid has
+    // to say so, and the editor has to see it before accepting.
+    const page = draftedPage();
+    page.awayByDate = { '2026-10-04': ['p1'] };
+    page.draft = {
+        dates: [
+            drafted('2026-10-04', [{ roleSlug: 'coffee', slotId: 's1', personId: 'p1', held: true, state: 'pending' }]),
+            drafted('2026-10-11'), drafted('2026-10-18'), drafted('2026-10-25'),
+        ],
+    };
+    page.buildGrid();
+
+    assert.ok(page.problemCount >= 1, 'an away holder raised no problem');
+    assert.strictEqual(page.mustLookFirst, true);
+});
+
+// ── Away on liturgical places (Dec 2026) ──────────────────────────────────────
+test('the Event page liturgy picker leads with somebody being away', () => {
+    const page = loadComponent('calendar-event.js', 'eventDetailPage');
+    page.rank = 'editor';
+    page.occurrence = { id: 'sunday_service_2027-01-03', date: '2027-01-03', seriesId: 'sunday_service' };
+    page.people = [{ id: 'jh', name: 'Jonathan Harris' }, { id: 'sc', name: 'Sam Crites' }];
+    page.liturgyService = { preacherId: 'jh', preacher: 'Jonathan Harris' };
+    page.awayPersonIds = ['jh'];
+    page.awayStretchBy = { jh: { personId: 'jh', start: '2027-01-03', end: '2027-01-03', authorPersonId: 'jh' } };
+    page.liturgyPicker = { open: true, place: { roleSlug: 'preacher' }, query: '' };
+
+    const byId = Object.fromEntries(page.liturgyCandidates.map((/** @type {any} */ c) => [c.personId, c.warning]));
+    assert.match(byId.jh, /Jonathan said they're away/);
+    assert.strictEqual(byId.sc, '');
+    // And on the filled place, not only while picking.
+    assert.match(page.liturgyPlaceWarning({ roleSlug: 'preacher', personId: 'jh' }), /said they're away/);
+    assert.strictEqual(page.liturgyPlaceWarning({ roleSlug: 'preacher', personId: null }), '');
+});
+
+test('a liturgy card on the draft warns when its person is away that Sunday', () => {
+    const page = draftedPage();
+    page.awayByDate = { '2026-10-04': ['p1'] };
+    page.draft = { dates: [drafted('2026-10-04'), drafted('2026-10-11')] };
+    assert.match(page.liturgyWarning('2026-10-04', { roleSlug: 'preacher' }, 'p1') || '', /away/i);
+    assert.strictEqual(page.liturgyWarning('2026-10-11', { roleSlug: 'preacher' }, 'p1'), null);
+});
+
+test('a draft whose only problem is on the liturgy can still be looked at, then accepted', () => {
+    const page = draftedPage();
+    page.focusDate = () => {};
+    page.grid = {
+        roleRows: [{ cells: [{ date: '2026-10-04', places: [{ filled: true, card: { personId: 'p2', warning: null } }] }] }],
+        liturgyRows: [{ cells: [{ date: '2026-10-04', places: [{ filled: true, liturgy: true, card: { personId: 'p1', warning: 'Said they are away that day' } }] }] }],
+        columns: [{ date: '2026-10-04', index: 0, problems: 1, empty: 0 }],
+        rows: [],
+    };
+    assert.ok(page.firstProblem && page.firstProblem.liturgy, 'the liturgy problem is unreachable');
+    page.liturgyOpen = false;
+    page.goToProblems();
+    assert.strictEqual(page.seenProblems, true, 'the editor could never get past "look first"');
+    assert.strictEqual(page.liturgyOpen, true);
 });

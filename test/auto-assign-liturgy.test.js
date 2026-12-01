@@ -117,6 +117,7 @@ function options(/** @type {any} */ draft) {
         liturgicalSlugs: Roles.LITURGICAL_SLUGS,
         liturgicalHoldersFor: (/** @type {any} */ date) => Edit.liturgicalHolders(draft, date).map((/** @type {any} */ h) => h.personId),
         relationships: [], groups: [],
+        awayOn: () => [],   // nobody away — said, never assumed
     };
 }
 
@@ -193,6 +194,17 @@ test('one row per liturgical Role, each place a drop target, the Warning on the 
 test('the places tally counts Servant places only', () => {
     const grid = gridOf(draftWith());
     assert.deepStrictEqual(grid.columns.map((/** @type {any} */ c) => c.empty), [1, 1]);
+});
+
+// ⚠ A WARNING ON A LITURGY CARD IS A PROBLEM LIKE ANY OTHER (Dec 2026). The
+// tally of EMPTY places counts Servant places only, but somebody in the pulpit
+// on a Sunday they said they are away has to be looked at before the draft can
+// be accepted — so a liturgy card's Warning counts toward the column's problems.
+test('a Warning on a liturgy card counts as a problem on its date', () => {
+    const quiet = gridOf(draftWith(undefined), { liturgyWarningAt: () => null });
+    const warned = gridOf(draftWith(undefined), undefined);
+    const diff = warned.columns.map((/** @type {any} */ c, /** @type {number} */ i) => c.problems - quiet.columns[i].problems);
+    assert.ok(diff[0] >= 1, 'the warned Preacher raised no problem; got ' + JSON.stringify(diff));
 });
 
 test('read-only for an editor who cannot change the order of service, with no extra helper place', () => {

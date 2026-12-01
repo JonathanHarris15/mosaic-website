@@ -44,6 +44,12 @@
     // six months of calendar and the number that means anything is its own.
     const PRESETS = [4, 8, 12];
 
+    // What the screen says when it does not know who is away. Shared by the
+    // read that failed and the redraw that was refused because of it, so the
+    // editor reads one sentence for one problem.
+    const AWAY_UNREAD = 'Could not check who has said they are away, so nothing was drafted. ' +
+        'Try again in a moment.';
+
     function addDays(dateStr, n) {
         return Dates.addDays(dateStr, n);
     }
@@ -162,8 +168,9 @@
 
             // date → [personId] who said THEMSELVES they are away. Read from
             // their records, never edited here, and never saved with the draft —
-            // it is not the draft's to remember.
-            awayByDate: {},
+            // it is not the draft's to remember. NULL until read: "not read" and
+            // "nobody away" are different answers, and only one may be drafted on.
+            awayByDate: /** @type {Record<string, string[]> | null} */ (null),
 
             replaceSearch: '',
             outScope: null,         // 'date' | 'rest', while the choice is open
@@ -766,7 +773,13 @@
                     roster: (day && day.seats) || [],
                     catalog: this.liturgyCatalog,
                 });
-                return Core.clashSentence(clashes, slug => this.roleName(slug)) || null;
+                // Somebody dragged onto a liturgical place on a Sunday they
+                // said they are away. Worded as the Servant cards word it, so
+                // one grid speaks with one voice.
+                const away = this.awayListOn(date).indexOf(personId) !== -1
+                    ? View.blockReason({ eligible: false, reason: Roles.REASONS.AWAY }, {})
+                    : null;
+                return Core.clashSentence(clashes, slug => this.roleName(slug), away) || null;
             },
 
             // ── Wiring the loop ──────────────────────────────────────────────
@@ -896,6 +909,12 @@
                         groups: this.groups,
                         liturgicalHolders: this.liturgicalAt(day.date),
                         crossRoleRules: this.crossRoleRules,
+                        // Somebody standing on a date they said they are away —
+                        // a place they already held, or a card dropped there by
+                        // hand. Their place stays theirs (ADR-0023 §4), but the
+                        // grid says so, and a problem has to be looked at before
+                        // the draft can be accepted.
+                        awayPersonIds: this.awayListOn(day.date),
                     });
 
                     history = history.concat(
@@ -1689,25 +1708,51 @@
 
             outOn(date) { return this.out[date] || []; },
 
-            awayOn(date) { return this.awayByDate[date] || []; },
+            // ⚠ THROWS UNTIL WHO IS AWAY HAS BEEN READ, and that is the point.
+            // `awayByDate` is null until `loadAway` succeeds; the solve asks
+            // this for every date, so a draft, a re-draft or a gap fill with no
+            // answer is refused rather than run as though nobody were away.
+            awayOn(date) {
+                if (!this.awayByDate) throw new Error(AWAY_UNREAD);
+                return this.awayByDate[date] || [];
+            },
+
+            // The same map for the grid's warnings, which must still draw on a
+            // draft opened before the read lands — they never seat anybody.
+            /** @param {string} date */
+            awayListOn(date) {
+                return (this.awayByDate && this.awayByDate[date]) || [];
+            },
 
             // Loaded for the whole range at once rather than per date — one read
             // for a quarter's drafting, and the solve asks per date off the map.
+            //
+            // ⚠ A FAILED READ FAILS THE DRAFT. It used to log and carry on with
+            // an empty map — which is the answer "nobody is away", and the solve
+            // then seated people over their own word. Not knowing is reported,
+            // never guessed (ADR-0023 §3).
             async loadAway() {
-                this.awayByDate = {};
-                if (typeof window.AwayStore === 'undefined') return;
+                this.awayByDate = null;
                 const dates = this.resolvedDates;
-                if (!dates.length) return;
+                if (!dates.length) { this.awayByDate = {}; return; }
                 try {
                     this.awayByDate = await window.AwayStore.loadAwayBetween(
                         db, dates[0], dates[dates.length - 1]
                     );
                 } catch (e) {
-                    // A draft that does not know who is away is worse than one
-                    // that does, but it is still a draft the editor reviews
-                    // before anything is written.
                     console.error('Away load failed:', e);
+                    throw new Error(AWAY_UNREAD, { cause: e });
                 }
+            },
+
+            // Every redraw asks this first. A draft can reach the screen
+            // without a fresh Away read — resumed from the browser, or after a
+            // read that failed — and redrawing it then would seat people over
+            // their own word. Refused, and said, rather than guessed.
+            awayKnown() {
+                if (this.awayByDate) return true;
+                this.error = AWAY_UNREAD;
+                return false;
             },
 
             isOut(date, personId) {
@@ -1759,6 +1804,8 @@
             takeOut(fill) {
                 const s = this.selected;
                 if (!s || !this.outScope || !this.draft) return;
+                // Filling their places is a solve, and a solve needs Away.
+                if (fill && !this.awayKnown()) return;
 
                 const dates = this.outDates;
                 const personId = s.personId;
@@ -1944,7 +1991,7 @@
             // natural way to work down a long range — settle the first Sunday,
             // refresh the rest, move on.
             redraftFrom(index) {
-                if (!this.draft) return;
+                if (!this.draft || !this.awayKnown()) return;
 
                 // Edits made to the later dates are about to go. Say so — this
                 // is the one action on the screen that throws away work. Read
@@ -2067,6 +2114,10 @@
                 // church that has moved on.
                 try {
                     await this.loadForDraft();
+                    // A resumed draft can be redrawn, and its warnings name
+                    // who is away — neither may run on an Away list from
+                    // before the tab was closed, or on none at all.
+                    await this.loadAway();
                 } catch (e) {
                     console.error('Could not check the saved draft:', e);
                     return;
@@ -2157,16 +2208,25 @@
                 return this.columns.reduce((n, col) => n + col.problems, 0);
             },
 
+            // Servant places first, then the liturgy. A liturgy card's Warning
+            // is a problem too (somebody in the pulpit on a Sunday they said
+            // they are away), so it has to be reachable — otherwise a draft
+            // whose only problem is on the liturgy could never be accepted.
             get firstProblem() {
+                /** @type {{ date: string, place: *, liturgy: boolean } | null} */
                 let found = null;
-                (this.grid ? this.grid.roleRows : []).forEach(row => {
+                /** @param {Array<*>} rows @param {boolean} liturgy */
+                const look = (rows, liturgy) => rows.forEach(row => {
                     row.cells.forEach(cell => {
-                        cell.places.forEach(place => {
-                            if (found || !place.filled || !place.card.warning) return;
-                            found = { date: cell.date, place: place };
+                        (cell.places || []).forEach(place => {
+                            if (found || !place.filled || !place.card || !place.card.warning) return;
+                            found = { date: cell.date, place: place, liturgy: liturgy };
                         });
                     });
                 });
+                const grid = /** @type {*} */ (this.grid);
+                look(grid ? grid.roleRows : [], false);
+                look(grid ? (grid.liturgyRows || []) : [], true);
                 return found;
             },
 
@@ -2180,7 +2240,10 @@
                 if (!first) return;
                 const col = this.columns.filter(c => c.date === first.date)[0];
                 if (col) this.focusDate(col.index);
-                this.selectPlace(first.date, first.place);
+                // A liturgy card has no Servant seat to explain in the panel;
+                // unfolding the liturgy puts its Warning in front of the editor.
+                if (first.liturgy) this.liturgyOpen = true;
+                else this.selectPlace(first.date, first.place);
                 this.seenProblems = true;
             },
 
@@ -2292,7 +2355,7 @@
             // The blunt version of the per-column redraw: the whole range again,
             // from the history as it stands now.
             redraftAll() {
-                if (!this.draft) return;
+                if (!this.draft || !this.awayKnown()) return;
                 this.draft = this.withLiturgy(Loop.draft(this.draftOptions()));
                 // Every date on it has now been drafted, so the header stops
                 // calling it a grid the editor filled in. Re-drafting from ONE

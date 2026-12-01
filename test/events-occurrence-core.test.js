@@ -895,3 +895,16 @@ test('a clash reads the same wherever it is shown', () => {
     // An unnamed Role still says something rather than nothing.
     assert.strictEqual(Core.clashSentence([{ roleSlug: 'mystery', liturgical: false }], () => ''), 'Already on mystery');
 });
+
+// ⚠ AWAY GOES FIRST (Dec 2026). A liturgical Role is set by hand, and every
+// door that sets one words its Warning through this — so this is the one place
+// somebody's own "I'm away" has to reach. It leads, because it explains
+// everything else: somebody not there is not double-booked, they are absent.
+test('somebody away reads first, in their own words, before any double-booking', () => {
+    const nameOf = () => 'Sound desk';
+    assert.strictEqual(
+        Core.clashSentence([{ roleSlug: 'sound_desk', liturgical: false }], nameOf, "Jonathan said they're away"),
+        "Jonathan said they're away · Already on Sound desk");
+    assert.strictEqual(Core.clashSentence([], nameOf, "Tony said they're away"), "Tony said they're away");
+    assert.strictEqual(Core.clashSentence([], nameOf, null), '');
+});

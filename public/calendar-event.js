@@ -200,6 +200,7 @@
             // rule closes it to everyone else, and a member does not need it:
             // nobody else's picker is theirs to open.
             awayPersonIds: [],
+            awayUnknown: false,     // the Away read failed; the picker says so
             awayStretchBy: {},
 
             // What fairness knows about this occurrence: the serve history for
@@ -265,11 +266,17 @@
 
             // ── Who is away on this date ─────────────────────────────────────
 
+            // ⚠ AWAY IS NOT AN OPTIONAL NEIGHBOUR. This used to return quietly
+            // when the page had not loaded away-store.js — and the Order of
+            // Service, which hosts this module, never did. Its picker then
+            // believed nobody was ever away, and somebody was put on a Sunday
+            // they had marked (Dec 2026). Reached for unguarded, so the
+            // page-script-deps test refuses any host that leaves it out.
             async loadAway() {
                 this.awayPersonIds = [];
                 this.awayStretchBy = {};
+                this.awayUnknown = false;
                 if (!this.isEditor || !this.occurrence || !this.occurrence.date) return;
-                if (typeof window.AwayStore === 'undefined') return;
                 try {
                     const date = this.occurrence.date;
                     const stretches = await window.AwayStore.loadStretchesOn(db, date);
@@ -277,8 +284,11 @@
                     this.awayPersonIds = stretches.map(s => s.personId);
                 } catch (e) {
                     // A picker that cannot say "Sarah is away" is worse than one
-                    // that can, but it is not a broken Event page.
+                    // that can, but it is not a broken Event page — so it says
+                    // it does not know, rather than staying quiet, which reads
+                    // as "nobody is away".
                     console.error('Away load failed:', e);
+                    this.awayUnknown = true;
                 }
             },
 
@@ -1101,14 +1111,30 @@
                     .map(person => ({
                         personId: person.id,
                         name: person.name,
-                        warning: Core.clashSentence(Core.placeClashes({
-                            personId: person.id,
-                            place: p,
-                            service: this.liturgyService,
-                            roster: this.assignments,
-                            catalog: this.liturgyCatalog,
-                        }), slug => this.roleName(slug)),
+                        warning: this.liturgyWarningFor(p, person.id),
                     }));
+            },
+
+            // The Warning for `personId` in liturgy place `place`: their own
+            // "I'm away" first, then any double-booking (MS-830). Advises,
+            // never refuses (ADR-0021) — but it is never silent either.
+            /** @param {*} place @param {?string} personId @return {string} */
+            liturgyWarningFor(place, personId) {
+                if (!place || !personId) return '';
+                return Core.clashSentence(Core.placeClashes({
+                    personId: personId,
+                    place: place,
+                    service: this.liturgyService,
+                    roster: this.assignments,
+                    catalog: this.liturgyCatalog,
+                }), slug => this.roleName(slug), this.awayNoteFor(personId));
+            },
+
+            // The same Warning kept on a FILLED place, so it does not vanish
+            // the moment the picker closes.
+            /** @param {*} place @return {string} */
+            liturgyPlaceWarning(place) {
+                return this.liturgyWarningFor(place, place && place.personId);
             },
 
             // Put somebody in a liturgy place, or empty it (`person` null).
@@ -1668,6 +1694,9 @@
                     groups: this.groups,
                     liturgicalHolders: this.liturgicalBlocks,
                     crossRoleRules: this.crossRoleRules,
+                    // Somebody standing on a date they said they are away. The
+                    // place stays theirs (ADR-0023 §4); the roster says so.
+                    awayPersonIds: this.awayPersonIds,
                 });
             },
 

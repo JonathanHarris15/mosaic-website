@@ -408,3 +408,24 @@ test('choosing a hymn from the list keeps its id, and typing over it does not', 
     // A literal that kept the old id would read as one hymn and print another.
     assert.match(SRC, /chosen && chosen\.name === typed[\s\S]{0,80}\{ id: null, name: typed \}/);
 });
+
+// ── Away in the planning view's liturgy pickers (Dec 2026) ───────────────────
+test('the planning view warns when a liturgical pick said they are away', async () => {
+    const sb = /** @type {*} */ (load());
+    sb.EventsOccurrenceCore = require('../public/events-occurrence-core.js');
+    sb.RolesCore = require('../public/roles-core.js');
+    sb.AwayCore = require('../public/away-core.js');
+    sb.EventsStore = { loadSundayRoster: async () => [], loadRoleDefinitions: async () => [] };
+    sb.db = {};
+    sb.AwayStore = {
+        loadStretchesOn: async () => [{ personId: 'tb', start: '2027-03-21', end: '2027-03-21', authorPersonId: 'tb' }],
+    };
+    const page = sb.calendarPage();
+    page.peopleRegistry = [{ id: 'tb', name: 'Tony Baker Jr.' }, { id: 'sc', name: 'Sam Crites' }];
+    page.selectorDateKey = '2027-03-21';
+    page.selectorField = 'musicLeader';
+    await page.loadClashContext('2027-03-21');
+
+    assert.match(page.clashTextFor('tb'), /Tony said they're away/);
+    assert.strictEqual(page.clashTextFor('sc'), '');
+});

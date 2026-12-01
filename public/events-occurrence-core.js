@@ -636,15 +636,25 @@
     // them: "Already Preacher · Already on Sound desk". `nameOf` turns a Role
     // slug into its name (RolesCore.roleBySlug at the caller, which knows the
     // stored definitions this module does not). '' when there is nothing.
+    //
+    // `awayNote` — "Sarah said they're away", when they are Away that Sunday —
+    // LEADS. A liturgical Role is only ever set by hand, so this sentence is
+    // the one thing standing between an editor and putting somebody in the
+    // pulpit on a Sunday they said they would not be there (Dec 2026: it
+    // happened, because this used to speak of double-booking alone). It
+    // explains everything after it: somebody absent is not double-booked.
     /**
      * @param {Array<{ roleSlug: string, liturgical: boolean }>} clashes
      * @param {(slug: string) => string} nameOf
+     * @param {?string} [awayNote]
      */
-    function clashSentence(clashes, nameOf) {
-        return (clashes || []).map(c => {
+    function clashSentence(clashes, nameOf, awayNote) {
+        const parts = (clashes || []).map(c => {
             const name = nameOf(c.roleSlug) || c.roleSlug;
             return c.liturgical ? 'Already ' + name : 'Already on ' + name;
-        }).join(' · ');
+        });
+        if (awayNote) parts.unshift(awayNote);
+        return parts.join(' · ');
     }
 
     // ── Setting a Sunday's liturgy, from any door (MS-831) ───────────────────

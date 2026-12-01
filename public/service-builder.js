@@ -1447,9 +1447,47 @@ function serviceForm() {
             const [roster, roles] = await Promise.all([
                 window.EventsStore.loadSundayRoster(db, this.date),
                 window.EventsStore.loadRoleDefinitions(db),
+                this.loadSundayAway(),
             ]);
             this.sundayRoster = roster;
             this.roleDefinitions = roles;
+        },
+
+        // ── Away (Dec 2026) ─────────────────────────────────────────────────
+        //
+        // Who has said they will not be here this Sunday. A liturgical Role is
+        // only ever set by hand, so this is the one thing that tells the editor
+        // before they put somebody in the pulpit who said they are away — it
+        // happened, because these pickers used to check double-booking alone.
+        // Advises, never refuses (ADR-0023 §2). A read that fails is SAID on
+        // every liturgical field rather than left quiet, because quiet reads
+        // as "nobody is away".
+        sundayAway: /** @type {Array<any>} */ ([]),
+        sundayAwayUnknown: false,
+
+        async loadSundayAway() {
+            this.sundayAwayUnknown = false;
+            try {
+                this.sundayAway = await window.AwayStore.loadStretchesOn(db, this.date);
+            } catch (e) {
+                console.error('Away load failed:', e);
+                this.sundayAway = [];
+                this.sundayAwayUnknown = true;
+            }
+        },
+
+        // "Jonathan said they're away", "Ann marked Jonathan away", or null.
+        /** @param {string} personId @return {?string} */
+        awayNoteFor(personId) {
+            if (this.sundayAwayUnknown) return "Couldn't check who is away";
+            const stretch = (this.sundayAway || []).find((/** @type {any} */ s) => s && s.personId === personId);
+            if (!stretch) return null;
+            const registry = /** @type {Array<any>} */ (this.peopleRegistry || []);
+            const subject = registry.find(p => p && p.id === personId) || null;
+            const author = stretch.authorPersonId
+                ? registry.find(p => p && p.id === stretch.authorPersonId) || { name: stretch.authorName || '' }
+                : null;
+            return window.AwayCore.awayNote(stretch, subject, author);
         },
 
         // Which liturgical Role a picker fills, told by WHICH object it edits —
@@ -1523,7 +1561,7 @@ function serviceForm() {
             return window.EventsOccurrenceCore.clashSentence(clashes, (/** @type {string} */ slug) => {
                 const def = window.RolesCore.roleBySlug(slug, this.roleDefinitions);
                 return (def && def.name) || slug;
-            });
+            }, this.awayNoteFor(personId));
         },
 
         async load() {

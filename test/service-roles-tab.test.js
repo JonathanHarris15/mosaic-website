@@ -659,3 +659,44 @@ test('a dropped series read does not blank the roster', () => {
     assert.match(src, /if \(core\.status === 'rejected'\) throw core\.reason;/,
         'nothing distinguishes the reads worth failing for from the rest');
 });
+
+// ── Away on the Order of Service (Dec 2026) ──────────────────────────────────
+//
+// ⚠ THE BUG THIS EXISTS FOR. Somebody marked away for 3 January was set as
+// that Sunday's Preacher, and the Order of Service said nothing — its pickers
+// only ever checked double-booking. The same sentence now leads with their own
+// words, on the picker and on the filled field alike.
+/** @param {(db: *, date: string) => Promise<*>} awayRead */
+function orderOfService(awayRead) {
+    const sandbox = /** @type {*} */ (sandboxFor({
+        AwayCore: require('../public/away-core.js'),
+        AwayStore: { loadStretchesOn: awayRead },
+    }));
+    sandbox.EventsStore = Object.assign({}, require('../public/events-store.js'), {
+        loadSundayRoster: async () => [],
+        loadRoleDefinitions: async () => [],
+    });
+    vm.runInContext(read('service-builder.js'), sandbox, { filename: 'service-builder.js' });
+    const form = sandbox.serviceForm();
+    form.date = '2027-01-03';
+    form.service = Object.assign({}, form.service || {}, {
+        serviceLeader: { id: null, name: '' }, musicLeader: { id: null, name: '' },
+        preacher: { id: 'jh', name: 'Jonathan Harris' }, musicHelpers: [], carriedBy: {},
+    });
+    form.peopleRegistry = [{ id: 'jh', name: 'Jonathan Harris' }, { id: 'sc', name: 'Sam Crites' }];
+    return form;
+}
+
+test('the Order of Service warns when a liturgical pick said they are away', async () => {
+    const form = orderOfService(async () => [{ personId: 'jh', start: '2027-01-03', end: '2027-01-03', authorPersonId: 'jh' }]);
+    await form.loadClashContext();
+
+    assert.match(form.clashTextFor(form.service.preacher, 'jh'), /Jonathan said they're away/);
+    assert.strictEqual(form.clashTextFor(form.service.preacher, 'sc'), '', 'only the away person is warned');
+});
+
+test('the Order of Service says so when it could not check who is away', async () => {
+    const form = orderOfService(async () => { throw new Error('offline'); });
+    await form.loadClashContext();
+    assert.match(form.clashTextFor(form.service.preacher, 'sc'), /couldn't check who is away/i);
+});

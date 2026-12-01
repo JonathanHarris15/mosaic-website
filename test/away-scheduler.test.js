@@ -161,7 +161,7 @@ const PAST = [
     '2026-08-02', '2026-07-26', '2026-07-19', '2026-07-12',
 ];
 
-const draftWith = extra => Loop.draft(Object.assign({
+const draftOpts = () => ({
     dates: RANGE,
     pastDates: PAST,
     history: [],
@@ -178,12 +178,17 @@ const draftWith = extra => Loop.draft(Object.assign({
     liturgicalHoldersFor: () => [],
     relationships: [],
     groups: [],
-}, extra || {}));
+    // Nobody away, said in so many words. A draft is never allowed to assume
+    // it — see "a draft refuses to run without being told who is away".
+    awayOn: () => [],
+});
+
+const draftWith = extra => Loop.draft(Object.assign(draftOpts(), extra || {}));
 
 const seatedOn = (draft, date) => (draft.dates.find(d => d.date === date).seats || [])
     .map(s => s.personId).filter(Boolean);
 
-test('a draft with no away callback seats people exactly as before', () => {
+test('a draft where nobody is away seats people exactly as before', () => {
     // The guard on every other test in this section: all four assertions below
     // are about somebody NOT being seated, and each of them would pass by
     // accident if the fixture seated nobody at all.
@@ -196,6 +201,25 @@ test('a draft never seats somebody on a date they said they are away', () => {
     const draft = draftWith({ awayOn: date => (date === RANGE[0] ? ['ann'] : []) });
     assert.ok(!seatedOn(draft, RANGE[0]).includes('ann'), 'ann was drafted over her own word');
     assert.strictEqual(seatedOn(draft, RANGE[0]).length, 2, 'the places were still filled');
+});
+
+// ⚠ THE BUG THIS EXISTS FOR. A caller that forgot to say who was away used to
+// get a draft that assumed nobody was — the absolute rule silently became no
+// rule at all. Not knowing is not the same answer as "nobody", so the loop
+// refuses rather than guessing.
+test('a draft refuses to run without being told who is away', () => {
+    assert.throws(() => draftWith({ awayOn: undefined }), /away/i);
+});
+
+test('a re-draft and a gap fill refuse too', () => {
+    const draft = draftWith({});
+    const blind = Object.assign({}, { awayOn: undefined });
+    assert.throws(() => Loop.redraftFrom(draft, 0, Object.assign({}, draftOpts(), blind)), /away/i);
+    assert.throws(() => Loop.fillGaps(draft, 0, Object.assign({}, draftOpts(), blind)), /away/i);
+});
+
+test('a blank grid needs no away answer, because it seats nobody', () => {
+    assert.doesNotThrow(() => Loop.blank(Object.assign({}, draftOpts(), { awayOn: undefined })));
 });
 
 test('Away is asked per date, because the 4th says nothing about the 11th', () => {
