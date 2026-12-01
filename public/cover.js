@@ -177,9 +177,9 @@
                         this.loadSeries(entries),
                     ]);
                     this.rows = entries
-                        .map(e => this.decorate(e, judged && judged[e.id]))
+                        .map((/** @type {*} */ e) => this.decorate(e, judged && judged[e.id]))
                         // Judged and found gone — sorted since the list was read.
-                        .filter(r => !(judged && !judged[r.id]));
+                        .filter((/** @type {*} */ r) => !(judged && !judged[r.id]));
                 } catch (e) {
                     console.error('Cover list load failed:', e);
                     this.error = friendlyError(e);
@@ -191,14 +191,20 @@
             // The server's verdict on every place, by cover id, with who is
             // asking. Null when it could not be had — the page then judges what
             // it can see for itself.
+            /**
+             * @param {Array<*>} entries the cover entries read
+             * @returns {Promise<?Record<string, *>>} verdicts by cover id
+             */
             async judge(entries) {
                 if (!this.personId || !(entries || []).length) return null;
                 try {
                     const call = firebase.functions().httpsCallable('judgeCoverList');
                     const res = await call({ coverIds: entries.map(e => e.id) });
+                    /** @type {Record<string, *>} */
                     const byId = {};
-                    ((res && res.data && res.data.verdicts) || [])
-                        .forEach(v => { byId[v.id] = v; });
+                    /** @type {Array<*>} */
+                    const verdicts = (res && res.data && res.data.verdicts) || [];
+                    verdicts.forEach(v => { byId[v.id] = v; });
                     return byId;
                 } catch (e) {
                     console.error('Could not judge the cover list:', e);
@@ -248,6 +254,10 @@
                 this.seriesById = byId;
             },
 
+            /**
+             * @param {*} entry a cover entry
+             * @param {*} [judged] the server's verdict on it, when it gave one
+             */
             decorate(entry, judged) {
                 const dt = partsOf(entry.date);
                 const def = window.EventsCore.effectiveRole(

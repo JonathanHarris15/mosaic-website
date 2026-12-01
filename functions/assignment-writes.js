@@ -588,44 +588,55 @@ const JUDGE_LIMIT = 60;
  *   open; an entry that has gone is left out
  */
 async function judgeCover(db, spec) {
+  /** @type {*} */
+  const fs = db;
+  /** @type {*} */
   const s = spec || {};
+  const personId = /** @type {string} */ (s.personId);
+  /** @type {Array<string>} */
   const ids = [...new Set((s.coverIds || [])
-      .filter((id) => typeof id === "string" && id))].slice(0, JUDGE_LIMIT);
-  if (!s.personId || !ids.length) return [];
+      .filter((/** @type {*} */ id) => typeof id === "string" && id))]
+      .slice(0, JUDGE_LIMIT);
+  if (!personId || !ids.length) return [];
 
-  const entries = (await db.getAll(
-      ...ids.map((id) => db.collection(COVER).doc(id))))
-      .filter((d) => d.exists)
-      .map((d) => Object.assign({id: d.id}, d.data()));
+  /** @type {Array<*>} */
+  const entries = (await fs.getAll(
+      ...ids.map((id) => fs.collection(COVER).doc(id))))
+      .filter((/** @type {*} */ d) => d.exists)
+      .map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()));
 
   // One read of each Event and its roster, however many of its places are
   // open.
+  /** @type {Record<string, Promise<?{occurrence: *, roster: Array<*>}>>} */
   const byOccurrence = {};
-  const eventOf = (occurrenceId) => byOccurrence[occurrenceId] ||
+  const eventOf = (/** @type {string} */ occurrenceId) =>
+    byOccurrence[occurrenceId] ||
     (byOccurrence[occurrenceId] = (async () => {
-      const ref = db.collection(OCCURRENCES).doc(occurrenceId);
+      const ref = fs.collection(OCCURRENCES).doc(occurrenceId);
       const [occSnap, rosterSnap] = await Promise.all([
         ref.get(), ref.collection("roster").get()]);
       return occSnap.exists ? {
         occurrence: Object.assign({id: occSnap.id}, occSnap.data()),
-        roster: rosterSnap.docs.map((d) => d.data()),
+        roster: rosterSnap.docs.map((/** @type {*} */ d) => d.data()),
       } : null;
     })());
 
+  /** @type {Record<string, Promise<?string>>} */
   const names = {};
-  const nameOf = (personId) => names[personId] ||
-    (names[personId] = db.collection("people").doc(personId).get()
-        .then((d) => (d.exists ? personName.fullName(d.data()) : "") || null));
+  const nameOf = (/** @type {string} */ id) => names[id] ||
+    (names[id] = fs.collection("people").doc(id).get()
+        .then((/** @type {*} */ d) =>
+          (d.exists ? personName.fullName(d.data()) : "") || null));
 
   const judged = await Promise.all(entries.map(async (entry) => {
     const event = entry.occurrenceId && await eventOf(entry.occurrenceId);
     if (!event) return null;
     const {occurrence, roster} = event;
-    const held = roster.find((a) => a.state === place.STATES.DECLINED &&
-      place.samePlace(a, entry));
+    const held = roster.find((/** @type {*} */ a) =>
+      a.state === place.STATES.DECLINED && place.samePlace(a, entry));
     if (!held) return null; // Sorted since the list was drawn.
 
-    const context = await takeContext(db, s.personId, entry.roleSlug,
+    const context = await takeContext(db, personId, entry.roleSlug,
         occurrence.date, occurrence.seriesId, roster);
     const verdict = await verdictOn(db, context, occurrence, roster, {
       rank: s.rank, roleSlug: entry.roleSlug, slotId: entry.slotId || null,
@@ -643,8 +654,6 @@ async function judgeCover(db, spec) {
 }
 
 module.exports = {
-  OCCURRENCES,
-  COVER,
   takeContext,
   reconcileCover,
   answer,
