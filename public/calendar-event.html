@@ -639,7 +639,7 @@
                                  there IS somewhere to go, and it is a page in
                                  this app rather than bytes to fetch. -->
                             <a :href="documentHref(d)" class="m-row__main cal-focus">
-                                <span class="m-row__title" x-text="d.title || 'Untitled Document'"></span>
+                                <span class="m-row__title m-row__title--wrap" x-text="d.title || 'Untitled Document'"></span>
                                 <span class="m-row__sub" x-text="documentMeta(d)"></span>
                             </a>
                             <button x-show="canManageAttachments" @click="askRemoveDocument(d)"
@@ -677,7 +677,7 @@
                             <div class="m-row cal-printable">
                                 <span class="material-symbols-outlined text-[19px] text-secondary shrink-0">print</span>
                                 <a :href="printableHref(p, 'view', 'from')" class="m-row__main text-left cal-focus">
-                                    <span class="m-row__title" x-text="p.name"></span>
+                                    <span class="m-row__title m-row__title--wrap" x-text="p.name"></span>
                                     <span class="m-row__sub" x-text="snapshotBusy === p.id ? snapshotProgress : printableSub(p)"></span>
                                 </a>
                                 <label x-show="canEditPrintables" class="m-check cal-printable__toggle" title="Members may view: members can open the read-only page of this printable">
@@ -717,7 +717,7 @@
                                     :disabled="openingAttachmentId === a.id"
                                     class="m-row__main text-left cal-focus"
                                     :aria-label="attachmentActionLabel(a) + ' ' + a.name">
-                                <span class="m-row__title" x-text="a.name"></span>
+                                <span class="m-row__title m-row__title--wrap" x-text="a.name"></span>
                                 <span class="m-row__sub"
                                       x-text="openingAttachmentId === a.id ? 'Opening…' : attachmentMeta(a)"></span>
                             </button>
@@ -745,7 +745,7 @@
             <div x-show="linkingPrintable" x-cloak
                  class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
                  @click.self="linkingPrintable = false" @keydown.escape.window="linkingPrintable = false">
-                <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-lg w-full max-w-md flex flex-col gap-md"
+                <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-md sm:p-lg w-full max-w-md flex flex-col gap-md"
                      role="dialog" aria-modal="true">
                     <h2 class="font-headline-md text-headline-md text-primary">Link a printable</h2>
                     <p class="font-body-md text-on-surface-variant">A handout for every date of this event — not the Sunday Service Guide (link that on the Liturgy Order). Members can open it once you switch that on.</p>
@@ -756,7 +756,7 @@
                             <button type="button" class="m-row m-row--interactive text-left" @click="linkPrintable(p)">
                                 <span class="material-symbols-outlined text-[18px] text-secondary">print</span>
                                 <span class="m-row__main">
-                                    <span class="m-row__title" x-text="p.name"></span>
+                                    <span class="m-row__title m-row__title--wrap" x-text="p.name"></span>
                                     <span class="m-row__sub" x-text="printablePath(p) + ' · ' + (p.template ? p.template.label : '')"></span>
                                 </span>
                             </button>
@@ -1217,7 +1217,7 @@
                                       :class="a.personId === personId ? 'font-semibold' : ''">
                                     <span x-text="personName(a.personId)"></span><span x-show="a.personId === personId"> (you)</span>
                                 </span>
-                                <span class="text-[13px] text-on-surface-variant shrink-0"
+                                <span class="text-[13px] text-on-surface-variant min-w-0 max-w-[45%] truncate text-right"
                                       x-text="a.label || roleName(a.roleSlug)"></span>
                             </div>
                         </template>
@@ -1490,7 +1490,7 @@
                      ? 'max-w-none h-screen mt-0 rounded-none'
                      : 'max-w-[900px] h-[86vh] mt-[5vh] rounded-lg'">
 
-            <div class="px-md py-sm border-b border-outline-variant flex items-center gap-sm shrink-0">
+            <div class="px-sm sm:px-md py-sm border-b border-outline-variant flex items-center gap-1 sm:gap-sm shrink-0">
                 <span class="material-symbols-outlined text-[20px] text-secondary shrink-0"
                       x-text="preview && preview.icon"></span>
                 <div class="min-w-0 flex-1">
@@ -1521,11 +1521,13 @@
                 <!-- The bytes are already down. Saving them asks Storage for
                      nothing a second time. -->
                 <button type="button" x-show="preview && preview.url" @click="downloadFromPreview()"
-                        class="border border-secondary text-secondary px-md py-1.5 rounded-lg font-label-md
+                        class="border border-secondary text-secondary px-2 sm:px-md py-1.5 rounded-lg font-label-md
                                text-xs uppercase tracking-wider cal-motion cal-press cal-focus
-                               hover:bg-surface-container flex items-center gap-1.5 shrink-0">
+                               hover:bg-surface-container flex items-center gap-1.5 shrink-0"
+                        aria-label="Download">
                     <span class="material-symbols-outlined text-[17px]">download</span>
-                    <span>Download</span>
+                    <!-- A phone has room for the glyph or the title, not both. -->
+                    <span class="hidden sm:inline">Download</span>
                 </button>
                 <button type="button" @click="closeAttachmentPreview()"
                         class="m-icon-btn m-icon-btn--sm m-icon-btn--ghost cal-focus shrink-0"

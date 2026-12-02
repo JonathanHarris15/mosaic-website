@@ -767,16 +767,16 @@
                                 <!-- Station row -->
                                 <template x-if="!item.removed">
                                     <div>
-                                        <div class="station-row flex items-center gap-3 px-5 py-3 border-t border-cream"
+                                        <div class="station-row flex items-center gap-2 sm:gap-3 px-3 sm:px-5 py-3 border-t border-cream"
                                              x-show="item.type !== 'legacy'"
                                              :class="heldBy(item.key) ? 'station-held' : (rowOpens(item) ? 'cursor-pointer' : 'station-quiet')"
                                              :style="openKey === item.key ? 'background:var(--background)' : ''"
                                              @click="rowOpens(item) && toggleRow(item.key)">
-                                            <span class="flex-none w-[124px] font-label-md text-[10.5px] font-semibold tracking-[.07em] uppercase text-secondary" x-text="item.label"></span>
+                                            <span class="flex-none w-[84px] sm:w-[124px] font-label-md text-[10.5px] font-semibold tracking-[.07em] uppercase text-secondary" x-text="item.label"></span>
                                             <span class="flex-none inline-block w-[7px] h-[7px] rounded-full" :style="'background:' + item.dotColor"></span>
                                             <span class="flex-1 min-w-0 font-body-md text-[14.5px] text-primary truncate" x-show="item.value" x-text="item.value"></span>
                                             <span class="flex-1 min-w-0 font-body-md text-[13.5px] italic text-on-primary-container" x-show="!item.value" x-text="item.emptyLabel"></span>
-                                            <span class="flex-none font-label-md text-[11px] text-secondary truncate max-w-[140px]" x-show="(item.prayedByOther || item.hasRole) && item.carrierName" :title="(item.prayedByOther ? 'Prayed by ' : 'Carried by ') + item.carrierName" x-text="item.carrierName"></span>
+                                            <span class="flex-none font-label-md text-[11px] text-secondary truncate max-w-[30%] sm:max-w-[140px]" x-show="(item.prayedByOther || item.hasRole) && item.carrierName" :title="(item.prayedByOther ? 'Prayed by ' : 'Carried by ') + item.carrierName" x-text="item.carrierName"></span>
                                             <span class="material-symbols-outlined text-[16px] text-amber-600" x-show="item.noted" title="Has a service note">sticky_note_2</span>
 
                                             <!-- Who is in this box. A face and a name, so
@@ -1402,7 +1402,7 @@
                             <div class="m-row">
                                 <span class="material-symbols-outlined text-[19px] text-secondary shrink-0" x-text="attachmentIcon(a)"></span>
                                 <button type="button" @click="openAttachment(a)" class="m-row__main text-left" :aria-label="attachmentActionLabel(a) + ' ' + a.name">
-                                    <span class="m-row__title" x-text="a.name"></span>
+                                    <span class="m-row__title m-row__title--wrap" x-text="a.name"></span>
                                     <span class="m-row__sub" x-text="attachmentMeta(a)"></span>
                                 </button>
                                 <button type="button" x-show="canManageAttachments" @click="askRemoveAttachment(a)"
@@ -1419,7 +1419,7 @@
                 <div x-show="linkingPrintable" x-cloak
                      class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
                      @click.self="linkingPrintable = false" @keydown.escape.window="linkingPrintable = false">
-                    <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-lg w-full max-w-md flex flex-col gap-md"
+                    <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-md sm:p-lg w-full max-w-md flex flex-col gap-md"
                          role="dialog" aria-modal="true" aria-label="Link a printable">
                         <h2 class="font-headline-md text-headline-md text-primary">Link a printable</h2>
                         <p class="font-body-md text-on-surface-variant">It will open from every Sunday. Members can open it once you switch that on from the event.</p>
@@ -1450,7 +1450,7 @@
                          @fullscreenchange.document="notePreviewFullscreen()"
                          class="bg-surface-container-lowest border border-outline-variant w-full flex flex-col overflow-hidden"
                          :class="previewFullscreen ? 'max-w-none h-screen mt-0 rounded-none' : 'max-w-[900px] h-[86vh] mt-[5vh] rounded-lg'">
-                        <div class="px-md py-sm border-b border-outline-variant flex items-center gap-sm shrink-0">
+                        <div class="px-sm sm:px-md py-sm border-b border-outline-variant flex items-center gap-1 sm:gap-sm shrink-0">
                             <span class="material-symbols-outlined text-[20px] text-secondary shrink-0" x-text="preview && preview.icon"></span>
                             <div class="min-w-0 flex-1">
                                 <h3 class="font-display text-[17px] text-primary truncate" x-text="preview && preview.name"></h3>
@@ -1466,8 +1466,8 @@
                                 <span class="material-symbols-outlined text-[18px]" x-text="previewFullscreen ? 'close_fullscreen' : 'open_in_full'"></span>
                             </button>
                             <button type="button" x-show="preview && preview.url" @click="downloadFromPreview()"
-                                    class="m-btn m-btn--secondary m-btn--sm shrink-0">
-                                <span class="material-symbols-outlined">download</span><span class="m-btn__label">Download</span>
+                                    class="m-btn m-btn--secondary m-btn--sm shrink-0" aria-label="Download">
+                                <span class="material-symbols-outlined">download</span><span class="m-btn__label hidden sm:inline">Download</span>
                             </button>
                             <button type="button" @click="closeAttachmentPreview()" class="m-icon-btn m-icon-btn--sm m-icon-btn--ghost shrink-0" aria-label="Close">
                                 <span class="material-symbols-outlined text-[18px]">close</span>

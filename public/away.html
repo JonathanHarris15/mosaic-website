@@ -155,7 +155,7 @@
 <!-- w-full: the body is a flex column, where mx-auto shrinks a box to its
      content. The month rail's content is twelve months wide, so without it the
      page grew to ~1100px on a phone and showed two weekday columns. -->
-<div class="w-full max-w-container mx-auto px-margin">
+<div class="w-full max-w-container mx-auto px-[var(--space-margin)]">
 
     <!-- ── Title ─────────────────────────────────────────────────────────
          The whole block goes on a phone, not just the heading. The shell
@@ -424,7 +424,7 @@
         </div>
 
         <!-- The tray: the clash, if any, and the sentence. -->
-        <div class="aw-tray fixed left-0 right-0 bottom-0 bg-surface-container-lowest border-t border-outline-variant px-margin pt-3"
+        <div class="aw-tray fixed left-0 right-0 bottom-0 bg-surface-container-lowest border-t border-outline-variant px-[var(--space-margin)] pt-3"
              style="box-shadow:0 -8px 24px rgba(14,28,54,.10)">
             <div x-show="hasClash" class="bg-warning-container border border-warning rounded-[10px] px-3.5 py-3 mb-3">
                 <div class="flex items-start gap-2.5">

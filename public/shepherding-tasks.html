@@ -237,7 +237,7 @@
     <div x-show="showModal" x-cloak
          class="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
          @click.self="closeModal()">
-        <div class="bg-surface-container-lowest w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl p-margin flex flex-col gap-md max-h-[95vh] overflow-y-auto" @input="touchTask()" @change="touchTask()">
+        <div class="bg-surface-container-lowest w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl p-[var(--space-margin)] flex flex-col gap-md max-h-[95vh] overflow-y-auto" @input="touchTask()" @change="touchTask()">
             <h2 class="font-headline-md text-headline-md text-primary" x-text="editingId ? 'Edit task' : 'New task'"></h2>
 
             <label class="flex flex-col gap-1">
@@ -351,7 +351,7 @@
     </div>
 
     <div x-show="toast" x-cloak
-         class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-md py-2 rounded-lg bg-inverse-surface text-inverse-on-surface text-sm"
+         class="fixed bottom-4 left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-24px)] z-[60] px-md py-2 rounded-lg bg-inverse-surface text-inverse-on-surface text-sm"
          x-text="toast"></div>
 
     <!-- Fills the data-person-picker placeholder above with the one shared way

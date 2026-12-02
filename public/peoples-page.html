@@ -273,8 +273,8 @@
                    class="hidden" @change="onPhotoChosen($event)" />
             <p class="px-md pt-sm text-[12px] text-primary" role="status" x-show="photoStatus" x-text="photoStatus"></p>
 
-            <div class="flex-grow p-md">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="flex-grow p-sm sm:p-md">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-sm sm:gap-4">
                     <template x-for="person in filteredPeople" :key="person.id">
                         <!-- The lift on hover is an affordance, so it is offered only when
                              the card actually responds — which is in Edit Mode and nowhere
@@ -344,7 +344,7 @@
                                     <div class="m-person__reach">
                                         <div x-show="person.contact?.email" class="flex items-center gap-1.5 text-on-surface-variant text-xs">
                                             <span class="material-symbols-outlined text-[14px]">mail</span>
-                                            <span x-text="person.contact.email"></span>
+                                            <span class="min-w-0 [overflow-wrap:anywhere]" x-text="person.contact.email"></span>
                                         </div>
                                         <div x-show="person.contact?.phone" class="flex items-center gap-1.5 text-on-surface-variant text-xs">
                                             <span class="material-symbols-outlined text-[14px]">call</span>
@@ -356,7 +356,7 @@
                                         </div>
                                         <div x-show="person.contact?.address" class="flex items-center gap-1.5 text-on-surface-variant text-xs">
                                             <span class="material-symbols-outlined text-[14px]">home</span>
-                                            <span x-text="person.contact.address"></span>
+                                            <span class="min-w-0 [overflow-wrap:anywhere]" x-text="person.contact.address"></span>
                                         </div>
                                         <div x-show="person.birthday" class="flex items-center gap-1.5 text-on-surface-variant text-xs">
                                             <span class="material-symbols-outlined text-[14px]">cake</span>

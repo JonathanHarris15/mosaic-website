@@ -979,9 +979,9 @@
      entirely on the Event, and the app does not know.
 -->
 <template x-if="declining">
-    <div class="trade-sheet fixed inset-0 z-50 flex items-center justify-center p-6 bg-primary/40">
+    <div class="trade-sheet fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-primary/40">
         <div class="w-full max-w-[430px] bg-surface-container-lowest border border-outline-variant
-                    rounded-2xl p-6">
+                    rounded-2xl p-5 sm:p-6">
             <div class="font-headline-lg text-[18px] tracking-[.02em] text-primary">Who should know?</div>
             <p class="mt-2.5 font-serif text-[16px] leading-[1.5] text-on-surface">
                 You are giving up <span x-text="declining.roleName"></span> on
@@ -1017,13 +1017,13 @@
      sit a spinner on, so they get this. Hidden under a sheet, which shows its
      own; and gives way to the toast that reports how it went. -->
 <div x-show="working && !toast && !sheetOpen" x-transition x-cloak role="status"
-     class="commit-working fixed left-1/2 -translate-x-1/2 bottom-7 z-50 bg-primary text-on-primary
+     class="commit-working fixed left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-24px)] bottom-7 z-50 bg-primary text-on-primary
             px-5 py-3 rounded-lg text-[13px] shadow-lg flex items-center gap-2">
     <span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span> Working…
 </div>
 
 <div x-show="toast" x-transition x-cloak x-text="toast"
-     class="fixed left-1/2 -translate-x-1/2 bottom-7 z-50 bg-primary text-on-primary
+     class="fixed left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-24px)] bottom-7 z-50 bg-primary text-on-primary
             px-5 py-3 rounded-lg text-[13px] shadow-lg"></div>
 
 </body>

@@ -140,20 +140,26 @@
                         </div>
                         <div class="mt-sm bg-surface-container-lowest rounded-lg border border-outline-variant overflow-hidden">
                             <template x-for="row in liturgyRows" :key="row.slug">
-                                <div class="flex items-start gap-sm px-md py-2.5 border-b border-outline-variant last:border-b-0">
-                                    <span class="text-[13.5px] text-on-surface w-[130px] shrink-0 pt-1" x-text="row.name"></span>
+                                <!-- A phone stacks the Role's name over its people. Side by
+                                     side, a fixed 130px name column left "Prayer of
+                                     Confession:" about forty pixels for the person. -->
+                                <div class="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-sm px-md py-2.5 border-b border-outline-variant last:border-b-0">
+                                    <span class="text-[12.5px] sm:text-[13.5px] text-on-surface-variant sm:text-on-surface sm:w-[130px] shrink-0 sm:pt-1"
+                                          x-text="row.name"></span>
                                     <div class="flex flex-col gap-1 flex-grow min-w-0">
                                         <template x-for="p in row.places" :key="row.slug + (p.key || p.index || '')">
-                                            <div class="cal-row flex items-center gap-2 min-w-0">
-                                                <span x-show="p.label" class="text-[11.5px] text-on-surface-variant shrink-0" x-text="p.label + ':'"></span>
+                                            <div class="cal-row flex items-center gap-2 min-w-0 min-h-[32px]">
+                                                <span x-show="p.label" class="text-[12px] text-on-surface-variant shrink-0" x-text="p.label + ':'"></span>
                                                 <button type="button" @click="openLiturgyPicker(p)" :disabled="!canEditLiturgy"
-                                                        class="text-left text-[14px] truncate rounded cal-focus disabled:cursor-default"
+                                                        class="text-left text-[14px] truncate min-w-0 rounded cal-focus disabled:cursor-default"
                                                         :class="(p.personId || p.name) ? 'text-on-surface' : 'text-on-surface-variant italic'"
                                                         x-text="p.name || 'Nobody yet'"></button>
                                                 <button type="button" x-show="canEditLiturgy && (p.personId || p.name)"
                                                         @click="setLiturgy(p, null)"
-                                                        class="material-symbols-outlined text-[16px] text-on-surface-variant hover:text-error cal-focus rounded"
-                                                        title="Take them off">close</button>
+                                                        class="ml-auto shrink-0 w-8 h-8 flex items-center justify-center rounded text-on-surface-variant hover:text-error cal-focus"
+                                                        :aria-label="'Take ' + (p.name || 'them') + ' off'" title="Take them off">
+                                                    <span class="material-symbols-outlined text-[18px]">close</span>
+                                                </button>
                                             </div>
                                             <p x-show="liturgyPlaceWarning(p)" class="text-[11.5px] text-error flex items-start gap-1">
                                                 <span class="material-symbols-outlined text-[13px] mt-px">warning</span>
@@ -162,9 +168,9 @@
                                         </template>
                                         <button type="button" x-show="row.canAdd && canEditLiturgy"
                                                 @click="openLiturgyPicker({ roleSlug: row.slug, index: row.addIndex, label: '' })"
-                                                class="self-start text-[12px] text-secondary font-label-md cal-focus rounded flex items-center gap-1">
-                                            <span class="material-symbols-outlined text-[15px]">add</span>
-                                            Add a helper
+                                                class="self-start min-h-[32px] text-[13px] text-secondary font-label-md cal-focus rounded flex items-center gap-1">
+                                            <span class="material-symbols-outlined text-[18px] shrink-0">add</span>
+                                            <span>Add a helper</span>
                                         </button>
                                     </div>
                                 </div>

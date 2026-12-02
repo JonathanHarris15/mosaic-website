@@ -669,7 +669,7 @@
         </div>
     </header>
 
-    <main :class="planning && view === 'table' ? 'planning-wide px-sm' : 'max-w-[1600px] px-margin'"
+    <main :class="planning && view === 'table' ? 'planning-wide px-sm' : 'max-w-[1600px] px-[var(--space-margin)]'"
           class="relative flex-grow flex flex-col md:flex-row gap-margin pb-md pt-base overflow-hidden w-full mx-auto transition-all duration-300">
         <!-- Sidebar Navigation. In the Planning view it folds back to a rail
              against the left edge so the table gets the width, and the arrow
@@ -828,7 +828,7 @@
          class="fixed inset-0 z-[100] bg-background flex flex-col md:hidden"
          style="display: none;">
         <!-- Modal Header -->
-        <div class="flex-shrink-0 px-margin py-md border-b border-surface-variant flex justify-between items-center">
+        <div class="flex-shrink-0 px-[var(--space-margin)] py-md border-b border-surface-variant flex justify-between items-center">
             <div class="flex items-center gap-2 text-primary">
                 <span class="material-symbols-outlined">explore</span>
                 <h2 class="font-headline-md text-sm uppercase tracking-wider">Directory</h2>
@@ -839,7 +839,7 @@
         </div>
         
         <!-- Modal Content (Scrollable Nav) -->
-        <div class="flex-grow overflow-y-auto p-margin custom-scrollbar">
+        <div class="flex-grow overflow-y-auto p-[var(--space-margin)] custom-scrollbar">
             <div class="flex items-center justify-between mb-4">
                 <span class="text-xs text-on-surface-variant font-label-md uppercase tracking-widest">Available Services</span>
                 <button onclick="window.jumpToUpcoming(); document.dispatchEvent(new CustomEvent('close-directory'))" 
@@ -854,7 +854,7 @@
         </div>
         
         <!-- Modal Footer -->
-        <div class="flex-shrink-0 p-margin border-t border-surface-variant bg-surface-container-low">
+        <div class="flex-shrink-0 p-[var(--space-margin)] border-t border-surface-variant bg-surface-container-low">
             <button @click="showDirectory = false" class="w-full bg-primary text-on-primary font-label-md py-4 rounded-xl shadow-lg hover:bg-primary-container transition-all active:scale-[0.98]">
                 Return to Calendar
             </button>
