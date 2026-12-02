@@ -703,7 +703,7 @@
 
     <!-- Toast -->
     <div x-show="toast.show" x-cloak x-transition
-         class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-8 py-3 rounded-lg shadow-lg font-label-md text-label-md"
+         class="fixed bottom-6 left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-24px)] z-50 px-md py-3 rounded-lg shadow-lg font-label-md text-label-md"
          :class="toast.type === 'error' ? 'bg-error text-on-error' : 'bg-inverse-surface text-inverse-on-surface'">
         <span x-text="toast.message"></span>
     </div>

@@ -129,7 +129,7 @@
     </div>
 
     <!-- Main -->
-    <main x-show="!loading" class="flex-grow overflow-hidden w-full px-4 md:px-margin pb-lg flex flex-col gap-sm pt-md">
+    <main x-show="!loading" class="flex-grow overflow-hidden w-full px-[var(--space-margin)] pb-lg flex flex-col gap-sm pt-md">
 
         <!-- Title -->
         <input type="text"
@@ -184,7 +184,7 @@
             </div>
 
             <!-- Step 1: person search -->
-            <div x-show="pickerStep === 'person'" class="flex flex-col gap-sm p-lg overflow-hidden">
+            <div x-show="pickerStep === 'person'" class="flex flex-col gap-sm p-md sm:p-lg overflow-hidden">
                 <input type="text" x-model="pickerSearch" placeholder="Search people…"
                        @keydown.stop
                        class="w-full border border-outline-variant rounded-lg px-sm py-xs font-body-md text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-primary/30" />
@@ -201,7 +201,7 @@
             </div>
 
             <!-- Step 2: note mode -->
-            <div x-show="pickerStep === 'note-mode'" class="flex flex-col gap-md p-lg overflow-y-auto">
+            <div x-show="pickerStep === 'note-mode'" class="flex flex-col gap-md p-md sm:p-lg overflow-y-auto">
                 <div class="flex flex-col gap-sm">
                     <label class="flex items-start gap-sm cursor-pointer p-sm rounded-lg hover:bg-surface-container transition-colors">
                         <input type="radio" value="new" x-model="pickerNoteMode" class="mt-0.5" />
@@ -253,7 +253,7 @@
     <!-- Panel Delete Dialog -->
     <div x-show="showPanelDeleteDialog" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
          @keydown.escape.window="showPanelDeleteDialog = false">
-        <div class="bg-surface-container-lowest rounded-xl shadow-2xl w-full max-w-sm mx-4 p-lg flex flex-col gap-md">
+        <div class="bg-surface-container-lowest rounded-xl shadow-2xl w-full max-w-sm mx-4 p-md sm:p-lg flex flex-col gap-md">
             <h3 class="font-headline-md text-headline-md text-on-surface">Remove person panel</h3>
             <p class="font-body-md text-on-surface-variant text-sm">
                 What should happen to the Shepherding Note for
@@ -280,7 +280,7 @@
 
     <!-- Toast -->
     <div x-show="toast.show" x-cloak x-transition
-         class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-lg py-sm rounded-lg shadow-lg font-label-md text-label-md"
+         class="fixed bottom-6 left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-24px)] z-50 px-md py-sm rounded-lg shadow-lg font-label-md text-label-md"
          :class="toast.type === 'error' ? 'bg-error text-on-error' : 'bg-inverse-surface text-inverse-on-surface'">
         <span x-text="toast.message"></span>
     </div>

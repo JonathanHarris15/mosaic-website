@@ -16,8 +16,12 @@
     <style>
         [x-cloak] { display: none !important; }
         .item-row { transition: background 0.15s; }
-        .item-row:hover .item-actions { opacity: 1; }
-        .item-actions { opacity: 0; transition: opacity 0.15s; }
+        /* Hidden until hovered only where there IS a hover. A touchscreen has
+           none, so there the rename, move and delete buttons never appeared. */
+        @media (hover: hover) {
+            .item-row:hover .item-actions { opacity: 1; }
+            .item-actions { opacity: 0; transition: opacity 0.15s; }
+        }
         .drag-over { background: var(--primary-fixed) !important; outline: 2px dashed var(--secondary); outline-offset: -2px; }
     </style>
     <script src="vendor/firebase/firebase-app-compat.js"></script>
@@ -208,7 +212,7 @@
     <div x-show="showCreateModal" x-cloak
          class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
          @click.self="showCreateModal = false">
-        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-lg w-full max-w-sm flex flex-col gap-md">
+        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-md sm:p-lg w-full max-w-sm flex flex-col gap-md">
             <h2 class="font-headline-md text-headline-md text-primary">New Document</h2>
             
             <div class="flex flex-col gap-sm">
@@ -343,7 +347,7 @@
     <div x-show="showMoveModal" x-cloak
          class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
          @click.self="showMoveModal = false">
-        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-lg w-full max-w-sm flex flex-col gap-md">
+        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-md sm:p-lg w-full max-w-sm flex flex-col gap-md">
             <h2 class="font-headline-md text-headline-md text-primary">Move to…</h2>
             <div class="flex flex-col gap-xs max-h-64 overflow-y-auto">
                 <!-- Root option -->
@@ -381,7 +385,7 @@
     <div x-show="showDeleteConfirm" x-cloak
          class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
          @click.self="showDeleteConfirm = false">
-        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-lg w-full max-w-sm flex flex-col gap-md">
+        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-md sm:p-lg w-full max-w-sm flex flex-col gap-md">
             <h2 class="font-headline-md text-headline-md text-error">Delete?</h2>
             <template x-if="deletingItem?.type === 'folder'">
                 <p class="font-body-md text-on-surface">
@@ -414,7 +418,7 @@
 
     <!-- Toast -->
     <div x-show="toast.show" x-cloak x-transition
-         class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-lg py-sm rounded-lg shadow-lg font-label-md text-label-md"
+         class="fixed bottom-6 left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-24px)] z-50 px-md py-sm rounded-lg shadow-lg font-label-md text-label-md"
          :class="toast.type === 'error' ? 'bg-error text-on-error' : 'bg-inverse-surface text-inverse-on-surface'">
         <span x-text="toast.message"></span>
     </div>

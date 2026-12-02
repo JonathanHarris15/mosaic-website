@@ -81,7 +81,7 @@
 
     <!-- Navigation and Controls (Fixed) -->
     <div x-show="!loading && !refused" x-cloak class="flex-none bg-background z-[90] border-b border-outline-variant/30">
-        <div class="px-margin">
+        <div class="px-[var(--space-margin)]">
             <!-- Navigation Tabs -->
             <div class="flex border-b border-outline-variant overflow-x-auto">
                 <button @click="activeTab = 'hymns'" :class="activeTab === 'hymns' ? 'tab-active' : 'text-on-surface-variant hover:text-primary'" class="shrink-0 whitespace-nowrap px-4 md:px-8 py-4 transition-all duration-200">Hymn Usage</button>
@@ -103,7 +103,7 @@
 
     <!-- Scrollable Content Area -->
     <main class="flex-1 overflow-hidden">
-        <div class="px-margin h-full">
+        <div class="px-[var(--space-margin)] h-full">
             <!-- Signed in, below editor. Named rather than blanked: a screen
                  that draws nothing is indistinguishable from one that broke, and
                  the person is not doing anything wrong by having arrived. -->

@@ -716,6 +716,11 @@ textarea.m-input { height: auto; min-height: 96px; padding: 12px 14px; line-heig
 }
 .m-card--sm { padding: var(--space-sm); }
 .m-card--lg { padding: var(--space-lg); }
+@media (max-width: 640px) {
+  .m-card { padding: 16px; }
+  .m-card--sm { padding: var(--space-sm); }
+  .m-card--lg { padding: var(--space-md); }
+}
 .m-card--interactive { cursor: pointer; transition: background-color var(--duration) var(--ease-standard); }
 .m-card--interactive:hover { background: var(--surface-container-low); }
 .m-card--raised { box-shadow: var(--shadow-sm); }
@@ -1322,6 +1327,7 @@ textarea.m-input { height: auto; min-height: 96px; padding: 12px 14px; line-heig
       "The body class is `m-page` plus at most one recipe. The long Tailwind string (`bg-background font-body-md antialiased min-h-screen flex flex-col`) is the same thing, written out, and it is retired.",
       "List (`m-page__body`) caps at --container-max. Wide (`m-page__body--wide`) is 1600px, for a directory or a month that needs the room. Reading (`m-page--reading`) caps at 720px: settings, a policy, commitments. Tool (`m-page--tool`) fills the window and scrolls inside its panes. Door (`m-page--door`) centres one card. Home is a list that also carries `m-page--app` so the tiles fit the viewport.",
       "The gutter is --space-margin, the same inset the header uses. A 24px body beside a 32px bar is how pages started to look like they were not the same product.",
+      "On a phone (640px and under) --space-margin drops to 12px, and a Card's padding to 16px. 32px a side spent a sixth of a 375px screen on parchment; phone platforms inset content 16px or less. Anything that wants the page gutter writes var(--space-margin), never a literal, so it follows.",
       "The bar is PageHeader's job. `.m-header` is a sibling of `.m-page__body`, not a child of the column. The page title is not repeated in the body.",
       "The kiosk and the Relations Viewer are the two exceptions, and both are written down where they break the rule. A new page is not an exception.",
     ],
@@ -1343,6 +1349,12 @@ textarea.m-input { height: auto; min-height: 96px; padding: 12px 14px; line-heig
   flex-grow: 1; display: flex; flex-direction: column; gap: var(--space-md);
   padding-top: var(--space-md); padding-bottom: var(--space-lg);
   min-width: 0;
+}
+/* A phone has no width to give a gutter. Card padding comes down with it,
+   or a card's contents would still sit 24px inside a 12px margin. */
+@media (max-width: 640px) {
+  :root { --space-margin: 12px; }
+  .m-page__body { gap: var(--space-sm); padding-top: var(--space-sm); }
 }
 .m-page__body--wide { max-width: 1600px; }
 .m-page--reading .m-page__body { max-width: 720px; }
@@ -1623,12 +1635,23 @@ textarea.m-input { height: auto; min-height: 96px; padding: 12px 14px; line-heig
 .m-row--interactive:hover { background: var(--surface-container-low); }
 .m-row--current { background: var(--surface-container-low); box-shadow: inset 3px 0 0 var(--primary); }
 .m-row__main { flex: 1; min-width: 0; }
+/* ⚠ BLOCK, ALWAYS. Pages write the title and sub as <span>s, and an inline
+   box ignores overflow and text-overflow: the "…" never happened, and a long
+   file name ran straight under the row's download and delete buttons. */
 .m-row__title {
+  display: block;
   font-family: var(--font-sans); font-size: 15.5px; font-weight: 500; color: var(--on-surface);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .m-row--serif .m-row__title { font-family: var(--font-serif); font-size: 17px; font-weight: 600; }
+/* A name whose END is the part that matters — "Guide.pdf" beside
+   "Guide v.2.pdf" — wraps instead of losing its tail to an ellipsis. */
+.m-row__title--wrap {
+  white-space: normal; overflow-wrap: anywhere; text-overflow: clip;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+}
 .m-row__sub {
+  display: block;
   margin-top: 2px; font-size: 13px; color: var(--on-surface-variant);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -1778,6 +1801,10 @@ textarea.m-input { height: auto; min-height: 96px; padding: 12px 14px; line-heig
 .m-tabs__tab:hover { color: var(--primary); }
 .m-tabs__tab:focus-visible { outline: 2px solid var(--tertiary); outline-offset: -2px; }
 .m-tabs__tab--current { color: var(--primary); border-bottom-color: var(--primary); }
+/* Five tabs at .14em tracking do not fit 375px; the last one was cut mid-word. */
+@media (max-width: 640px) {
+  .m-tabs__tab { padding: 0 10px; letter-spacing: .08em; }
+}
 
 /* Work not yet pressed into the record. */
 .m-tabs__dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: var(--radius-full); background: var(--warning); }

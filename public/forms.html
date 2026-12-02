@@ -241,7 +241,7 @@
         <div x-show="moving" x-cloak
              class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
              @click.self="cancelMove()" @keydown.escape.window="cancelMove()">
-            <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-lg w-full max-w-sm flex flex-col gap-md"
+            <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-md sm:p-lg w-full max-w-sm flex flex-col gap-md"
                  role="dialog" aria-modal="true">
                 <h2 class="font-headline-md text-headline-md text-primary">Move to…</h2>
                 <p class="font-body-md text-on-surface-variant" x-text="moving ? moving.name : ''"></p>
@@ -269,7 +269,7 @@
         <div x-show="deleting" x-cloak
              class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
              @click.self="cancelDelete()" @keydown.escape.window="cancelDelete()">
-            <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-lg w-full max-w-sm flex flex-col gap-md"
+            <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-md sm:p-lg w-full max-w-sm flex flex-col gap-md"
                  role="dialog" aria-modal="true">
                 <h2 class="font-headline-md text-headline-md text-primary"
                     x-text="deleting ? ('Delete ' + deleting.name + '?') : ''"></h2>
