@@ -39,11 +39,11 @@ These are used across the project (not all are triage roles):
 | --- | --- |
 | `needs-jonathan` | Human decision required — see `## Open decisions` |
 | `P0`, `P1`, `P2` | Priority (when used) |
-| `afk` / `hitl` | Sub-task reachability (`to-issues`) |
+| `afk` / `hitl` | Sub-task reachability (`to-subtasks`) |
 | `trivial` | Fast-path ticket (`plan-ticket`) |
 
 When applying triage labels on Jira, **read existing labels** and re-set the full array (Jira replaces labels atomically).
 
 ## Agent-ready briefs
 
-For `ready-for-agent`, post an agent brief per [triage/AGENT-BRIEF.md](../../.cursor/skills/triage/AGENT-BRIEF.md). On Mosaic, the **PRD on the ticket** is usually the brief after `to-prd`; triage briefs are for work entering before `plan-ticket`.
+For `ready-for-agent`, post an agent brief per the agent-brief format. On Mosaic, the **PRD on the ticket** is usually the brief after `to-prd`; triage briefs are for work entering before `plan-ticket`.

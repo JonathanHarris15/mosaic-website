@@ -17,7 +17,7 @@ Name the commands you ran and what they proved. Prefer `npm test` and `npm run l
 
 ## Smoke test
 
-Required for user-visible / hosted UI changes (`.cursor/rules/smoke-test.mdc`, `.cursor/skills/jev-smoke-test/SKILL.md`). List fastbrowse task(s), status, observations, and cost — or exactly `jev smoke test skipped: key(s) absent`, or one line why N/A (pure tests/docs/infra, no UI effect).
+Required for user-visible / hosted UI changes (`.cursor/rules/smoke-test.mdc`, `.claude/skills/jev-smoke-test/SKILL.md`). List fastbrowse task(s), status, observations, and cost — or exactly `jev smoke test skipped: key(s) absent`, or one line why N/A (pure tests/docs/infra, no UI effect).
 
 -
 

@@ -36,7 +36,7 @@ When the feature has no existing page to put the design on, a lightweight HTML p
 ### Review passes (before the draft prototype PR)
 
 1. **`frontend-design`** — layout, hierarchy, copy, critique pass (Mosaic override: design system is the brief).
-2. **`web-interface-guidelines`** — run against the prototype file per `.cursor/skills/web-interface-guidelines/SKILL.md`.
+2. **`web-interface-guidelines`** — run against the prototype file per `.claude/skills/web-interface-guidelines/SKILL.md`.
 
 ### Draft prototype PR
 
@@ -67,4 +67,4 @@ Prototype-only commits **skip** the jev smoke test. Any PR that changes `public/
 
 ## Supersedes in-app `?variant=` prototypes
 
-This rule supersedes the `?variant=` on-route approach in `.cursor/skills/prototype/UI.md` and related prototype docs **unless Jonathan asks for in-app variants**. A restyle still lands on the real page. A new feature's prototype lives in `docs/design/prototypes/`.
+This rule supersedes the `?variant=` on-route approach in the `prototype` skill and related prototype docs **unless Jonathan asks for in-app variants**. A restyle still lands on the real page. A new feature's prototype lives in `docs/design/prototypes/`.

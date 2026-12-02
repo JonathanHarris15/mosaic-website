@@ -36,4 +36,4 @@ Do not silently override.
 
 ## Lazy creation
 
-`/domain-modeling` creates glossary entries and ADRs when decisions are made — not upfront. See [domain-modeling/SKILL.md](../../.cursor/skills/domain-modeling/SKILL.md); formats in `GLOSSARY-FORMAT.md` / `ADR-FORMAT.md` apply to **`CONTEXT.md`** sections and `docs/adr/`.
+`/domain-modeling` creates glossary entries and ADRs when decisions are made — not upfront. See the `domain-modeling` skill (claude-config); formats in `GLOSSARY-FORMAT.md` / `ADR-FORMAT.md` apply to **`CONTEXT.md`** sections and `docs/adr/`.

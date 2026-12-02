@@ -9,7 +9,7 @@ description: Required before PR for any user-visible/hosted UI change (public/, 
 
 **Never** smoke-test production with a real login. Use the Firebase Hosting emulator (`http://localhost:5005`, see `.cursor/environment.json`) or a **preview** URL only.
 
-If this file is missing in your checkout, the environment snapshot is stale — run `git fetch origin main` and read `.cursor/skills/jev-smoke-test/SKILL.md` from `origin/main` before proceeding.
+If this file is missing in your checkout, the environment snapshot is stale — run `git fetch origin main` and read `.claude/skills/jev-smoke-test/SKILL.md` from `origin/main` before proceeding.
 
 ## Install
 

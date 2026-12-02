@@ -9,7 +9,7 @@ Work for this repo is tracked in **Jira**, not GitHub Issues. GitHub is for code
 - **Project key:** `MS` (Mosaic Services)
 - **Tools:** Atlassian MCP on Cursor Cloud Agents — discover with `GetDynamicTools` / call with `CallDynamicTool`, namespace `Atlassian`. Do **not** use Claude `ToolSearch` or `~/.claude`.
 
-Authoritative mechanics: [.cursor/skills/plan-ticket/JIRA.md](../../.cursor/skills/plan-ticket/JIRA.md).
+Authoritative mechanics: the `tracker` skill in claude-config (`~/.claude/skills/tracker/`).
 
 ## Issue types and hierarchy
 
@@ -19,7 +19,7 @@ Authoritative mechanics: [.cursor/skills/plan-ticket/JIRA.md](../../.cursor/skil
 | Ticket | `Feature`, `Task`, `Bug` | Yes — level-0 cards only |
 | Step | `Subtask` (often renamed "Task" in UI) | No — lives inside parent card |
 
-Sub-tasks are created by **`to-issues`** (Mosaic) or **`to-tickets`** (upstream graph, blocking links). **`implement`** builds one level-0 ticket and its sub-tasks on **one branch**.
+Sub-tasks are created by **`to-subtasks`**. **`implement`** builds one level-0 ticket and its sub-tasks on **one branch**.
 
 ## Board columns (status names)
 
@@ -48,7 +48,7 @@ Write the spec/PRD onto a Jira issue (usually an `MS-*` key):
 2. Merge or replace per skill (PRD on ticket for `to-prd`; spec template for `to-spec`).
 3. Apply labels / transition per skill and [triage-labels.md](./triage-labels.md).
 
-For **new** tracer-bullet tickets from `to-tickets`, create level-0 issues in dependency order and link blockers.
+For **new** tracer-bullet tickets from `create-epic`, create level-0 issues in dependency order and link blockers.
 
 ## When a skill says "fetch the relevant ticket"
 
@@ -62,7 +62,7 @@ Parse `MS-123` from PR titles, commit messages, and branch names.
 
 ## Wayfinder
 
-`/wayfinder` on Mosaic uses Jira as the map (epic or parent issue as map, children as tickets). Prefer epic + linked issues or sub-tasks per [wayfinder SKILL](../../.cursor/skills/wayfinder/SKILL.md); adapt GitHub examples in upstream docs to Jira parent/links.
+`/wayfinder` on Mosaic uses Jira as the map (epic or parent issue as map, children as tickets). Prefer epic + linked issues or sub-tasks.
 
 ## Setup
 
