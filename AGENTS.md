@@ -1,6 +1,6 @@
 # mosaic-website — agent notes
 
-Firebase-hosted church app. Static frontend in `public/`, Cloud Functions in `functions/`, domain language in `CONTEXT.md`, Jira board rules in `CLAUDE.md`. Product tickets are **MS-***. Workflow skills (`plan-ticket`, `create-epic`, `to-prd`, `to-subtasks`, `implement`, `tracker`) come from the global claude-config in `~/.claude/skills`; Mosaic-only skills are in `.claude/skills/`; conventions in `docs/agents/conventions.md`. Jira calls go through Atlassian MCP, not Claude `ToolSearch` or `~/.claude`.
+Firebase-hosted church app. Static frontend in `public/`, Cloud Functions in `functions/`, domain language in `CONTEXT.md`, board rules in `CLAUDE.md`. Product tickets are **MOS-*** in Notion (old `MS-*` keys are Jira history). Workflow skills (`plan-ticket`, `create-epic`, `to-prd`, `to-subtasks`, `implement`, `tracker`) come from the global claude-config in `~/.claude/skills`; Mosaic-only skills are in `.claude/skills/`; conventions in `docs/agents/conventions.md`. Jira calls go through Atlassian MCP, not Claude `ToolSearch` or `~/.claude`.
 
 Do not edit `firestore.rules` or `storage.rules` unless the ticket is explicitly about those rules. Do not deploy from this box (`firebase deploy` / `npm run deploy --prefix functions`). Hosting + `publicForm` + `answerLink` + `onAttendanceCreated` + `syncAccountRankToPerson` + `sendPrayerRequestNow` + `mcp` + `firestore:rules` ship via GitHub Actions `.github/workflows/firebase-deploy.yml` (`workflow_dispatch` or push to `main`). That workflow pins `--project mosaic-hymn-database` and refuses to ship when `public/firebase-config.js` names another project (`scripts/check-firebase-deploy.js`). Do not point it back at `.firebaserc` `default`. Standing `--only` set: `docs/ops/ms-545-functions-deploy-set.md`. Do not commit secrets. Do not set App Check to enforce in that workflow.
 
@@ -109,7 +109,7 @@ One authored copy of the pure domain modules lives in `public/`. `node scripts/s
 
 - `CONTEXT.md` — domain language. Use those words.
 - `docs/design/design-language.md` — the style guide: page recipes and the rules a page follows. Use the `m-*` classes. When a page change settles a choice another page could follow, add that convention here in the same change.
-- `CLAUDE.md` — Jira board (`MS`, To Plan → Done). A ticket right of To Plan needs a PRD.
+- `CLAUDE.md` — Notion board (`MOS`, To Plan → Done). A ticket right of To Plan needs a PRD.
 - `docs/agents/conventions.md` — Mosaic agent conventions (team-lead mode, never move to Done, merge on green CI, deploy rules). Workflow skills come from the global claude-config (`~/.claude/skills`); Mosaic-only skills are in `.claude/skills/`.
 - `docs/agents/` — issue tracker, triage labels, domain doc rules for skills.
 - `GEMINI.md` — stack sketch (Firebase, Node 22 functions, emulator ports).
@@ -123,6 +123,6 @@ Any PR that changes user-visible surfaces **must** run fastbrowse/Jev smoke test
 
 ### PRs
 
-Use `.github/PULL_REQUEST_TEMPLATE.md`. Fill **Jira (`MS-*`)**, **AC**, **test evidence**, **Smoke test**, **risk**, **No legacy** (`.cursor/rules/no-legacy.mdc`), **preview URL** (or `n/a`), then tick **Ready for Maintain**. Maintain is the Cursor review pass; do not tick it on an empty template.
+Use `.github/PULL_REQUEST_TEMPLATE.md`. Fill **Ticket (`MOS-*`)**, **AC**, **test evidence**, **Smoke test**, **risk**, **No legacy** (`.cursor/rules/no-legacy.mdc`), **preview URL** (or `n/a`), then tick **Ready for Maintain**. Maintain is the Cursor review pass; do not tick it on an empty template.
 
 Preview, when the PR changes a hosted surface, is a Firebase Hosting preview channel on `mosaic-hymn-database`. Infra-only PRs: `n/a`.

@@ -1,6 +1,6 @@
 # Mosaic agent conventions
 
-Repo-specific rules for agents working on Mosaic Services (`MS`). The global workflow skills (claude-config, `~/.claude/skills`) defer here when they conflict.
+Repo-specific rules for agents working on Mosaic Services (`MOS`). The global workflow skills (claude-config, `~/.claude/skills`) defer here when they conflict.
 
 ## Target workflow
 
@@ -12,20 +12,20 @@ grill-with-docs → plan-ticket (to-prd → to-subtasks) → implement (+ tdd / 
 
 ## Grilling and spec questions (team-lead mode)
 
-In this repo, **product and design questions during grilling, `to-spec`, `to-prd`, and planning are answered by the agent acting as project team lead on Jonathan's behalf** — using `CONTEXT.md`, `docs/adr/`, the PRD on the Jira ticket, `docs/design/design-language.md`, and standing rules (`AGENTS.md`, `CLAUDE.md`).
+In this repo, **product and design questions during grilling, `to-spec`, `to-prd`, and planning are answered by the agent acting as project team lead on Jonathan's behalf** — using `CONTEXT.md`, `docs/adr/`, the PRD linked from the ticket, `docs/design/design-language.md`, and standing rules (`AGENTS.md`, `CLAUDE.md`).
 
 - **Do not stop** for Jonathan to answer routine grill/spec questions. State your recommended answer, **adopt it**, and record **question + chosen answer + brief rationale** in the spec or ticket (e.g. `## Implementation Decisions` or a `## Decisions log` section) so it is reviewable.
 - **Escalate only** rare, irreversible calls: billing/payments, public app-store or listing publish, destroying or migrating real production data, or genuine product-strategy forks. Put those in **`## Open decisions`** at the top of the PR and/or spec/ticket; do not guess.
 
 When `grilling` would "wait for the user's answers", **Mosaic mode** means: run one round with recommendations, **apply the recommendations**, append to the decisions log, recompute the frontier, repeat until empty — then summarize for review in the artifact (ticket/PR), not in chat.
 
-Facts (code, docs, Jira fields) are still looked up, never invented.
+Facts (code, docs, ticket fields) are still looked up, never invented.
 
-## Jira vs GitHub Issues
+## The board
 
-- **Tracker:** Jira project `MS`, site `methodllc.atlassian.net`, cloud ID in `CLAUDE.md`. Use **Atlassian MCP** (`GetDynamicTools` / `CallDynamicTool`, namespace `Atlassian`). See [issue-tracker.md](issue-tracker.md) and the `tracker` skill.
+- **Tracker:** Notion, short name `MOS` (config in `CLAUDE.md`). See [issue-tracker.md](issue-tracker.md) and the `tracker` skill. Old `MS-*` keys are Jira history.
 - **Board spine:** `To Plan` → `To Do` → `On Deck` → `In Progress` → `In Review` → `Done` (plus `On Hold`). **`CLAUDE.md` wins** over the `tracker` skill's `BOARD.md` for `On Deck`.
-- **Levels:** Epic → level-0 ticket (`Feature` / `Task` / `Bug`) → sub-task. `to-subtasks` slices a specced ticket into sub-tasks; `create-epic` splits a project into sibling tickets.
+- **Levels:** Epic → level-0 ticket (`Feature` / `Bug` / `Chore` / `Research`) → sub-task. `to-subtasks` slices a specced ticket into sub-tasks; `create-epic` splits a project into sibling tickets.
 - **Agents never transition tickets to `Done`.** After ship, leave **`In Review`**; Jonathan moves to `Done`.
 - **One branch per ticket**; sub-task work is commits on that branch (not separate branches per sub-task).
 

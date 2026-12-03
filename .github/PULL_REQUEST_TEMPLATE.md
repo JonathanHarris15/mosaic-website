@@ -1,7 +1,7 @@
-## Jira
+## Ticket
 
-- Key: `MS-___` (required — Mosaic Services tickets are `MS-*`)
-- Link: https://methodllc.atlassian.net/browse/MS-___
+- Key: `MOS-___` (required — Mosaic Services tickets are `MOS-*` in Notion)
+- Link: <Notion card URL>
 
 ## Acceptance Criteria
 
@@ -45,6 +45,6 @@ Firebase Hosting preview channel for `mosaic-hymn-database`, or `n/a` if this PR
 
 ## Ready for Maintain
 
-Tick this only when Jira, AC, test evidence, Smoke test, risk, and No legacy are filled. Maintain is the Cursor review pass before merge — an empty template is not ready.
+Tick this only when Ticket, AC, test evidence, Smoke test, risk, and No legacy are filled. Maintain is the Cursor review pass before merge — an empty template is not ready.
 
 - [ ] Ready for Maintain

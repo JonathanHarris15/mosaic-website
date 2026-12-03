@@ -1,6 +1,6 @@
 # Triage labels (Mosaic)
 
-The `/triage` skill uses **category** and **state** roles. Canonical role names are below. On Jira, map them to **labels** (create if missing) unless the project uses a dedicated field.
+The `/triage` skill uses **category** and **state** roles. Canonical role names are below. On Notion, they go on the card's `Labels:` line (the tracker skill's shared text form).
 
 ## Canonical roles (`/triage`)
 
@@ -19,7 +19,7 @@ The `/triage` skill uses **category** and **state** roles. Canonical role names 
 
 ## Mosaic board vs triage
 
-Mosaic's **primary** workflow is the Jira **board** (`plan-ticket`, `implement`), not GitHub-style triage queues. Use `/triage` for **incoming** items (new bugs, vague requests, support echoes) before they enter `To Plan`.
+Mosaic's **primary** workflow is the Notion **board** (`plan-ticket`, `implement`), not GitHub-style triage queues. Use `/triage` for **incoming** items (new bugs, vague requests, support echoes) before they enter `To Plan`.
 
 Rough mapping when both apply:
 
@@ -28,8 +28,8 @@ Rough mapping when both apply:
 | `needs-triage` | New or unprocessed — often still `To Plan` |
 | `needs-info` | Stay in `To Plan` / `On Hold` until answered |
 | `ready-for-agent` | Spec'd — target `To Do` after PRD + sub-tasks |
-| `ready-for-human` | `On Deck` or HITL sub-task |
-| `wontfix` | Close or `On Hold` with comment |
+| `ready-for-human` | `To Do` with the decision in a HITL sub-task (never `On Deck`; see `CLAUDE.md`) |
+| `wontfix` | Close with a comment |
 
 ## Mosaic-specific labels (in addition)
 
@@ -42,7 +42,7 @@ These are used across the project (not all are triage roles):
 | `afk` / `hitl` | Sub-task reachability (`to-subtasks`) |
 | `trivial` | Fast-path ticket (`plan-ticket`) |
 
-When applying triage labels on Jira, **read existing labels** and re-set the full array (Jira replaces labels atomically).
+When applying triage labels, read the card body first and edit only the `Labels:` line.
 
 ## Agent-ready briefs
 
