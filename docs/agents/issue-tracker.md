@@ -23,7 +23,7 @@ is specific to Mosaic.
 Until Dec 2026 the board was Jira project `MS` on `methodllc.atlassian.net`. Commits, branches,
 `docs/ops/ms-*.md` and `docs/plans/ms-*.md` cite those keys.
 
-- The open epics and tickets were copied to Notion. Each card's `Jira` property links its old
+- The open epics and tickets were copied to Notion ([full map](./jira-to-notion-map.md)). Each card's `Jira` property links its old
   issue, so search the Tickets or Epics database for the `MS-` key to find its new home.
 - Done tickets stayed in Jira as read-only history. Read them there if you need the background;
   never create or edit anything in Jira.
