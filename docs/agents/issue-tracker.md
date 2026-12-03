@@ -10,9 +10,8 @@ is specific to Mosaic.
 
 ## Mosaic rules on top of the tracker skill
 
-- **Columns:** To Plan → To Do → **On Deck** → In Progress → In Review → Done, plus **On Hold**.
-  `On Deck` is the front of the queue and `On Hold` is paused by Jonathan; both are defined in
-  `CLAUDE.md`, which wins over the shared `BOARD.md`.
+- **Columns:** To Plan → To Do → In Progress → In Review → Done, as the shared `BOARD.md`
+  defines them. Paused work stays in `To Plan` with a `hold` label; agents don't pick it up.
 - **Agents never move tickets to `Done`.** Stop at `In Review`; Jonathan moves to `Done`.
 - **One branch per ticket**; sub-task work is commits on that branch.
 - **Keys in code:** branch `MOS-12-short-slug`, commit `MOS-12 what changed`, PR title

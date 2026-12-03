@@ -24,7 +24,7 @@ Facts (code, docs, ticket fields) are still looked up, never invented.
 ## The board
 
 - **Tracker:** Notion, short name `MOS` (config in `CLAUDE.md`). See [issue-tracker.md](issue-tracker.md) and the `tracker` skill. Old `MS-*` keys are Jira history.
-- **Board spine:** `To Plan` → `To Do` → `On Deck` → `In Progress` → `In Review` → `Done` (plus `On Hold`). **`CLAUDE.md` wins** over the `tracker` skill's `BOARD.md` for `On Deck`.
+- **Board spine:** `To Plan` → `To Do` → `In Progress` → `In Review` → `Done`, as the `tracker` skill's `BOARD.md` defines them. Paused work stays in `To Plan` with a `hold` label.
 - **Levels:** Epic → level-0 ticket (`Feature` / `Bug` / `Chore` / `Research`) → sub-task. `to-subtasks` slices a specced ticket into sub-tasks; `create-epic` splits a project into sibling tickets.
 - **Agents never transition tickets to `Done`.** After ship, leave **`In Review`**; Jonathan moves to `Done`.
 - **One branch per ticket**; sub-task work is commits on that branch (not separate branches per sub-task).

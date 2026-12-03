@@ -26,9 +26,9 @@ Rough mapping when both apply:
 | Triage state | Board hint |
 | --- | --- |
 | `needs-triage` | New or unprocessed — often still `To Plan` |
-| `needs-info` | Stay in `To Plan` / `On Hold` until answered |
+| `needs-info` | Stay in `To Plan` until answered |
 | `ready-for-agent` | Spec'd — target `To Do` after PRD + sub-tasks |
-| `ready-for-human` | `To Do` with the decision in a HITL sub-task (never `On Deck`; see `CLAUDE.md`) |
+| `ready-for-human` | `To Do` with the decision in a HITL sub-task |
 | `wontfix` | Close with a comment |
 
 ## Mosaic-specific labels (in addition)
@@ -41,6 +41,7 @@ These are used across the project (not all are triage roles):
 | `P0`, `P1`, `P2` | Priority (when used) |
 | `afk` / `hitl` | Sub-task reachability (`to-subtasks`) |
 | `trivial` | Fast-path ticket (`plan-ticket`) |
+| `hold` | Paused by Jonathan. Stays in `To Plan`; agents don't pick it up |
 
 When applying triage labels, read the card body first and edit only the `Labels:` line.
 
