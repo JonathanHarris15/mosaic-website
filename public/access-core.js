@@ -201,6 +201,10 @@
     // opens Resources and the member Event rung, which a viewer must not get.
     // No account at all (a signed-out guest) resolves to viewer too, so it is
     // refused here before the rank is read.
+    /**
+     * @param {object|string|null|undefined} value
+     * @return {boolean}
+     */
     function readsDirectory(value) {
         if (!value) return false;
         return permissionLevelOf(value) !== 'kiosk';
