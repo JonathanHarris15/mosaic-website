@@ -215,3 +215,13 @@ test('a Pastoral Assistant decides and writes like an elder, and is still not an
     assert.equal(Access.isAnElder(elder), true);
     assert.equal(Access.pageFlags(elder).canDecide, true);
 });
+
+test('readsDirectory: every account but the kiosk; a viewer reads it without reading as member', () => {
+    const as = (preset) => Levels.userWriteFromLevel(Levels.BUILTIN_LEVEL_IDS[preset]);
+    ['viewer', 'member', 'editor', 'pastoral_assistant', 'elder', 'admin', 'super_admin']
+        .forEach((preset) => assert.strictEqual(Access.readsDirectory(as(preset)), true, preset));
+    assert.strictEqual(Access.readsDirectory(as('kiosk')), false);
+    assert.strictEqual(Access.readsDirectory(null), false, 'a signed-out guest');
+    assert.strictEqual(Access.readsAsMember(as('viewer')), false);
+    assert.strictEqual(Access.writesAsEditor(as('viewer')), false);
+});

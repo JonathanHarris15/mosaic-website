@@ -102,8 +102,7 @@ document.addEventListener('alpine:init', () => {
                 Object.assign(this, flags);
                 this.currentUserUid = user.uid;
                 this.currentUserName = (userData && (userData.displayName || userData.name)) || user.email || '';
-                if (!AccessCore.readsAsMember(this.account || this.currentPermissionLevel)
-                    && !this.canReadElder) {
+                if (!AccessCore.readsDirectory(this.account || this.currentPermissionLevel)) {
                     alert('Permission denied.');
                     window.location.href = 'index.html';
                     return;

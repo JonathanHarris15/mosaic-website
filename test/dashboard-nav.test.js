@@ -58,3 +58,24 @@ test('classifyPage picks drawer vs back from the registry', () => {
     assert.equal(back.mode, 'back');
     assert.equal(back.back.href, 'calendar.html');
 });
+
+// A viewer browses the directory read-only (ADR-0031: the floor is an
+// account). Nothing else a member gets comes with it.
+test('a viewer gets the directory card and drawer line, and nothing member-only', () => {
+    const viewer = account('viewer');
+    const keys = DashboardNav.visibleTiles(viewer).map((t) => t.key);
+    assert.ok(keys.includes('directory'));
+    assert.ok(!keys.includes('resources'));
+    assert.ok(DashboardNav.isDrawerDestination('peoples-page.html'));
+});
+
+test('a custom map with no directory key still opens the directory', () => {
+    const custom = { accountLevelId: 'custom_x', permissions: { 'core.sign_in': true } };
+    const keys = DashboardNav.visibleTiles(custom).map((t) => t.key);
+    assert.ok(keys.includes('directory'));
+});
+
+test('the kiosk does not get the directory', () => {
+    const keys = DashboardNav.visibleTiles(account('kiosk')).map((t) => t.key);
+    assert.ok(!keys.includes('directory'));
+});

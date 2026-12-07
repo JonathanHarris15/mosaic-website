@@ -193,6 +193,19 @@
             || isEditorAccount(value);
     }
 
+    // Who may open the Membership Directory: any account that is not the
+    // kiosk. ADR-0031 put the floor at "has an account", not a rank, and the
+    // rules already read `people` and `families` at isSignedIn(), so a viewer
+    // browses what a member does — inactive and hidden people are filtered by
+    // the page, and Edit Mode needs writesAsEditor. Not readsAsMember: that
+    // opens Resources and the member Event rung, which a viewer must not get.
+    // No account at all (a signed-out guest) resolves to viewer too, so it is
+    // refused here before the rank is read.
+    function readsDirectory(value) {
+        if (!value) return false;
+        return permissionLevelOf(value) !== 'kiosk';
+    }
+
     function canEditResources(value) {
         return writesWith(value, 'resources.edit');
     }
@@ -238,6 +251,7 @@
         canUseServiceCalendarWeekTools,
         canEditEvents,
         readsAsMember,
+        readsDirectory,
         canEditResources,
         pageFlags,
     };

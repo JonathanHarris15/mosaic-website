@@ -13,8 +13,8 @@ const path = require('node:path');
 // The Membership Directory entry had no gate. So the phone offered a signed-out
 // stranger a tile straight into the whole church directory, and it worked,
 // because `people` was `allow read: if true`. ADR-0031 closed the collection;
-// this closes the door in front of it, at the same height the web has always
-// used (the dashboard card is injected for member and above).
+// this closes the door in front of it, at the same height the web uses: any
+// account but the kiosk (AccessCore.readsDirectory). A guest has no account.
 //
 // Rules and interface are different failures and both are real: the rule stops
 // the DATA, this stops somebody being offered a screen they will be refused on
@@ -41,14 +41,17 @@ test('a signed-out guest is not offered the Membership Directory', () => {
         'the phone offers the church directory to anybody who taps "Continue as guest"');
 });
 
-test('a viewer is not offered it either — the same gate the web uses', () => {
-    // A viewer is what a brand-new self-service account gets. They can read the
-    // collection (ADR-0031 puts the floor at an account, so the Directory
-    // Request flow works), but the SCREEN is member-and-above on the web and
-    // must not be lower here.
-    assert.equal(Destinations.canSee(directory(), account('viewer')), false);
-    assert.equal(Destinations.canSee(directory(), 'viewer'), false);
-    assert.equal(Destinations.canSee(directory(), { permissionLevel: 'viewer' }), false);
+test('a viewer is offered it, read-only — the same gate the web uses', () => {
+    // ADR-0031 puts the floor at an account, and the page itself filters out
+    // Inactive and hidden People and keeps Edit Mode for editors, so a viewer
+    // browses exactly what a plain member does.
+    assert.equal(Destinations.canSee(directory(), account('viewer')), true);
+    assert.equal(Destinations.canSee(directory(), 'viewer'), true);
+    assert.equal(Destinations.canSee(directory(), { permissionLevel: 'viewer' }), true);
+});
+
+test('the kiosk is not offered it', () => {
+    assert.equal(Destinations.canSee(directory(), account('kiosk')), false);
 });
 
 test('a member and above still get it', () => {
@@ -84,9 +87,9 @@ test('the Home tile carries the same gate as the drawer entry', () => {
     const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'mobile', 'app.js'), 'utf8');
     assert.match(app, /homeTiles\(/, 'Home keeps a tile list of its own again');
     const onHome = user => Destinations.homeTiles(user).some(t => t.key === 'directory');
-    for (const permissionLevel of ['member', 'editor', 'elder', 'admin', 'super_admin']) {
+    for (const permissionLevel of ['viewer', 'member', 'editor', 'elder', 'admin', 'super_admin']) {
         assert.ok(onHome(account(permissionLevel)), `the Home tile does not admit ${permissionLevel}`);
     }
-    assert.ok(!onHome(account('viewer')), 'the Home tile is looser than the drawer');
+    assert.ok(!onHome(account('kiosk')), 'the Home tile is looser than the drawer');
     assert.ok(!onHome(null), 'a guest is offered the directory from Home');
 });
