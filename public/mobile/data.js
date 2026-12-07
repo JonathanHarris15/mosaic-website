@@ -700,8 +700,9 @@
       .update({ explanation: text });
   }
   function createShepherdingTag(name) {
-    return db.collection("people_tags").add({ name: name, hiddenFromOthers: false, hidePeople: false })
-      .then(function (ref) { return { id: ref.id, name: name, hiddenFromOthers: false, hidePeople: false }; });
+    var fields = window.ShepherdingCore.newTagFields(name);
+    return db.collection("people_tags").add(fields)
+      .then(function (ref) { return Object.assign({ id: ref.id }, fields); });
   }
   // ── Manage Tags writes (mirror shepherding-tags.js so the native mobile screen
   // stays byte-compatible with the desktop). Tag identity is a stable auto-id

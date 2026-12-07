@@ -574,6 +574,15 @@
         return PROJECTED_TAG_ID_SET.has(tagId);
     }
 
+    // The fields of a freshly created Shepherding Tag — the one place every
+    // create path (web + mobile) gets them from. A new tag starts private: its
+    // name is hidden from everyone below elder until someone who can see it
+    // chooses to show it. The people carrying it stay visible.
+    /** @param {string} name */
+    function newTagFields(name) {
+        return { name, hiddenFromOthers: true, hidePeople: false };
+    }
+
     // Does a Person's Linked User count as an elder? Source of truth for the
     // Elder Tag projection: accessRank is elder (shep.count_as_elder on the
     // resolved map). Super Admins are NOT elders. Pastoral Assistants are not.
@@ -1024,6 +1033,7 @@
         PROJECTED_TAG_IDS,
         isMembershipTagId,
         isProjectedTagId,
+        newTagFields,
         isElderUser,
         applyElderTag,
         membershipTagsFor,

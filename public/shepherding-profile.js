@@ -1132,12 +1132,9 @@ document.addEventListener('alpine:init', () => {
             if (exists) { this.showToast('Tag already exists', 'error'); return; }
             try {
                 // Stable auto-id identity, independent of the name (ADR-0011).
-                const ref = await db.collection('people_tags').add({
-                    name,
-                    hiddenFromOthers: false,
-                    hidePeople: false,
-                });
-                this.shepherdingTags = [...this.shepherdingTags, { id: ref.id, name, hiddenFromOthers: false, hidePeople: false }]
+                const fields = window.ShepherdingCore.newTagFields(name);
+                const ref = await db.collection('people_tags').add(fields);
+                this.shepherdingTags = [...this.shepherdingTags, { id: ref.id, ...fields }]
                     .sort((a, b) => a.name.localeCompare(b.name));
                 this.newTagName = '';
                 this.showToast(`Tag "${name}" created`);
