@@ -33,12 +33,9 @@ window.TagManager = () => ({
             try {
                 // A tag's identity is a stable auto-id, independent of its name
                 // (ADR-0011) — so it can later be renamed without touching carriers.
-                const ref = await db.collection('people_tags').add({
-                    name,
-                    hiddenFromOthers: false,
-                    hidePeople: false,
-                });
-                this.shepherdingTags.push({ id: ref.id, name, hiddenFromOthers: false, hidePeople: false });
+                const fields = ShepherdingCore.newTagFields(name);
+                const ref = await db.collection('people_tags').add(fields);
+                this.shepherdingTags.push({ id: ref.id, ...fields });
                 this.shepherdingTags.sort((a, b) => a.name.localeCompare(b.name));
                 this.newTagName = '';
                 this.showToast(`Tag "${name}" created`);

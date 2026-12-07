@@ -263,3 +263,14 @@ test('revertPastoralChange skips the delete when there is no record id (legacy c
     assert.strictEqual(calls.delete, 0, 'no activity delete without an id');
     assert.strictEqual(calls.commit, 1, 'committed exactly once');
 });
+
+// A new Shepherding Tag starts private: its name is hidden from everyone below
+// elder until someone who can see it chooses to show it. The people carrying it
+// stay visible — only the tag's name is held back.
+test('a new tag starts with its name hidden but its people shown', () => {
+    assert.deepStrictEqual(Core.newTagFields('Grief Care'), {
+        name: 'Grief Care',
+        hiddenFromOthers: true,
+        hidePeople: false,
+    });
+});
