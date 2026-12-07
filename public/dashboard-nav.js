@@ -37,7 +37,7 @@
             insertAfter: 'hymn-directory',
             visible: function (account) {
                 const Access = accessCore();
-                return !!(Access && Access.readsAsMember(account));
+                return !!(Access && Access.readsDirectory(account));
             },
         },
         {
