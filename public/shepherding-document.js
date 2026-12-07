@@ -715,7 +715,7 @@ function makePersonPanelNodeView({ node, getPos, editor }) {
                 createTag: async (name) => {
                     const trimmed = name.trim();
                     // Stable auto-id identity, independent of the name (ADR-0011).
-                    const ref = await db.collection('people_tags').add(ShepherdingCore.newTagFields(trimmed));
+                    const ref = await db.collection('people_tags').add(window.ShepherdingCore.newTagFields(trimmed));
                     if (!_allTagsList.find(t => t.id === ref.id)) _allTagsList.push({ id: ref.id, name: trimmed });
                     return { id: ref.id, name: trimmed };
                 },

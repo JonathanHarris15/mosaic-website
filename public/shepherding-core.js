@@ -578,6 +578,7 @@
     // create path (web + mobile) gets them from. A new tag starts private: its
     // name is hidden from everyone below elder until someone who can see it
     // chooses to show it. The people carrying it stay visible.
+    /** @param {string} name */
     function newTagFields(name) {
         return { name, hiddenFromOthers: true, hidePeople: false };
     }

@@ -826,7 +826,7 @@ document.addEventListener('alpine:init', () => {
             const existing = this.shepherdingTags.find(t => t.name.toLowerCase() === trimmed.toLowerCase());
             if (existing) return existing;
             // Stable auto-id identity, independent of the name (ADR-0011).
-            const fields = ShepherdingCore.newTagFields(trimmed);
+            const fields = window.ShepherdingCore.newTagFields(trimmed);
             const ref = await db.collection('people_tags').add(fields);
             const newTag = { id: ref.id, ...fields };
             this.shepherdingTags = [...this.shepherdingTags, newTag].sort((a, b) => a.name.localeCompare(b.name));

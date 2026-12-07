@@ -33,7 +33,7 @@ window.TagManager = () => ({
             try {
                 // A tag's identity is a stable auto-id, independent of its name
                 // (ADR-0011) — so it can later be renamed without touching carriers.
-                const fields = ShepherdingCore.newTagFields(name);
+                const fields = window.ShepherdingCore.newTagFields(name);
                 const ref = await db.collection('people_tags').add(fields);
                 this.shepherdingTags.push({ id: ref.id, ...fields });
                 this.shepherdingTags.sort((a, b) => a.name.localeCompare(b.name));
