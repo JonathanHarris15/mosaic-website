@@ -116,6 +116,10 @@ function loadComponent(scriptFile, factoryName, overrides, config) {
     Object.assign(sandbox, overrides || {});
 
     vm.createContext(sandbox);
+    // Run inside the sandbox, not required, so its fetch is the page's fetch
+    // — the fake a test hands in, the same way the browser would.
+    vm.runInContext(fs.readFileSync(path.join(PUBLIC, 'storage-media.js'), 'utf8'), sandbox,
+        { filename: 'storage-media.js' });
     vm.runInContext(fs.readFileSync(path.join(PUBLIC, scriptFile), 'utf8'), sandbox, { filename: scriptFile });
 
     assert.strictEqual(typeof sandbox[factoryName], 'function',

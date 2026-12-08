@@ -209,6 +209,34 @@
         return 'other';
     }
 
+    // ── Viewing one in place ─────────────────────────────────────────────────
+    //
+    // A PDF or a picture opens on the page instead of saving. The bytes are
+    // the same blob the download fetches with the reader's own token, drawn
+    // by the browser itself — no link leaves the page (ADR-0046, ADR-0047).
+    //
+    // Only formats every browser draws unaided. HEIC is Safari-only, and an
+    // SVG is left out because a blob URL opened in its own tab would run any
+    // script inside it beside the reader's signed-in session.
+    const VIEWABLE_IMAGE_EXTENSIONS = Object.freeze(['png', 'jpg', 'jpeg', 'gif', 'webp']);
+    const VIEWABLE_IMAGE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+    /**
+     * Which viewer a resource opens in, or null when it should download.
+     * @param {any} resource
+     * @return {'pdf'|'image'|null}
+     */
+    function viewKindFor(resource) {
+        const r = resource || {};
+        if (r.isFolder || r.kind === 'folder' || r.kind === KIND_LINK) return null;
+        const type = String(r.contentType || '').toLowerCase();
+        const ext = extensionOf(r.name);
+        if (type === 'application/pdf' || ext === 'pdf') return 'pdf';
+        if (VIEWABLE_IMAGE_EXTENSIONS.includes(ext)) return 'image';
+        if (!ext && VIEWABLE_IMAGE_TYPES.includes(type)) return 'image';
+        return null;
+    }
+
     const ICONS = Object.freeze({
         folder: 'folder',
         link: 'link',
@@ -501,6 +529,7 @@
         buildFileResource,
         buildLinkResource,
         typeOf,
+        viewKindFor,
         iconFor,
         metaFor,
         matchesSearch,

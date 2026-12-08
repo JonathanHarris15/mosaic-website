@@ -39,8 +39,18 @@ if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
 
     if (USE_EMULATORS) {
         console.log("Connecting to Firebase emulators...");
+        // The one flag the rest of the page reads (storage-media.js builds
+        // the file address from it), set here because ?emulator=1 alone
+        // reaches this branch without emulator-connect.js having run.
+        window.MosaicUseEmulators = true;
         auth.useEmulator("http://localhost:9099");
         db.useEmulator("localhost", 8080);
+        // Uploads and deletes go through the SDK; without this they went to
+        // the real bucket carrying an emulator token and were refused.
+        // Only pages that load storage-compat have firebase.storage.
+        if (typeof firebase.storage === "function") {
+            firebase.storage().useEmulator("localhost", 9199);
+        }
         // Only the pages that call a function load functions-compat, and on
         // the ones that do not `firebase.functions` is undefined — which
         // threw here and took the whole of auth.js with it, so the page came

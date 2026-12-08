@@ -283,3 +283,29 @@ test('the resources a text points at are listed once each', () => {
         'a bare relative address in typed text is not a link — nobody types one');
     assert.deepEqual(Core.resourceIdsIn(''), []);
 });
+
+// ── Viewing one in place ────────────────────────────────────────────────────
+//
+// A PDF or a picture opens on the page; everything else still saves. Only the
+// formats every browser draws by itself are here (ADR-0047's reasoning, minus
+// the renderers this page does not carry).
+
+test('a PDF and a common picture can be viewed; the rest cannot', () => {
+    assert.equal(Core.viewKindFor({ name: 'Bulletin.pdf' }), 'pdf');
+    assert.equal(Core.viewKindFor({ name: 'scan', contentType: 'application/pdf' }), 'pdf');
+    assert.equal(Core.viewKindFor({ name: 'Map.PNG' }), 'image');
+    assert.equal(Core.viewKindFor({ name: 'photo.jpeg' }), 'image');
+    assert.equal(Core.viewKindFor({ name: 'Notes.docx' }), null);
+    assert.equal(Core.viewKindFor({ name: 'Budget.xlsx' }), null);
+});
+
+test('a picture only Safari draws, or one that could run script, downloads instead', () => {
+    assert.equal(Core.viewKindFor({ name: 'IMG_0001.heic' }), null);
+    assert.equal(Core.viewKindFor({ name: 'logo.svg', contentType: 'image/svg+xml' }), null);
+});
+
+test('a link and a folder are never viewed as a file', () => {
+    assert.equal(Core.viewKindFor({ kind: Core.KIND_LINK, url: 'https://x.org/a.pdf', name: 'a.pdf' }), null);
+    assert.equal(Core.viewKindFor({ isFolder: true, name: 'Old.pdf' }), null);
+    assert.equal(Core.viewKindFor(null), null);
+});

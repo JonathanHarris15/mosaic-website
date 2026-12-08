@@ -146,8 +146,9 @@ test('nothing on the Event page mints a permanent download link', () => {
 });
 
 test('the file is fetched with the reader\'s own credentials', () => {
-    const page = codeOnly('calendar-event.js');
-    assert.match(page, /Authorization: 'Firebase ' \+ token/,
+    assert.match(codeOnly('calendar-event.js'), /StorageMedia\.fetchStorageBlob\(/,
+        'the bytes must come through the one fetch that carries the reader\'s token');
+    assert.match(codeOnly('storage-media.js'), /Authorization: 'Firebase ' \+ token/,
         'without the reader\'s token on the request, storage.rules cannot tell who is asking');
 });
 
