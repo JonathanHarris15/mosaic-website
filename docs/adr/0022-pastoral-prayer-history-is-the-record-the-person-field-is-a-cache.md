@@ -61,3 +61,14 @@ A booking six weeks out is already a commitment to pray for that person, so it m
 - **The People list now shows a row for members never prayed for.** It showed nothing before, which read as missing data rather than as the most overdue person in the church.
 - **`prayer-suggestions.js` depends on the core** for what a stored date means. It stays pure and node-testable; only the sentinel question moved.
 - **Pastoral prayer still writes on save, for future Sundays included.** ADR-0019 §5 stands: this records being prayed *for*, not serving, and fairness never reads it.
+
+## Addendum (2026-12): older records under random ids
+
+215 of 272 history records predated this rule and sat under random doc ids,
+with the Sunday only in `serviceDate`. The Order of Service editor read the
+doc id as the date, so it could not see them; taking a person off a Sunday
+then wiped their cached date while their record stayed. Readers now take the
+date from `serviceDate` first (`PastoralPrayerCore.readHistoryDocs`), a removal
+deletes any older record for that Sunday too, and
+`scripts/rekey-pastoral-prayer-history.js` moves the older records onto their
+date ids so the stored data matches this decision.

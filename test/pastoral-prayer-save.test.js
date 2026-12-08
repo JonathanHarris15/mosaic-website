@@ -38,3 +38,12 @@ test('the calendar no longer edits pastoral prayer subjects inline', () => {
     assert.doesNotMatch(calendar, /Male Being Prayed For/);
     assert.match(calendar, /Requesting-prayer subjects are filled on the Order of Service/);
 });
+
+test('the Order of Service reads history by serviceDate and deletes legacy records on removal', () => {
+    const read = sliceBetween(builder, 'async _readPastoralHistories(personIds)', '\n        }\n    };');
+    assert.match(read, /PastoralPrayerCore\.readHistoryDocs\(/);
+    assert.doesNotMatch(read, /snap\.docs\.map\(doc => doc\.id\)/,
+        'a legacy record has a random id; the id is not its date');
+    const save = sliceBetween(builder, 'async save(manual = false)', 'watchForChanges()');
+    assert.match(save, /writePastoralPrayerDecision\([\s\S]*?this\._pastoralHistoryIds\)/);
+});

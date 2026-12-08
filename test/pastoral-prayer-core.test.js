@@ -319,3 +319,91 @@ test('a Sunday still ahead is a missing history doc, and it is the cached date',
         lastPastoralPrayerDate: ahead,
     }]);
 });
+
+// Older history records were filed under a random doc id, with the Sunday only
+// in `serviceDate`. Reading the id as the date made the editor think such a
+// person had no history at all, so removing them from a Sunday wiped their
+// cached date while their record stayed (Haddon, 2026-12).
+const LEGACY_ID = 'pqQzllkVmlr9jzX8UFxw';
+
+test('a history record is read by its serviceDate, whatever its doc id', () => {
+    const read = Core.readHistoryDocs([
+        { id: LEGACY_ID, serviceDate: '2026-01-18' },
+        { id: SUNDAY, serviceDate: SUNDAY },
+        { id: '2026-10-04' },
+        { id: 'junkJunkJunk' },
+    ]);
+    assert.deepStrictEqual(read.dates, ['2026-01-18', SUNDAY, '2026-10-04']);
+    assert.deepStrictEqual(read.idsByDate, {
+        '2026-01-18': [LEGACY_ID],
+        [SUNDAY]: [SUNDAY],
+        '2026-10-04': ['2026-10-04'],
+    });
+});
+
+test('removing a subject whose only record is a legacy one keeps the date it still has', () => {
+    // Haddon: prayed for on 18 January under a legacy id, then named on a
+    // later Sunday and taken off again. His January date must survive.
+    const read = Core.readHistoryDocs([{ id: LEGACY_ID, serviceDate: '2026-01-18' }]);
+    const decision = Core.decidePastoralPrayerSave(
+        sunday({ subjectIds: [AVA] }), sunday({ subjectIds: [] }), { [AVA]: read.dates });
+    assert.deepStrictEqual(decision.caches, [{ personId: AVA, lastPastoralPrayerDate: '2026-01-18' }]);
+});
+
+test('a subject already recorded under a legacy id is not recorded twice', () => {
+    const read = Core.readHistoryDocs([{ id: LEGACY_ID, serviceDate: SUNDAY }]);
+    const decision = Core.decidePastoralPrayerSave(
+        sunday({ subjectIds: [AVA] }), sunday({ subjectIds: [AVA] }), { [AVA]: read.dates });
+    assert.deepStrictEqual(decision.records, []);
+});
+
+test('removing a subject deletes the legacy record for that Sunday too', () => {
+    const decision = Core.decidePastoralPrayerSave(
+        sunday({ subjectIds: [AVA] }), sunday({ subjectIds: [] }), { [AVA]: [SUNDAY] });
+    const batch = fakeBatch();
+    Core.writePastoralPrayerDecision(batch, fakePeople(), decision, 'SERVER_TIME',
+        { [AVA]: { [SUNDAY]: [LEGACY_ID] } });
+    assert.deepStrictEqual(batch.ops.map(op => op.kind + ' ' + op.path), [
+        'delete people/' + AVA + '/pastoral_prayer_history/' + SUNDAY,
+        'delete people/' + AVA + '/pastoral_prayer_history/' + LEGACY_ID,
+        'update people/' + AVA,
+    ]);
+});
+
+test('a rekey moves each legacy record to its date id, keeping its fields', () => {
+    const plan = Core.planHistoryRekey([
+        { personId: AVA, id: LEGACY_ID, data: { serviceDate: '2026-01-18', createdAt: 'T1' } },
+        { personId: AVA, id: SUNDAY, data: { serviceDate: SUNDAY } },
+    ]);
+    assert.deepStrictEqual(plan.moves, [{
+        personId: AVA, fromId: LEGACY_ID, toId: '2026-01-18',
+        data: { serviceDate: '2026-01-18', createdAt: 'T1' },
+    }]);
+    assert.deepStrictEqual(plan.drops, []);
+    assert.deepStrictEqual(plan.unreadable, []);
+});
+
+test('a legacy record whose Sunday already has a date-id record is dropped, not moved over it', () => {
+    const plan = Core.planHistoryRekey([
+        { personId: AVA, id: LEGACY_ID, data: { serviceDate: SUNDAY } },
+        { personId: AVA, id: SUNDAY, data: { serviceDate: SUNDAY } },
+        { personId: JACOB, id: 'aaaaaaaaaaaaaaaaaaaa', data: { serviceDate: SUNDAY } },
+        { personId: JACOB, id: 'bbbbbbbbbbbbbbbbbbbb', data: { serviceDate: SUNDAY } },
+    ]);
+    assert.deepStrictEqual(plan.moves.map(m => m.personId + ' ' + m.fromId), [
+        JACOB + ' aaaaaaaaaaaaaaaaaaaa',
+    ]);
+    assert.deepStrictEqual(plan.drops.map(d => d.personId + ' ' + d.id), [
+        AVA + ' ' + LEGACY_ID,
+        JACOB + ' bbbbbbbbbbbbbbbbbbbb',
+    ]);
+});
+
+test('a record with no readable date is reported and left alone', () => {
+    const plan = Core.planHistoryRekey([
+        { personId: AVA, id: LEGACY_ID, data: { serviceDate: '0000-00-00' } },
+    ]);
+    assert.deepStrictEqual(plan.moves, []);
+    assert.deepStrictEqual(plan.drops, []);
+    assert.deepStrictEqual(plan.unreadable, [{ personId: AVA, id: LEGACY_ID }]);
+});

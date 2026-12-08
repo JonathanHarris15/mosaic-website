@@ -1974,7 +1974,8 @@ function serviceForm() {
                     loadedSunday, taken.savedSunday, taken.historyByPerson);
                 PastoralPrayerCore.writePastoralPrayerDecision(
                     batch, db.collection('people'), prayerDecision,
-                    firebase.firestore.FieldValue.serverTimestamp());
+                    firebase.firestore.FieldValue.serverTimestamp(),
+                    this._pastoralHistoryIds);
                 // Write only what THIS editor changed.
                 //
                 // A Sunday is edited by several people at once at a guide-writing
@@ -2916,19 +2917,30 @@ function serviceForm() {
             }
         },
 
+        // Per person, the history doc ids holding each Sunday, from the last
+        // _readPastoralHistories. Read fresh on every save.
+        _pastoralHistoryIds: {},
+
         _pastoralPrayerHistory(personId) {
             return db.collection('people').doc(personId)
                 .collection(PastoralPrayerCore.HISTORY_COLLECTION);
         },
 
-        // Stored history dates (the doc id is the Sunday) for the people the
-        // decision is about. Read before the Sunday is frozen, so a subject
-        // chosen while this is in flight can still be taken afterwards.
+        // Stored history dates for the people the decision is about, read
+        // from each record's serviceDate (older records have a random id).
+        // The ids holding each date are kept for the save, so a removal
+        // deletes an older record too. Read before the Sunday is frozen, so a
+        // subject chosen while this is in flight can still be taken afterwards.
         async _readPastoralHistories(personIds) {
             const stored = {};
             await Promise.all((personIds || []).map(async (personId) => {
                 const snap = await this._pastoralPrayerHistory(personId).get(FRESH_READ);
-                stored[personId] = snap.docs.map(doc => doc.id);
+                const read = PastoralPrayerCore.readHistoryDocs(snap.docs.map(doc => ({
+                    id: doc.id,
+                    serviceDate: doc.data().serviceDate,
+                })));
+                stored[personId] = read.dates;
+                this._pastoralHistoryIds[personId] = read.idsByDate;
             }));
             return stored;
         }
