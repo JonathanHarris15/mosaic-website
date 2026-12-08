@@ -11,7 +11,7 @@
 // gathered the shelf into a single "library" document — an order array, a
 // folder tree — would put back the clobber both ADRs exist to avoid.
 
-(function (global) {
+(function (/** @type {any} */ global) {
     'use strict';
 
     const isNode = (typeof require === 'function' && typeof module !== 'undefined' && module.exports);
@@ -202,18 +202,7 @@
     // request and a member who loses the rung loses the file. A download URL
     // would be checked once, at mint time, and then never again (ADR-0046).
     async function fetchResourceBlob(fb, resource) {
-        const user = fb.auth().currentUser;
-        if (!user) throw new Error('not signed in');
-        const ref = fb.storage().ref().child(resource.storagePath);
-        const token = await user.getIdToken();
-        const endpoint = 'https://firebasestorage.googleapis.com/v0/b/' +
-            ref.bucket + '/o/' + encodeURIComponent(ref.fullPath) + '?alt=media';
-        const response = await fetch(endpoint, {
-            headers: { Authorization: 'Firebase ' + token },
-        });
-        // 403 here is the rule doing its job, not a fault.
-        if (!response.ok) throw new Error('storage responded ' + response.status);
-        return await response.blob();
+        return global.StorageMedia.fetchStorageBlob(fb, resource.storagePath);
     }
 
     const ResourcesStore = {

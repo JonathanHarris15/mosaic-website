@@ -51,6 +51,33 @@ function placeFloatingMenu(rect, viewport, menuHeight) {
     };
 }
 
+/**
+ * Save a blob URL under a file name. The URL is revoked a minute later so the
+ * browser has taken the bytes — revoking in the same breath cancels the save —
+ * unless `keep` says something else (the viewer) still owns it.
+ * @param {string} objectUrl
+ * @param {string} fileName
+ * @param {{keep?: boolean}} [options]
+ */
+function saveBlobUrl(objectUrl, fileName, options) {
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fileName || 'resource';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    if (!(options && options.keep)) {
+        setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 60000);
+    }
+}
+
+/**
+ * The file open in the viewer.
+ * @typedef {{key: string, name: string, meta: string, icon: string,
+ *   kind: 'pdf'|'image', status: 'loading'|'ready'|'error',
+ *   error: string, url: string}} ViewedFile
+ */
+
 function resourcesPage() {
     return {
         loading: true,
@@ -100,6 +127,10 @@ function resourcesPage() {
         dragOverKey: '',
 
         openingKey: '',
+
+        // The file open in the viewer: { key, name, meta, icon, kind,
+        // status: 'loading'|'ready'|'error', error, url }, or null.
+        viewing: /** @type {ViewedFile|null} */ (null),
 
         // ── Where we are ─────────────────────────────────────────────────────
 
@@ -280,27 +311,87 @@ function resourcesPage() {
                 window.open(item.url, '_blank', 'noopener');
                 return undefined;
             }
+            // A PDF or a picture is shown; everything else is saved.
+            if (ResourcesCore.viewKindFor(item)) return this.viewResource(item);
             return this.downloadResource(item);
         },
+
+        /** @param {any} item */
+        canView(item) { return !!ResourcesCore.viewKindFor(item); },
 
         async downloadResource(resource) {
             if (this.openingKey) return;
             this.openingKey = this.keyOf(resource);
             try {
                 const blob = await ResourcesStore.fetchResourceBlob(firebase, resource);
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = resource.name || 'resource';
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                // Revoking in the same breath cancels the save.
-                setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+                saveBlobUrl(URL.createObjectURL(blob), resource.name);
             } catch (e) {
                 this.problem = 'That file could not be opened. You may no longer have access to it.';
             } finally {
                 this.openingKey = '';
+            }
+        },
+
+        // ── Showing one in place ─────────────────────────────────────────────
+        //
+        // The viewer opens at once and says it is working, because the fetch
+        // can take a moment. One blob serves the picture, the Download button
+        // and the new-tab button, so none of them costs a second trip.
+        /** @param {any} resource */
+        async viewResource(resource) {
+            const kind = ResourcesCore.viewKindFor(resource);
+            if (!kind) return;
+            this.closeMenu();
+            this.closeViewer();
+            const key = this.keyOf(resource);
+            this.viewing = {
+                key,
+                name: resource.name,
+                meta: ResourcesCore.metaFor(resource),
+                icon: this.iconFor(resource),
+                kind,
+                status: 'loading',
+                error: '',
+                url: '',
+            };
+            try {
+                const blob = await ResourcesStore.fetchResourceBlob(firebase, resource);
+                // Closed, or moved on to another file, while it downloaded.
+                if (!this.viewing || this.viewing.key !== key) return;
+                this.viewing.url = URL.createObjectURL(blob);
+                this.viewing.status = 'ready';
+            } catch (e) {
+                if (!this.viewing || this.viewing.key !== key) return;
+                this.viewing.status = 'error';
+                this.viewing.error = 'That file could not be opened. You may no longer have access to it.';
+            }
+        },
+
+        // A blob URL is only meaningful in this browser, under this origin,
+        // while a tab holding it lives. Nobody can be sent one (ADR-0046).
+        openViewedInOwnTab() {
+            if (!this.viewing || !this.viewing.url) return;
+            window.open(this.viewing.url, '_blank', 'noopener');
+        },
+
+        downloadViewed() {
+            if (!this.viewing || !this.viewing.url) return;
+            saveBlobUrl(this.viewing.url, this.viewing.name, { keep: true });
+        },
+
+        // The browser accepted the file and then could not draw it.
+        viewFailedToRender() {
+            if (!this.viewing) return;
+            this.viewing.status = 'error';
+            this.viewing.error = 'This browser cannot show this file. Download it to open it.';
+        },
+
+        closeViewer() {
+            const open = this.viewing;
+            this.viewing = null;
+            // Late, so a new tab opened from it has finished loading.
+            if (open && open.url) {
+                setTimeout(function () { URL.revokeObjectURL(open.url); }, 60000);
             }
         },
 
