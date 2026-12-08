@@ -237,7 +237,7 @@ test('a members-only monthly meeting is on the Sunday two weeks before it, count
             order: 0,
         }],
     };
-    const titlesOn = sunday => Lines.sourcesForSunday(sunday, [membersMeeting]).map(row => row.title);
+    const titlesOn = (/** @type {string} */ sunday) => Lines.sourcesForSunday(sunday, [membersMeeting]).map(row => row.title);
     assert.deepEqual(titlesOn('2027-01-24'), ['Members Meeting']);
     assert.deepEqual(titlesOn('2027-01-10'), []);
 });
