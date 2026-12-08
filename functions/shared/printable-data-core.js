@@ -1449,6 +1449,9 @@
     // A missing date was not loaded. An empty bag was loaded and is empty.
     const BOOKLET_ANNOUNCEMENTS = 'legacy_announcements';
     const BOOKLET_KIDS_QUESTIONS = 'legacy_kidsQuestions';
+    // What an editor typed over a printed announcement's fill-ins for this
+    // Sunday, by announcement id: { date, time, place }.
+    const ANNOUNCEMENT_FILLS = 'announcementFills';
 
     function bookletBag(data, date) {
         const byDate = data && data.bookletByDate;
@@ -1481,7 +1484,8 @@
         const bag = bookletBag(data, date);
         const typed = announcementsFromBag(bag);
         const events = (data.printedEventsBySunday && data.printedEventsBySunday[date]) || [];
-        const printed = (Lines && events.length) ? Lines.linesForHandedOutGuide(date, events) : [];
+        const fills = bag && bag[ANNOUNCEMENT_FILLS];
+        const printed = (Lines && events.length) ? Lines.linesForHandedOutGuide(date, events, fills) : [];
         const announcements = Lines
             ? Lines.bookletAnnouncements(typed, printed)
             : typed;
