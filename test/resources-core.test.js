@@ -219,3 +219,67 @@ test('the tree walks are FilingCore\'s, so a deleted folder drops to the root', 
     assert.deepEqual(Filing.itemsIn(items, 'f1').map(i => i.id), ['r1']);
     assert.deepEqual(Filing.itemsIn(items, null, folders).map(i => i.id), ['r2']);
 });
+
+// ── Pointing at a resource from somewhere else ──────────────────────────────
+//
+// A Resource is reached from an Event's description or its Files tab by its
+// own address on the Resources page. The address carries the id, never the
+// name, so a rename does not break anything that points at it.
+
+test('a resource\'s address is the Resources page opened on its id', () => {
+    assert.equal(Core.hrefFor('abc123'), 'resources.html?open=abc123');
+    assert.equal(Core.hrefFor('a b/c'), 'resources.html?open=a%20b%2Fc');
+});
+
+test('the id is read back out of the address, relative or absolute', () => {
+    assert.equal(Core.idFromHref('resources.html?open=abc123'), 'abc123');
+    assert.equal(Core.idFromHref('https://mosaic.church/resources.html?open=abc123'), 'abc123');
+    assert.equal(Core.idFromHref('https://x.app/resources.html?shell=mobile&open=abc123#top'), 'abc123');
+    assert.equal(Core.idFromHref('resources.html?open=a%20b%2Fc'), 'a b/c');
+});
+
+test('an address that is not a resource\'s gives no id', () => {
+    assert.equal(Core.idFromHref('https://docs.google.com/document/d/xyz'), null);
+    assert.equal(Core.idFromHref('resources.html'), null);
+    assert.equal(Core.idFromHref('resources.html?open='), null);
+    assert.equal(Core.idFromHref('not-resources.html?open=abc'), null);
+    assert.equal(Core.idFromHref(null), null);
+});
+
+test('plain text is split into words and links, and the words are kept exactly', () => {
+    const parts = Core.linkParts('Bring the notes: https://mosaic.church/resources.html?open=r1. See you!');
+    assert.deepEqual(parts, [
+        { kind: 'text', text: 'Bring the notes: ' },
+        { kind: 'resource', id: 'r1', href: 'https://mosaic.church/resources.html?open=r1',
+          text: 'https://mosaic.church/resources.html?open=r1' },
+        { kind: 'text', text: '. See you!' },
+    ]);
+});
+
+test('a link that is not a resource stays an ordinary link', () => {
+    const parts = Core.linkParts('Zoom: https://zoom.us/j/123 (password 4)');
+    assert.deepEqual(parts.map(p => p.kind), ['text', 'url', 'text']);
+    assert.equal(parts[1].href, 'https://zoom.us/j/123');
+    assert.equal(parts[2].text, ' (password 4)',
+        'a bracket closing the sentence is not part of the address');
+});
+
+test('text with no link is one part, and nothing is one part of nothing', () => {
+    assert.deepEqual(Core.linkParts('Bring a chair.'), [{ kind: 'text', text: 'Bring a chair.' }]);
+    assert.deepEqual(Core.linkParts(''), []);
+    assert.deepEqual(Core.linkParts(null), []);
+});
+
+test('only http and https addresses become links', () => {
+    const parts = Core.linkParts('javascript:alert(1) ftp://x.org');
+    assert.deepEqual(parts.map(p => p.kind), ['text']);
+});
+
+test('the resources a text points at are listed once each', () => {
+    const text = 'A resources.html?open=r1 B https://m.app/resources.html?open=r2 C resources.html?open=r1';
+    assert.deepEqual(Core.resourceIdsIn('Read https://m.app/resources.html?open=r1 and https://m.app/resources.html?open=r2 then https://m.app/resources.html?open=r1'),
+        ['r1', 'r2']);
+    assert.deepEqual(Core.resourceIdsIn(text), ['r2'],
+        'a bare relative address in typed text is not a link — nobody types one');
+    assert.deepEqual(Core.resourceIdsIn(''), []);
+});

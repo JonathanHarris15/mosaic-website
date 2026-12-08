@@ -283,6 +283,21 @@ test('only an editor may write an Event Document', () => {
     assert.match(documentsBlock(), /allow create, update, delete: if editsWith\('calendar\.events\.edit'\)/);
 });
 
+// ── Linked Resources ─────────────────────────────────────────────────────────
+//
+// A Resource linked to a date sits on the same Files tab, so it is gated the
+// same way. Restated, like the Documents rule, and held to the same test.
+
+const resourceLinksBlock = () => blockFor(/match \/resource_links\/\{resourceId\}\s*\{([\s\S]*?)\n {6}\}/);
+
+test('a linked Resource is gated exactly like an Event Attachment, character for character', () => {
+    assert.strictEqual(
+        resourceLinksBlock().trim(),
+        attachmentsBlock().trim(),
+        'the Files-tab rules have drifted apart — one part of the tab now shows what another hides'
+    );
+});
+
 // ── Event announcements (MS-621) ──────────────────────────────────────────────
 //
 // The words and how the announcement goes out are two records because a rule

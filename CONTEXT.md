@@ -1282,6 +1282,7 @@ _Avoid_: attached Printable, event printable
 
 **Resource**:
 One thing on the church's shelf: a **file** the church keeps its own copy of (a PDF, a Word document, a picture, a slide deck) or a **link** out to something that lives somewhere else, nearly always a Google Doc. The two are one record in `resources` and differ in one field. A file's bytes are in Cloud Storage under the record's own id and the record keeps the **path**, never a download URL ([ADR 0046](docs/adr/0046-an-event-attachment-is-fetched-never-linked.md)); a link keeps the address and the church keeps no copy, so the Doc the church edits is the Doc the church reads. Uploading a Doc instead of linking it is the mistake the words are chosen to prevent.
+- **Pointed at from an Event, never copied onto it.** Its address is `resources.html?open=<id>` — the id, not the name, so renaming or refiling it breaks nothing. An editor links one to a date's **Files** tab (`event_occurrences/{id}/resource_links/{resourceId}`, gated exactly like an [[Event Attachment]]) or drops its address into a description, where the page draws it as the Resource's name. The library's own rule still decides who may open it: a viewer or a guest who can see the Event is not shown the link at all.
 _Avoid_: document (reserved — a Resource is not a [[Document]] and never appears in the [[Document Library]]), attachment (that belongs to an [[Event]]), file (fine for the file kind; it is half the word)
 
 **Resources library**:
