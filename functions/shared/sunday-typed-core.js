@@ -301,6 +301,42 @@
         }).filter(Boolean).join('\n\n');
     }
 
+    // One Sunday's typed announcements, read off its occurrence fill-ins
+    // (`printableInputs`, keyed by Printable). The guide the viewer's Sunday
+    // uses is read first; a week that used another guide still counts, so
+    // switching guides does not hide what was said before.
+    const ANNOUNCEMENTS_KEY = 'legacy_announcements';
+
+    /**
+     * @param {any} printableInputs
+     * @param {string} [printableId]
+     */
+    function announcementsInInputs(printableInputs, printableId) {
+        if (!printableInputs || typeof printableInputs !== 'object') return [];
+        const ids = Object.keys(printableInputs).sort();
+        if (printableId && ids.indexOf(printableId) > 0) {
+            ids.splice(ids.indexOf(printableId), 1);
+            ids.unshift(printableId);
+        }
+        for (let i = 0; i < ids.length; i++) {
+            const bag = printableInputs[ids[i]];
+            if (!bag || typeof bag !== 'object') continue;
+            const items = asAnnouncements(bag[ANNOUNCEMENTS_KEY]);
+            if (items.length) return items;
+        }
+        return [];
+    }
+
+    /**
+     * @param {Array<any>} list
+     * @param {any} item
+     */
+    function hasAnnouncement(list, item) {
+        const title = str(item && item.title);
+        const content = str(item && item.content);
+        return (list || []).some((/** @type {any} */ a) => str(a && a.title) === title && str(a && a.content) === content);
+    }
+
     // The single row a Printable binds. Flat keys, no elder-only words.
     function toRow(content, date) {
         const c = normalise(content);
@@ -425,6 +461,8 @@
         asStringList,
         asAnnouncements,
         announcementsText,
+        announcementsInInputs,
+        hasAnnouncement,
         listText,
         imageUrl,
         isHttpsUrl,
