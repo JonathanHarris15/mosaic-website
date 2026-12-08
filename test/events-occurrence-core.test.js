@@ -862,6 +862,21 @@ test('two liturgical Roles on one Person clash, unless one of them is Prayer', (
     assert.deepStrictEqual(clash('p3', 'service_leader'), []);
 });
 
+test('leading the service and preaching on one Sunday do not clash, either way round', () => {
+    const preaching = { preacherId: 'p2' };
+    const leading = { serviceLeaderId: 'p2' };
+    assert.deepStrictEqual(Core.liturgicalClashes({ personId: 'p2', roleSlug: 'service_leader', service: preaching, roster: [] }), []);
+    assert.deepStrictEqual(Core.liturgicalClashes({ personId: 'p2', roleSlug: 'preacher', service: leading, roster: [] }), []);
+    // Only that pair: either of them with Music Leader still clashes.
+    assert.deepStrictEqual(
+        Core.liturgicalClashes({ personId: 'p2', roleSlug: 'worship_leader', service: leading, roster: [] }),
+        [{ roleSlug: 'service_leader', liturgical: true }]);
+    // And a Servant Role still clashes with both.
+    assert.deepStrictEqual(
+        Core.liturgicalClashes({ personId: 'p9', roleSlug: 'service_leader', service: {}, roster: SUNDAY_ROSTER }),
+        [{ roleSlug: 'sound_desk', liturgical: false }]);
+});
+
 test('the same Person twice in Music Helpers clashes', () => {
     const service = { musicHelpers: [{ id: 'p4' }] };
     assert.deepStrictEqual(

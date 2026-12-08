@@ -1421,6 +1421,12 @@ exports.endTradesOnFilledPlace = onDocumentWritten(
         roleSlug: row.roleSlug,
         slotId: row.slotId || null,
         oneOffId: row.oneOffId || null,
+        // Whoever this write took the place from, so a swap they offered it
+        // in loses it too. A move is a delete plus a create (the row id
+        // carries the personId), so the delete is where this is set.
+        previousHolderId: before &&
+          (!after || after.personId !== before.personId) ?
+          before.personId : null,
         today: ac.churchToday(new Date()),
         now: admin.firestore.Timestamp.now(),
       });

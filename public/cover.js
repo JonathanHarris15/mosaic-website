@@ -376,8 +376,7 @@
             // never come to different conclusions about what I am down for.
             //
             // Liturgical places are left out — they are set in the order of
-            // service and are not mine to hand over — and so are ones I have
-            // already declined, which are looking for cover themselves.
+            // service and are not mine to hand over.
             async loadMine() {
                 if (!this.personId) return;
                 try {
@@ -390,22 +389,24 @@
                     // in the list. Those are set in the order of service and
                     // are not anybody's to hand over.
                     //
-                    // A declined place of my own is left out too: it is looking
-                    // for cover itself, and offering it would be handing
-                    // somebody a problem rather than a place.
+                    // ⚠ A PLACE I HAVE DECLINED STAYS IN. Nobody has taken it,
+                    // so it is still mine to hand over, and two people who are
+                    // each stuck can swap and both walk away fine: I cannot do
+                    // the 21st but can do your 14th, you the other way round.
+                    // It arrives confirmed, because its new holder chose it.
                     this.mine = window.CommitmentsCore.commitmentsFor({
                         personId: this.personId,
                         occurrences: occurrences,
                         services: [],
                         today: this.today,
                     })
-                        .filter(r => r.state !== 'declined')
                         .map(r => {
                             const dt = partsOf(r.date);
                             const def = window.RolesCore.roleBySlug(
                                 r.roleSlug, this.roleDefinitions);
                             return Object.assign({}, r, {
                                 key: keyOf(r),
+                                isDeclined: r.state === 'declined',
                                 roleName: (def && def.name) || r.label || r.roleSlug,
                                 description: window.RolesCore.descriptionOf(def),
                                 longDate: DAYS[dt.getDay()] + ' ' + dt.getDate() + ' ' +

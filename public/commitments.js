@@ -629,12 +629,9 @@
                     .slice(0, 60);
             },
 
-            // ⚠ SOMEBODY WITH NO ACCOUNT IS OFFERED ANYWAY, and warned about —
-            // or, on a members-only Event they are not already on, shown with
-            // the reason they cannot be picked (MS-529). They cannot answer in
-            // the app today, but MS-189 / MS-249 will text exactly these people
-            // on a public Event, and a picker that hid them would have to be
-            // unpicked.
+            // ⚠ SOMEBODY WITH NO ACCOUNT IS OFFERED ANYWAY, and warned about,
+            // wherever they can be invited (a public Event, or one they are
+            // already on). MS-249 texts exactly these people.
             unreachable(person) { return !person || !person.userId; },
 
             // What the picker says about somebody with no account (MS-249):
@@ -643,7 +640,7 @@
 
             async ask(person) {
                 if (this.busy) return;
-                if (!person || person.selectable === false) return;
+                if (!person) return;
                 this.busy = 'ask:' + person.id;
                 try {
                     const call = firebase.functions().httpsCallable('inviteToTrade');
@@ -677,13 +674,14 @@
             },
 
             // What I could put up: my own answerable places, minus the one being
-            // discussed. Selecting from the same list the page is made of is the
+            // discussed. A place I have declined counts — nobody has taken it,
+            // so it is still mine to hand over (see the Trade entry in
+            // CONTEXT.md). Selecting from the same list the page is made of is the
             // fiddly bit — so it happens in its own sheet rather than by turning
             // the page itself into a set of checkboxes.
             get offerable() {
                 return this.rows.filter(r =>
                     !r.isLiturgical &&
-                    !r.isDeclined &&
                     !(this.replying &&
                       r.occurrenceId === this.replying.assignment.occurrenceId &&
                       r.roleSlug === this.replying.assignment.roleSlug));
