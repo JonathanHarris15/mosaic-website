@@ -72,6 +72,9 @@
         KEPT: 'kept',
         // The place is no longer on the Event at all.
         GONE: 'gone',
+        // Everything the offerer put up went to somebody else first — taken
+        // off the cover list, swapped elsewhere, or moved by an editor.
+        OFFER_GONE: 'offerGone',
     });
 
     const ACTIONS = Object.freeze({
@@ -479,6 +482,26 @@
         return mine.some(k => keys.indexOf(k) !== -1);
     }
 
+    // An Assignment somebody put up in a Trade has stopped being theirs. Take
+    // it out of what they offered; if nothing is left, the Trade has nothing
+    // for the holder to choose and ends. Null when the Trade never named it.
+    //
+    // ⚠ AN EMPTY OFFER IS NOT "I WILL JUST TAKE IT". A reply that names
+    // nothing settles an invitation, but only because the invitee chose to
+    // say that. Running out of dates is not a choice, so it ends instead.
+    /**
+     * @param {*} trade
+     * @param {*} ref
+     * @return {?{offered: Array<*>, ends: boolean}}
+     */
+    function loseOffered(trade, ref) {
+        /** @type {Array<*>} */
+        const before = (trade && trade.offered) || [];
+        const offered = before.filter(a => !sameAssignment(a, ref));
+        if (offered.length === before.length) return null;
+        return { offered: offered, ends: offered.length === 0 };
+    }
+
     const settledTo = (from, to) => ({
         ok: true, from: from, to: to, settles: false,
         offered: [], chosen: null,
@@ -529,6 +552,7 @@
         ACTIONS,
         REASONS,
         CAUSES,
+        loseOffered,
         MAX_INVITATIONS,
         MAX_OFFERED,
         DECLINED,
