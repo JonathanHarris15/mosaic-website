@@ -1440,9 +1440,10 @@ function serviceForm() {
         //
         // Putting somebody in a liturgical Role warns when they already serve
         // that Sunday: in a Servant Role, or in another liturgical Role except
-        // Prayer. EventsOccurrenceCore.liturgicalClashes decides; this only
-        // gathers what it needs and words the answer. A Warning, never a
-        // refusal (ADR-0021): the pick still goes through.
+        // Prayer, or Service Leader with Preacher.
+        // EventsOccurrenceCore.liturgicalClashes decides; this only gathers
+        // what it needs and words the answer. A Warning, never a refusal
+        // (ADR-0021): the pick still goes through.
         async loadClashContext() {
             const [roster, roles] = await Promise.all([
                 window.EventsStore.loadSundayRoster(db, this.date),

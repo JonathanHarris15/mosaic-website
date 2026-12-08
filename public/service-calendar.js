@@ -177,8 +177,8 @@ function calendarPage() {
         //
         // The same Warning the Order of Service gives: setting a liturgical
         // Role on somebody already serving that Sunday — a Servant Role, or
-        // another liturgical Role except Prayer — says so in the picker. It
-        // never refuses (ADR-0021). EventsOccurrenceCore.liturgicalClashes
+        // another liturgical Role (Prayer, and Service Leader with Preacher,
+        // aside) — says so in the picker. It never refuses (ADR-0021). EventsOccurrenceCore.liturgicalClashes
         // decides; this gathers the Sunday's roster on demand, once per date.
         sundayRosters: /** @type {Object<string, Array<any>>} */ ({}),
         roleDefinitions: /** @type {Array<any>} */ ([]),
