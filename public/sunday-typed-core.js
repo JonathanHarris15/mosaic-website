@@ -299,6 +299,10 @@
     // switching guides does not hide what was said before.
     const ANNOUNCEMENTS_KEY = 'legacy_announcements';
 
+    /**
+     * @param {any} printableInputs
+     * @param {string} [printableId]
+     */
     function announcementsInInputs(printableInputs, printableId) {
         if (!printableInputs || typeof printableInputs !== 'object') return [];
         const ids = Object.keys(printableInputs).sort();
@@ -315,10 +319,14 @@
         return [];
     }
 
+    /**
+     * @param {Array<any>} list
+     * @param {any} item
+     */
     function hasAnnouncement(list, item) {
         const title = str(item && item.title);
         const content = str(item && item.content);
-        return (list || []).some(a => str(a && a.title) === title && str(a && a.content) === content);
+        return (list || []).some((/** @type {any} */ a) => str(a && a.title) === title && str(a && a.content) === content);
     }
 
     // The single row a Printable binds. Flat keys, no elder-only words.
