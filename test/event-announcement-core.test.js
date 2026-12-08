@@ -468,3 +468,27 @@ test('the words and how it goes out are two records', () => {
     assert.equal(records.words.tagIds, undefined);
     assert.equal(records.goingOut.title, undefined);
 });
+
+test('fill-ins are found in prose by their tokens, and other braces are left as words', () => {
+    const parts = Ann.fillInParts('Join us {On Date} at {time}. {time and date}');
+    assert.deepEqual(parts.filter(p => p.fillIn).map(p => p.fillIn), ['onDate', 'time']);
+    assert.equal(parts[parts.length - 1].text, '. {time and date}');
+    assert.equal(Ann.hasFillIns('No fill-ins here.'), false);
+});
+
+test('a told announcement cannot carry fill-ins, a printed one can', () => {
+    const base = { title: 'T', prose: 'See you {on date}.', eventKind: 'repeating' };
+    /** @type {any} */
+    const printed = Ann.accept(Object.assign({}, base, { way: 'printed', weeks: 1 }));
+    assert.equal(printed.ok, true);
+    /** @type {any} */
+    const told = Ann.accept(Object.assign({}, base, {
+        way: 'told', daysBefore: 1, time: '09:00', tagIds: ['a'], visibleTagIds: ['a'],
+    }));
+    assert.equal(told.ok, false);
+    assert.match(told.refusal, /printed announcements/);
+});
+
+test('only typed fills are kept, and a blank one is not typed', () => {
+    assert.deepEqual(Ann.cleanFills({ date: '  ', time: ' 5pm ', place: 'Hall', onDate: 'x' }), { time: '5pm', place: 'Hall' });
+});

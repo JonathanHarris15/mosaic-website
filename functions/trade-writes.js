@@ -109,8 +109,6 @@ const WORDING = {
   coveredMoved: ["aborted", "Somebody has already sorted that one out."],
   coveredTaken: ["aborted", "They have taken that one back."],
   offeredMoved: ["aborted", "That one is no longer theirs to give."],
-  offeredDeclined: ["aborted",
-    "That one is looking for cover itself now."],
   unknownAction: ["invalid-argument", "That is not something you can do."],
   tooMany: ["invalid-argument", "Offer five dates at most."],
 };
@@ -565,7 +563,7 @@ function step(db, spec, action) {
  *
  * @param {Firestore} db the Firestore handle
  * @param {OfferSpec} spec the offer
- * @return {Promise<Object>} the outcome
+ * @return {Promise<*>} the outcome
  */
 async function offer(db, spec) {
   const s = spec || {};
@@ -1007,9 +1005,17 @@ function causeFor(held, trade) {
  * ⚠ `closedBy` IS NULL, on purpose. Nobody in the conversation ended this, so
  * everybody in it hears about it — including whoever was holding the place.
  *
- * @param {Object} db the Firestore handle
- * @param {Object} spec which Assignment, and the church's today
- * @return {Promise<Object>} what was closed, and why
+ * ⚠ AND THE OTHER SIDE: WHAT WAS PUT UP. When the place leaves somebody
+ * (`previousHolderId`), every live Trade in which THEY offered it loses it —
+ * taken off the cover list, swapped elsewhere, or moved by an editor. A Trade
+ * left offering nothing ends, told as OFFER_GONE. Left alone, the holder found
+ * out only by having their acceptance refused. Found through `partyIds`, which
+ * every Trade already carries, so no other field is needed.
+ *
+ * @param {*} db the Firestore handle
+ * @param {*} spec which Assignment, who held it before this write (if
+ *   it changed hands), and the church's today
+ * @return {Promise<*>} what was closed and why, and what only lost a date
  */
 function sweepAssignment(db, spec) {
   const s = spec || {};
@@ -1020,6 +1026,7 @@ function sweepAssignment(db, spec) {
     // The date is still the only clock: `liveOn` drops anything already past,
     // so a Saturday that has gone needs no cleanup and no scheduled job.
     const nearby = await liveOn(tx, db, ref, s.today);
+    const offering = await offeredBy(tx, db, ref, s.previousHolderId, s.today);
 
     const closed = [];
     nearby.forEach((trade) => {
@@ -1034,8 +1041,55 @@ function sweepAssignment(db, spec) {
       closed.push({id: trade.id, because: because});
     });
 
-    return {ok: true, closed: closed};
+    // Still theirs after all — an undo, or two writes racing. Nothing is lost.
+    const stillTheirs = held && held.personId === s.previousHolderId;
+    /** @type {Array<string>} */
+    const trimmed = [];
+    if (!stillTheirs) {
+      offering.forEach((trade) => {
+        const lost = tradeCore.loseOffered(trade, ref);
+        if (!lost) return;
+        const doc = db.collection(TRADES).doc(trade.id);
+        if (lost.ends) {
+          tx.update(doc, {
+            state: tradeCore.STATES.WITHDRAWN,
+            offered: lost.offered,
+            closedAt: s.now || null,
+            closedBy: null,
+            closedBecause: tradeCore.CAUSES.OFFER_GONE,
+          });
+          closed.push({id: trade.id, because: tradeCore.CAUSES.OFFER_GONE});
+        } else {
+          tx.update(doc, {offered: lost.offered});
+          trimmed.push(trade.id);
+        }
+      });
+    }
+
+    return {ok: true, closed: closed, trimmed: trimmed};
   }, "Somebody was changing that at the same moment. Try again.");
+}
+
+/**
+ * Every live offer in which this person put up this Assignment.
+ * @param {*} tx the transaction
+ * @param {*} db the Firestore handle
+ * @param {*} ref the Assignment
+ * @param {?string} personId who held it before, or null if nobody gave it up
+ * @param {string} today the church's today
+ * @return {Promise<Array<*>>} the Trades
+ */
+async function offeredBy(tx, db, ref, personId, today) {
+  if (!personId) return [];
+  const snap = await tx.get(db.collection(TRADES)
+      .where("partyIds", "array-contains", personId));
+  const all = snap.docs.map(
+      (/** @type {*} */ d) => Object.assign({id: d.id}, d.data()));
+  return tradeCore.liveOnes(all, today)
+      .filter((/** @type {*} */ t) => t.state === tradeCore.STATES.OFFERED &&
+        t.counterpartyId === personId &&
+        (t.offered || []).some(
+            (/** @type {*} */ a) => tradeCore.sameAssignment(a, ref)));
 }
 
 /**

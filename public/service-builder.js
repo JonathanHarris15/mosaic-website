@@ -589,6 +589,11 @@ function serviceForm() {
         announcementsSeen: false,
         typedAnnouncements: [],
         printedSources: [],
+        printedEvents: [],
+        announcementFills: /** @type {Record<string, any>} */ ({}),
+        fillInEditing: /** @type {any} */ (null),
+        fillInSaving: false,
+        fillInStatus: '',
         announcementsLoading: false,
         announcementsSaving: false,
         announcementsError: '',
@@ -1126,6 +1131,7 @@ function serviceForm() {
                 const printableId = (this.serviceGuideTarget() || {}).printableId;
                 const occId = this.sundayOccurrenceId;
                 let items = [];
+                let fills = {};
                 if (printableId && occId) {
                     const snap = await db.collection('event_occurrences').doc(occId).get();
                     const data = snap.exists ? snap.data() : null;
@@ -1134,7 +1140,11 @@ function serviceForm() {
                         ? bag.legacy_announcements
                         : '';
                     items = text ? window.SundayTypedCore.asAnnouncements(text) : [];
+                    fills = (bag && bag.announcementFills && typeof bag.announcementFills === 'object')
+                        ? bag.announcementFills
+                        : {};
                 }
+                this.announcementFills = fills;
                 this.typedAnnouncements = items.map(item => ({
                     title: item.title || '',
                     content: item.content || '',
@@ -1143,7 +1153,8 @@ function serviceForm() {
                     level: this.currentPermissionLevel,
                     personId: this.me && this.me.id,
                 });
-                this.printedSources = window.PrintedAnnouncementLines.sourcesForSunday(this.date, events);
+                this.printedEvents = events;
+                this.printedSources = window.PrintedAnnouncementLines.sourcesForSunday(this.date, events, fills);
             } catch (e) {
                 this.announcementsError = 'These announcements could not be read.';
                 this.printedSources = [];
@@ -1175,19 +1186,7 @@ function serviceForm() {
             try {
                 const Typed = window.SundayTypedCore;
                 const text = Typed.announcementsText(Typed.asAnnouncements(this.typedAnnouncements));
-                if (window.EventsStore && window.EventsStore.loadOccurrence) {
-                    const occ = await window.EventsStore.loadOccurrence(db, occId);
-                    if (occ && occ.stored === false && window.EventsStore.ensureOccurrenceDocument) {
-                        await window.EventsStore.ensureOccurrenceDocument(db, occ);
-                    }
-                }
-                const ref = db.collection('event_occurrences').doc(occId);
-                const snap = await ref.get();
-                const prev = (snap && snap.exists && snap.data() && snap.data().printableInputs) || {};
-                const bag = Object.assign({}, prev[printableId] || {}, { legacy_announcements: text });
-                const next = Object.assign({}, prev);
-                next[printableId] = bag;
-                await ref.set({ printableInputs: next }, { merge: true });
+                await this.writeSundayBag(printableId, occId, () => ({ legacy_announcements: text }));
                 this.typedAnnouncements = Typed.asAnnouncements(text).map(item => ({
                     title: item.title,
                     content: item.content,
@@ -1197,6 +1196,88 @@ function serviceForm() {
                 this.announcementsStatus = 'Could not save these announcements.';
             } finally {
                 this.announcementsSaving = false;
+            }
+        },
+
+        // Merge a patch into this Sunday's fill-in bag for its service guide,
+        // on the Sunday Service's occurrence. `patchOf` sees the stored bag,
+        // so a patch can build on what is there rather than on what this
+        // page last read.
+        /**
+         * @param {string} printableId
+         * @param {string} occId
+         * @param {(stored: Record<string, any>) => Record<string, any>} patchOf
+         */
+        async writeSundayBag(printableId, occId, patchOf) {
+            if (window.EventsStore && window.EventsStore.loadOccurrence) {
+                const occ = await window.EventsStore.loadOccurrence(db, occId);
+                if (occ && occ.stored === false && window.EventsStore.ensureOccurrenceDocument) {
+                    await window.EventsStore.ensureOccurrenceDocument(db, occ);
+                }
+            }
+            const ref = db.collection('event_occurrences').doc(occId);
+            const snap = await ref.get();
+            const prev = (snap && snap.exists && snap.data() && snap.data().printableInputs) || {};
+            const stored = prev[printableId] || {};
+            const bag = Object.assign({}, stored, patchOf(stored));
+            const next = Object.assign({}, prev);
+            next[printableId] = bag;
+            await ref.set({ printableInputs: next }, { merge: true });
+            return bag;
+        },
+
+        // A printed announcement's fill-in, filled or replaced for this
+        // Sunday only. "On date" is the date's, so it edits the date.
+        /** @param {any} item @param {any} part */
+        startFillIn(item, part) {
+            if (!this.canEdit || !item || !part || !part.fillIn) return;
+            const key = part.fillIn === 'onDate' ? 'date' : part.fillIn;
+            const typed = (this.announcementFills[item.id] || {})[key] || '';
+            this.fillInStatus = '';
+            this.fillInEditing = {
+                id: item.id,
+                key: key,
+                label: key === 'date' ? 'Date' : part.label,
+                value: typed || (part.missing ? '' : part.value.replace(/^on /, '')),
+                typed: !!typed,
+            };
+        },
+
+        cancelFillIn() {
+            this.fillInEditing = null;
+            this.fillInStatus = '';
+        },
+
+        /** @param {boolean} clear */
+        async saveFillIn(clear) {
+            const editing = this.fillInEditing;
+            if (!this.canEdit || !editing || this.fillInSaving) return;
+            const printableId = (this.serviceGuideTarget() || {}).printableId;
+            const occId = this.sundayOccurrenceId;
+            if (!printableId || !occId) {
+                this.fillInStatus = 'Link a service guide before filling these in.';
+                return;
+            }
+            this.fillInSaving = true;
+            this.fillInStatus = '';
+            try {
+                const bag = await this.writeSundayBag(printableId, occId, stored => {
+                    const all = Object.assign({}, stored.announcementFills || {});
+                    const mine = Object.assign({}, all[editing.id] || {});
+                    mine[editing.key] = clear ? '' : editing.value;
+                    const kept = window.EventAnnouncementCore.cleanFills(mine);
+                    if (Object.keys(kept).length) all[editing.id] = kept;
+                    else delete all[editing.id];
+                    return { announcementFills: all };
+                });
+                this.announcementFills = bag.announcementFills || {};
+                this.printedSources = window.PrintedAnnouncementLines
+                    .sourcesForSunday(this.date, this.printedEvents, this.announcementFills);
+                this.fillInEditing = null;
+            } catch (e) {
+                this.fillInStatus = 'Could not save that.';
+            } finally {
+                this.fillInSaving = false;
             }
         },
 
@@ -1440,9 +1521,10 @@ function serviceForm() {
         //
         // Putting somebody in a liturgical Role warns when they already serve
         // that Sunday: in a Servant Role, or in another liturgical Role except
-        // Prayer. EventsOccurrenceCore.liturgicalClashes decides; this only
-        // gathers what it needs and words the answer. A Warning, never a
-        // refusal (ADR-0021): the pick still goes through.
+        // Prayer, or Service Leader with Preacher.
+        // EventsOccurrenceCore.liturgicalClashes decides; this only gathers
+        // what it needs and words the answer. A Warning, never a refusal
+        // (ADR-0021): the pick still goes through.
         async loadClashContext() {
             const [roster, roles] = await Promise.all([
                 window.EventsStore.loadSundayRoster(db, this.date),

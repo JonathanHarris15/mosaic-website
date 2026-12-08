@@ -324,6 +324,30 @@
             },
 
             announcementSchedule(item) { return scheduleSentence(item); },
+
+            announcementFillIns() { return Ann.FILL_INS; },
+
+            // The prose cut at its fill-ins, so the card can draw them as pills.
+            announcementParts(/** @type {any} */ item) { return Ann.fillInParts(item && item.prose); },
+
+            // Put a fill-in where the cursor is in the prose, or at the end.
+            insertAnnouncementFillIn(/** @type {string} */ token, /** @type {any} */ textarea) {
+                /** @type {any} */
+                const form = this.announcementForm;
+                if (!form) return;
+                const prose = String(form.prose || '');
+                const hasCursor = textarea && typeof textarea.selectionStart === 'number';
+                const start = hasCursor ? textarea.selectionStart : prose.length;
+                const end = hasCursor ? textarea.selectionEnd : prose.length;
+                form.prose = prose.slice(0, start) + token + prose.slice(end);
+                const caret = start + token.length;
+                if (hasCursor && typeof requestAnimationFrame === 'function') {
+                    requestAnimationFrame(() => {
+                        textarea.focus();
+                        textarea.setSelectionRange(caret, caret);
+                    });
+                }
+            },
         };
     }
 

@@ -48,7 +48,7 @@
         <nav class="g-nav">
       <div class="g-navgroup"><span class="m-label">Core</span><a href="#m-btn">Button</a><a href="#m-icon-btn">IconButton</a><a href="#m-craft">Craft</a></div>
       <div class="g-navgroup"><span class="m-label">Forms</span><a href="#m-input">Input</a><a href="#m-select">Select</a><a href="#m-check">Checkbox</a><a href="#f-pane">FormPane</a><a href="#f-qrow">QuestionEditor</a><a href="#f-set">SettingBlock</a><a href="#m-dropdown">Dropdown</a><a href="#m-option">OptionCard</a><a href="#m-search">SearchBar</a><a href="#m-seg">Segmented</a><a href="#m-unitfield">UnitField</a></div>
-      <div class="g-navgroup"><span class="m-label">Display</span><a href="#f-tally">Tally</a><a href="#f-linkrow">LinkRow</a><a href="#m-label">SectionLabel</a><a href="#m-serif-head">SerifHead</a><a href="#m-card">Card</a><a href="#m-nav-card">NavCard</a><a href="#m-medallion">Medallion</a><a href="#m-badge">Badge</a><a href="#m-avatar">Avatar</a><a href="#m-scripture">ScriptureBlock</a><a href="#m-body-md">Type</a><a href="#m-divider">Divider</a><a href="#m-token">Token</a><a href="#m-rule-row">RuleRow</a><a href="#m-locked-role">LockedRole</a><a href="#m-rota">RotaGrid</a><a href="#m-cal">MonthGrid</a><a href="#m-chip">EventChip</a><a href="#m-strip">MonthStrip</a><a href="#m-settled">Settled</a><a href="#m-prose">Prose</a><a href="#m-lede">Lede</a><a href="#m-status">Status</a><a href="#m-person">PersonRow</a><a href="#m-table">DataTable</a></div>
+      <div class="g-navgroup"><span class="m-label">Display</span><a href="#f-tally">Tally</a><a href="#f-linkrow">LinkRow</a><a href="#m-label">SectionLabel</a><a href="#m-serif-head">SerifHead</a><a href="#m-card">Card</a><a href="#m-nav-card">NavCard</a><a href="#m-medallion">Medallion</a><a href="#m-badge">Badge</a><a href="#m-fill-in">FillIn</a><a href="#m-avatar">Avatar</a><a href="#m-scripture">ScriptureBlock</a><a href="#m-body-md">Type</a><a href="#m-divider">Divider</a><a href="#m-token">Token</a><a href="#m-rule-row">RuleRow</a><a href="#m-locked-role">LockedRole</a><a href="#m-rota">RotaGrid</a><a href="#m-cal">MonthGrid</a><a href="#m-chip">EventChip</a><a href="#m-strip">MonthStrip</a><a href="#m-settled">Settled</a><a href="#m-prose">Prose</a><a href="#m-lede">Lede</a><a href="#m-status">Status</a><a href="#m-person">PersonRow</a><a href="#m-table">DataTable</a></div>
       <div class="g-navgroup"><span class="m-label">Feedback</span><a href="#m-spinner">Spinner</a><a href="#m-toast">Toast</a><a href="#m-empty">EmptyState</a><a href="#m-notice">Notice</a></div>
       <div class="g-navgroup"><span class="m-label">Layout</span><a href="#f-crumbs">Breadcrumbs</a><a href="#m-dense">Density</a><a href="#m-drawer">Drawer</a><a href="#m-page">PageShell</a><a href="#m-header">PageHeader</a><a href="#m-back">BackLink</a><a href="#m-row">Row</a><a href="#m-card-list">CardList</a><a href="#m-split">SplitView</a><a href="#m-picklist">PickList</a><a href="#m-tabs">Tabs</a><a href="#m-actionbar">ActionBar</a><a href="#m-section">Section</a><a href="#m-side">Side</a><a href="#m-toolbar">Toolbar</a><a href="#m-setting">SettingRow</a></div>
         </nav>
@@ -306,6 +306,18 @@
         <div class="g-variants"><b>tone</b> neutral · primary · secondary · tertiary · success · warning · error</div>
         <div class="g-demo">
         <div class="g-item"><span class="m-badge m-badge--secondary">Assurance</span></div>
+        </div>
+      </section>
+      <section class="g-card" id="m-fill-in">
+        <header>
+          <h3>FillIn</h3>
+          <code>.m-fill-in</code>
+        </header>
+        <p class="g-summary">A word in a printed announcement that each Sunday fills in — a date, a time, a place — drawn inline in the prose. As a button it adds one to the prose, or changes it for one Sunday.</p>
+        <div class="g-variants"><b>state</b> typed · missing</div><div class="g-variants"><b>kind</b> button</div>
+        <div class="g-demo">
+        <div class="g-item"><p>Members Meeting is <span class="m-fill-in">on Sunday, January 3</span> at <span class="m-fill-in m-fill-in--typed">5:00 pm</span> in <span class="m-fill-in m-fill-in--missing">Place</span>.</p></div>
+        <div class="g-item"><button type="button" class="m-fill-in m-fill-in--button"><span class="material-symbols-outlined">add</span>Date</button></div>
         </div>
       </section>
       <section class="g-card" id="m-avatar">

@@ -176,6 +176,19 @@
                 detail: place + ' is no longer on the Event.',
             };
         }
+        if (trade.closedBecause === Core.CAUSES.OFFER_GONE) {
+            return holder
+                ? {
+                    headline: 'Their offer fell through',
+                    detail: 'What ' + them + ' offered went to somebody else. ' +
+                        place + ' is still looking for cover.',
+                }
+                : {
+                    headline: 'Your offer fell through',
+                    detail: 'What you offered went to somebody else, so the ' +
+                        'swap for ' + place + ' ended.',
+                };
+        }
         if (trade.closedBecause === Core.CAUSES.KEPT) {
             return {
                 headline: holder ? 'You kept it' : them + ' kept it',
@@ -389,10 +402,12 @@
     // failing at the one job it has. `RolesCore.assignablePeople` already holds
     // that rule and this must not grow a second copy of it.
     //
-    // People who FAIL VISIBILITY still appear (MS-529). Hiding them would make a
-    // typed name vanish; the row is not selectable, with the locked reason.
-    // People with no Linked User stay selectable on a public Event, and on a
-    // members-only Event they already participate in.
+    // ⚠ ONLY WHO CAN BE ASKED (reversed 2026-12-08). Somebody who cannot see
+    // the Event (MS-529), or whom the Role's rules refuse (ADR-0030), is left
+    // out rather than greyed: a row you can read and not tap was clutter, and
+    // the reasons it printed were ones the holder could not act on. People with
+    // no Linked User stay on a public Event, and on a members-only Event they
+    // already participate in.
     //
     // ⚠ A LINKED USER IS JUDGED AS A MEMBER. The picker cannot read other
     // people's ranks (users docs are own-only). Member is the account floor,
@@ -419,7 +434,7 @@
             p.id !== opts.personId && already.indexOf(p.id) === -1);
         const blocked = roleReasons(askable, opts.roleDef, opts.slot, people);
 
-        return askable.map(p => inviteeRow(p, {
+        return askable.filter(p => canInvite(p, {
             holderId: opts.personId,
             alreadyAsked: already,
             eventIsPublic: eventIsPublic,
@@ -431,8 +446,7 @@
 
     // ⚠ THE ROLE'S OWN RULES, BEFORE ANYBODY IS ASKED (ADR-0030). Settling a
     // Trade refuses somebody the Role does not allow, so an invitation to them
-    // can only ever end in that refusal — the accident this stops. They stay
-    // LISTED (a typed name must not vanish) and are greyed with the reason.
+    // can only ever end in that refusal — the accident this stops.
     //
     // A courtesy, like the cover list's: judged on what each person IS — sex,
     // tags, the allowlist, the groups they are in — without the Event's roster,
@@ -457,26 +471,14 @@
         return out;
     }
 
-    // What a greyed row says. About the Role, never about the person — the
-    // holder is reading a neighbour's name, and "Gus is a man" is not a
-    // sentence the screen should be saying.
-    const ROLE_REASON_TEXT = Object.freeze({
-        sexMismatch: 'This Role is set aside for somebody else',
-        sexUnknown: 'This Role asks for a man or a woman',
-        missingRequiredTag: 'This Role asks for something they do not carry',
-        excludedByTag: 'This Role is not one they are offered',
-        notOnAllowlist: 'Only people on this Role’s list may take it',
-        noOptionFits: 'This Role is set aside for somebody else',
-        notInRequiredGroup: 'This Role is staffed from one group',
-    });
-    const ROLE_REASON_FALLBACK = 'The Role does not allow them to take this one';
-
+    // Whether the server would accept an invitation to this person — the same
+    // verdict `inviteToTrade` acts on (MS-529).
     /**
      * @param {*} person
      * @param {*} opts
-     * @return {*}
+     * @return {boolean}
      */
-    function inviteeRow(person, opts) {
+    function canInvite(person, opts) {
         const hasLinkedUser = !!(person && person.userId);
         const linkedUserCanSee = hasLinkedUser && Occurrences &&
             Occurrences.canSee('member', opts.occurrence, person.id);
@@ -489,16 +491,7 @@
             isParticipant: (opts.participantIds || []).indexOf(person.id) !== -1,
             roleEligible: !opts.roleReason,
         });
-        let disabledReason = null;
-        if (verdict.reason === Core.REASONS.NOT_VISIBLE) {
-            disabledReason = Core.INVITE_NO_ACCOUNT_REASON;
-        } else if (verdict.reason === Core.REASONS.NOT_ELIGIBLE) {
-            disabledReason = ROLE_REASON_TEXT[opts.roleReason] || ROLE_REASON_FALLBACK;
-        }
-        return Object.assign({}, person, {
-            selectable: verdict.ok,
-            disabledReason: disabledReason,
-        });
+        return verdict.ok;
     }
 
     // Who is already in a conversation about this place — they cannot be asked

@@ -117,12 +117,13 @@ test('you cannot offer the very place you are asking for', () => {
         'the place being offered against is still in the list of what you can put up');
 });
 
-test('a liturgical place is never offered up, and neither is one you declined', () => {
-    // Liturgy is set in the order of service and is not anybody's to hand over;
-    // a place you have declined is looking for cover itself, so offering it
-    // hands somebody a problem rather than a place.
+test('a liturgical place is never offered up, but one you declined is', () => {
+    // Liturgy is set in the order of service and is not anybody's to hand over.
+    // A place you declined that nobody has taken is still yours, and swapping
+    // it is how two people who are each stuck both walk away fine.
     assert.match(COVER_JS, /services: \[\]/, 'the liturgy is being pulled into what you can offer');
-    assert.match(COVER_JS, /r\.state !== 'declined'/, 'a declined place of your own can be offered');
+    assert.doesNotMatch(COVER_JS, /r\.state !== 'declined'/, 'a declined place of your own is kept out of what you can offer');
+    assert.match(COVER_HTML, /x-show="row\.isDeclined"/, 'the sheet no longer says which places you have stepped out of');
 });
 
 test('the row stays on the list while an offer sits against it', () => {
