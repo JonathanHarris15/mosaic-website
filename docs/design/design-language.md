@@ -56,6 +56,7 @@ Every page is `<body class="m-page">` plus at most one modifier, then `<header c
 | --- | --- | --- |
 | List | `m-page` | A list, a dashboard, a form index. Column is `--container-max` (1200px). |
 | Wide | `m-page`, main also `m-page__body--wide` | A directory or a month that needs 1600px. |
+| Full | `m-page`, main also `m-page__body--full` | A working surface that uses the whole screen, gutter only. The Order of Service. |
 | Reading | `m-page m-page--reading` | Settings, a policy, commitments, the sign-in card’s quieter cousins. Column is 720px. |
 | Tool | `m-page m-page--tool` and header `m-header--tool` | The page fills the window and scrolls inside its own panes. |
 | Door | `m-page m-page--door` | One card, centred. Sign-in. |

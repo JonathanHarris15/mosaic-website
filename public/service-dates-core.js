@@ -112,7 +112,28 @@
         return sundays;
     }
 
-    const ServiceDatesCore = { FIRST_SUNDAY, horizon, contains, next, previous, all };
+    // The Sundays either side of this one, oldest first, clipped to the range:
+    // `before` weeks back and `after` weeks ahead, the date itself included.
+    // This is what the menu under the date offers — near enough to jump to,
+    // short enough to read. The full run is the Services list's job.
+    /**
+     * @param {string} date
+     * @param {string} today
+     * @param {number} before
+     * @param {number} after
+     * @returns {string[]}
+     */
+    function around(date, today, before, after) {
+        if (!contains(date, today)) return [];
+        const sundays = [];
+        for (let w = -before; w <= after; w++) {
+            const d = Dates.addDays(date, w * 7);
+            if (contains(d, today)) sundays.push(d);
+        }
+        return sundays;
+    }
+
+    const ServiceDatesCore = { FIRST_SUNDAY, horizon, contains, next, previous, all, around };
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = ServiceDatesCore;

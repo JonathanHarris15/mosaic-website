@@ -1501,6 +1501,7 @@ a.m-person:hover .m-person__name, button.m-person:hover .m-person__name { color:
   .m-page__body { gap: var(--space-sm); padding-top: var(--space-sm); }
 }
 .m-page__body--wide { max-width: 1600px; }
+.m-page__body--full { max-width: none; }
 .m-page--reading .m-page__body { max-width: 720px; }
 .m-page--tool {
   height: 100vh; height: 100dvh; overflow: hidden;
