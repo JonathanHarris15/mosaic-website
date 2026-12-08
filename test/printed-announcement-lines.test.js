@@ -149,7 +149,7 @@ test('a told announcement produces no line', () => {
     assert.deepEqual(Lines.linesOnSunday('2026-10-11', [told, WEDNESDAY]).map(line => line.id), ['membership']);
 });
 
-test('the handed-out guide keeps a public event and the Sunday Service, and drops the rest', () => {
+test('the handed-out guide keeps a public event, a members event and the Sunday Service, and drops the rest', () => {
     const printed = {
         id: 'note',
         title: 'Membership Matters',
@@ -167,7 +167,7 @@ test('the handed-out guide keeps a public event and the Sunday Service, and drop
             visibility: 'member',
             startTime: '19:00',
             occurrence: { date: '2026-10-21' },
-            announcements: [printed],
+            announcements: [Object.assign({}, printed, { id: 'midweek-note', title: 'For our members' })],
         },
         {
             id: 'supper',
@@ -211,10 +211,35 @@ test('the handed-out guide keeps a public event and the Sunday Service, and drop
         },
     ];
     const lines = Lines.linesForHandedOutGuide('2026-10-18', events);
-    assert.deepEqual(lines.map(line => line.title), ['From the Sunday', 'Membership Matters']);
+    assert.deepEqual(lines.map(line => line.title), ['From the Sunday', 'Membership Matters', 'For our members']);
     ['Told', 'Elders only', 'Editors only', 'Roster only'].forEach(title => {
         assert.ok(!lines.some(line => line.title === title), title);
     });
+});
+
+test('a members-only monthly meeting is on the Sunday two weeks before it, counted from that Sunday', () => {
+    // The Members Meeting: first Sunday of the month, printed 2 weeks ahead.
+    // 24 January 2027 reaches 7 February 2027, the first Sunday of February.
+    const membersMeeting = {
+        id: 'members-meeting',
+        seriesId: 'members-meeting',
+        name: 'Members Meeting',
+        visibility: 'member',
+        rule: { freq: 'monthly', startDate: '2026-01-04', time: '16:30' },
+        startTime: '16:30',
+        stored: [],
+        announcements: [{
+            id: 'mm-note',
+            title: 'Members Meeting',
+            prose: 'Our next members meeting is soon.',
+            way: 'printed',
+            weeks: 2,
+            order: 0,
+        }],
+    };
+    const titlesOn = sunday => Lines.sourcesForSunday(sunday, [membersMeeting]).map(row => row.title);
+    assert.deepEqual(titlesOn('2027-01-24'), ['Members Meeting']);
+    assert.deepEqual(titlesOn('2027-01-10'), []);
 });
 
 test('booklet text follows the typed lines and does not store the event lines on them', () => {

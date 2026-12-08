@@ -788,22 +788,23 @@ test('printed event announcements follow the typed ones and are not written onto
         },
     ];
     const resolved = Data.resolve('sunday_announcements', {}, data, { today: TODAY, level: 'editor' });
-    assert.deepEqual(resolved.rows.map(row => row.title), ['Picnic', 'Lunch', 'Work day']);
+    assert.deepEqual(resolved.rows.map(row => row.title), ['Picnic', 'Lunch', 'Members only', 'Work day']);
     assert.equal(resolved.rows[0].content, 'Bring a plate');
     assert.equal(resolved.rows[1].content, 'After church');
-    assert.equal(resolved.rows[2].content, 'Bring gloves\nand a hat');
-    assert.ok(!resolved.rows.some(row => row.title === 'Members only' || row.title === 'Session' || row.title === 'Choir'));
+    assert.equal(resolved.rows[2].content, 'Stay after');
+    assert.equal(resolved.rows[3].content, 'Bring gloves\nand a hat');
+    assert.ok(!resolved.rows.some(row => row.title === 'Session' || row.title === 'Choir'));
     assert.deepEqual(data.bookletByDate[date], before);
 
     data.printedEventsBySunday[date][0].announcements[0].title = 'Work morning';
     const edited = Data.resolve('sunday_announcements', {}, data, { today: TODAY, level: 'editor' });
-    assert.equal(edited.rows[2].title, 'Work morning');
+    assert.equal(edited.rows[3].title, 'Work morning');
     assert.ok(!edited.rows.some(row => row.title === 'Work day'));
     assert.deepEqual(data.bookletByDate[date], before);
 
     data.printedEventsBySunday[date][0].announcements = [];
     const removed = Data.resolve('sunday_announcements', {}, data, { today: TODAY, level: 'editor' });
-    assert.deepEqual(removed.rows.map(row => row.title), ['Picnic', 'Lunch']);
+    assert.deepEqual(removed.rows.map(row => row.title), ['Picnic', 'Lunch', 'Members only']);
     assert.deepEqual(data.bookletByDate[date], before);
 });
 
