@@ -148,3 +148,40 @@ test('the printable view uploads the country map to Storage and guards the write
         'file upload must not write a data URL into the Sunday record');
     assert.doesNotMatch(store, /readAsDataURL/);
 });
+
+// Past Sundays panel on the Announcements tab: an earlier Sunday's typed
+// announcements, read off its occurrence fill-ins, so one can be copied
+// into this Sunday.
+test('announcementsInInputs reads the guide this Sunday uses first', () => {
+    const inputs = {
+        guideB: { legacy_announcements: 'Other\nNot this one' },
+        guideA: { legacy_announcements: 'Picnic\nBring a plate\n\nChoir' },
+    };
+    assert.deepEqual(Typed.announcementsInInputs(inputs, 'guideA'), [
+        { title: 'Picnic', content: 'Bring a plate' },
+        { title: 'Choir', content: '' },
+    ]);
+});
+
+test('announcementsInInputs falls back to another guide that week used', () => {
+    const inputs = {
+        oldGuide: { legacy_announcements: 'Picnic\nBring a plate' },
+        guideA: { legacy_kidsQuestions: 'Why?' },
+    };
+    assert.deepEqual(Typed.announcementsInInputs(inputs, 'guideA'), [
+        { title: 'Picnic', content: 'Bring a plate' },
+    ]);
+});
+
+test('announcementsInInputs is empty for a Sunday with nothing typed', () => {
+    assert.deepEqual(Typed.announcementsInInputs(null, 'guideA'), []);
+    assert.deepEqual(Typed.announcementsInInputs({}, 'guideA'), []);
+    assert.deepEqual(Typed.announcementsInInputs({ guideA: { legacy_announcements: '  ' } }, 'guideA'), []);
+});
+
+test('hasAnnouncement matches on trimmed title and body', () => {
+    const list = [{ title: 'Picnic ', content: 'Bring a plate' }];
+    assert.equal(Typed.hasAnnouncement(list, { title: 'Picnic', content: ' Bring a plate' }), true);
+    assert.equal(Typed.hasAnnouncement(list, { title: 'Picnic', content: 'Bring a drink' }), false);
+    assert.equal(Typed.hasAnnouncement([], { title: 'Picnic', content: '' }), false);
+});

@@ -593,6 +593,14 @@ function serviceForm() {
         announcementsSaving: false,
         announcementsError: '',
         announcementsStatus: '',
+        // Past Sundays panel: earlier Sundays' typed announcements, newest
+        // first, so a running notice can be copied into this week. Read a
+        // batch of weeks at a time; `pastFrom` is the next Sunday to read.
+        pastSundays: [],
+        pastFrom: null,
+        pastWeeksRead: 0,
+        pastLoading: false,
+        pastError: '',
         // Prayer Request per pastoral-prayer subject, visible to elders only.
         prayerRequests: {
             male: { text: '', initialSentDate: null, reminderSent: false, source: null, noteGenerated: false },
@@ -1110,6 +1118,10 @@ function serviceForm() {
                 if (!this.announcementsSeen) {
                     this.announcementsSeen = true;
                     this.loadSundayAnnouncements();
+                    this.pastSundays = [];
+                    this.pastWeeksRead = 0;
+                    this.pastFrom = this.previousServiceDate;
+                    this.loadPastSundays();
                 }
             }
         },
@@ -1150,6 +1162,56 @@ function serviceForm() {
             } finally {
                 this.announcementsLoading = false;
             }
+        },
+
+        // Weeks read per press of "Show older". Empty Sundays are skipped, so
+        // a quiet stretch shows fewer cards rather than blank ones.
+        PAST_WEEKS_PER_BATCH: 8,
+
+        async loadPastSundays() {
+            if (!this.pastFrom || this.pastLoading || !window.SundayTypedCore || !window.EventsOccurrenceCore) return;
+            this.pastLoading = true;
+            this.pastError = '';
+            const Occ = window.EventsOccurrenceCore;
+            const today = DateUtils.todayStr();
+            const dates = [];
+            let date = this.pastFrom;
+            while (date && dates.length < this.PAST_WEEKS_PER_BATCH) {
+                dates.push(date);
+                date = window.ServiceDatesCore ? ServiceDatesCore.previous(date, today) : null;
+            }
+            try {
+                const printableId = (this.serviceGuideTarget() || {}).printableId;
+                const found = await Promise.all(dates.map(async d => {
+                    const snap = await db.collection('event_occurrences')
+                        .doc(Occ.occurrenceId(Occ.SUNDAY_SERVICE_ID, d)).get();
+                    const inputs = snap.exists ? (snap.data() || {}).printableInputs : null;
+                    const items = window.SundayTypedCore.announcementsInInputs(inputs, printableId);
+                    return items.length ? { date: d, label: DateUtils.formatDateMedium(d), items: items } : null;
+                }));
+                this.pastSundays = this.pastSundays.concat(found.filter(Boolean));
+                this.pastFrom = date;
+                this.pastWeeksRead += dates.length;
+            } catch (e) {
+                this.pastError = 'Past announcements could not be read.';
+            } finally {
+                this.pastLoading = false;
+            }
+        },
+
+        isTypedThisSunday(item) {
+            return !!window.SundayTypedCore && window.SundayTypedCore.hasAnnouncement(this.typedAnnouncements, item);
+        },
+
+        // Copies into the list above; nothing is written until Save, the same
+        // as typing it.
+        copyPastAnnouncements(items) {
+            if (!this.canEdit) return;
+            (items || []).forEach(item => {
+                if (this.isTypedThisSunday(item)) return;
+                this.typedAnnouncements.push({ title: item.title || '', content: item.content || '' });
+            });
+            this.announcementsStatus = 'Copied. Save to keep it on this Sunday.';
         },
 
         addTypedAnnouncement() {
