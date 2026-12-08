@@ -214,15 +214,19 @@
         return '';
     }
 
-    // The handed-out guide. A public event contributes. So does the Sunday
-    // Service, which is public by name even when a stamp says otherwise. A
-    // member, participant, editor, or elder event does not, whoever is
-    // looking. A told announcement is not passed to the selector.
+    // The handed-out guide. A public event contributes, and so does a members
+    // event: the guide is handed out in the service, and a members meeting is
+    // announced there. So does the Sunday Service, which is public by name
+    // even when a stamp says otherwise. A participant, editor, or elder event
+    // does not, whoever is looking. A told announcement is not passed to the
+    // selector.
+    const HANDED_OUT = ['public', 'member'];
+
     function mayBeHandedOut(event) {
         if (!event) return false;
         const id = event.seriesId || event.id;
         if (id === Occ.SUNDAY_SERVICE_ID) return true;
-        return event.visibility === 'public';
+        return HANDED_OUT.indexOf(event.visibility) !== -1;
     }
 
     /** @param {string} sunday @param {any[]} events @param {Record<string, any> | null} [fills] */
@@ -260,7 +264,7 @@
     }
 
     // The Sunday's Announcements tab. Same window and the same events as the
-    // handed-out guide — every public event, and the Sunday Service — with
+    // handed-out guide — every public and members event, and the Sunday Service — with
     // the name of the event and where its words are edited. `parts` is the
     // prose cut at its fill-ins, each with what it reads this Sunday, so the
     // tab can offer to fill or replace one.

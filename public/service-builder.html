@@ -672,7 +672,7 @@
              preaching and playing. Roles is the welcome team and the sound
              desk. Files is the Printables and the snapshots filed on this date.
              Announcements is what this Sunday's guide hands out: words typed
-             for this date, and printed announcements from every public event.
+             for this date, and printed announcements from every public and members event.
 
              Only an editor gets the strip. For everyone else there is one tab. -->
         <div id="service-tabs" x-show="canEdit" class="flex flex-wrap items-center gap-1 mb-6 border-b border-outline-variant">
@@ -1605,7 +1605,7 @@
                     <div x-show="!printedSources.length" class="m-empty">
                         <span class="material-symbols-outlined">event</span>
                         <h3 class="font-display text-[18px] text-primary">No printed announcement falls on this Sunday.</h3>
-                        <p class="max-w-[46ch]">A public event's printed announcement shows up here when one of its dates is inside this Sunday's window.</p>
+                        <p class="max-w-[46ch]">A public or members event's printed announcement shows up here when one of its dates is inside this Sunday's window.</p>
                     </div>
                     <p class="text-[12.5px] text-on-surface-variant mb-sm" x-show="canEdit && printedSources.some(item => item.parts.some(part => part.fillIn))">
                         Tap a date, time, or place to change it for this Sunday only. A dashed one is not known yet and prints as TBA.
