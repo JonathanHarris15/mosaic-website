@@ -725,6 +725,22 @@ service cloud.firestore {
         allow create, update, delete: if editsWith('calendar.events.edit');
       }
 
+      // A Resource from the library linked to this date (its Files tab). A
+      // pointer only — the id and who linked it — so it takes the Files
+      // tab's gate: read like the Event, written by whoever may edit it.
+      // Opening the Resource itself is still /resources' rule, so this
+      // pointer hands a reader the library refuses nothing to open.
+      //
+      // ⚠ IF THE ATTACHMENTS RULE ABOVE CHANGES, THIS ONE CHANGES WITH IT.
+      match /resource_links/{resourceId} {
+        allow read: if (get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility == 'participant'
+              && request.auth != null
+              && myPersonId() in get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.participantIds)
+          || rankCanSee(get(/databases/$(database)/documents/event_occurrences/$(occurrenceId)).data.visibility)
+          || isKiosk();
+        allow create, update, delete: if editsWith('calendar.events.edit');
+      }
+
       // Event announcement words on a ONE-OFF. The occurrence is the event,
       // so the read is the occurrence's own visibility. A date of a series
       // does not store a copy: a seriesId on the occurrence closes both

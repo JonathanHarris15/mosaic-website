@@ -128,6 +128,10 @@ function resourcesPage() {
 
         openingKey: '',
 
+        // A passing line, such as "Link copied". Not a problem, so not red.
+        notice: '',
+        // The resource a link from somewhere else opened this page on.
+        pointedKey: '',
         // The file open in the viewer: { key, name, meta, icon, kind,
         // status: 'loading'|'ready'|'error', error, url }, or null.
         viewing: /** @type {ViewedFile|null} */ (null),
@@ -330,6 +334,46 @@ function resourcesPage() {
             } finally {
                 this.openingKey = '';
             }
+        },
+
+        // ── Its address, for pointing at it from an Event ────────────────────
+        //
+        // The full address, so it still works pasted into an Event's
+        // description, a document written on an Event, or an email. It names
+        // the resource by id: rename it or move it and the link still lands.
+        /** @param {{id: string, name: string}} item */
+        async copyLink(item) {
+            this.closeMenu();
+            const address = new URL(window.ResourcesCore.hrefFor(item.id), location.href).href;
+            try {
+                await navigator.clipboard.writeText(address);
+                this.notice = 'Link to ' + item.name + ' copied. Paste it into an Event\'s description or document.';
+            } catch (e) {
+                this.notice = 'Copy this link: ' + address;
+            }
+        },
+
+        // Opened from a link (resources.html?open=<id>): go to the folder it
+        // is filed in and mark it, rather than downloading something nobody
+        // has clicked yet. A link to something since deleted says so.
+        showPointedResource() {
+            const id = window.ResourcesCore.idFromHref(location.href);
+            if (!id) return;
+            /** @type {Array<Record<string, any>>} */
+            const library = this.resources;
+            const resource = library.find(r => r.id === id) || null;
+            if (!resource) {
+                this.problem = 'That resource is no longer in the library.';
+                return;
+            }
+            this.openFolder(resource.folderId || null);
+            this.pointedKey = this.keyOf(resource);
+            // After the list has drawn: the page is still loading when this
+            // runs, and the rows appear once it is not.
+            setTimeout(() => {
+                const row = document.querySelector('[data-key="' + this.pointedKey + '"]');
+                if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
+            }, 0);
         },
 
         // ── Showing one in place ─────────────────────────────────────────────
@@ -817,6 +861,7 @@ function resourcesPage() {
                         this.problem = 'Folders did not load, so everything is listed flat. ' +
                             'The files themselves are all here.';
                     }
+                    this.showPointedResource();
                 } catch (e) {
                     this.problem = 'Could not load the library. Refresh and try again.';
                 } finally {

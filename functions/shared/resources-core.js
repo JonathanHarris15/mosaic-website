@@ -431,6 +431,92 @@
         return planPinMove(items, which, to);
     }
 
+    // ── Pointing at one from somewhere else ──────────────────────────────────
+    //
+    // A Resource is reached from an Event — its description, its Files tab, a
+    // document written on it — by its address on the Resources page. The
+    // address carries the ID, never the name, so renaming a resource or
+    // moving it to another folder breaks nothing that points at it. The page
+    // opens on that address and shows the resource where it is filed.
+    const PAGE = 'resources.html';
+    const OPEN_PARAM = 'open';
+
+    /** @param {string} resourceId @return {string} */
+    function hrefFor(resourceId) {
+        return PAGE + '?' + OPEN_PARAM + '=' + encodeURIComponent(String(resourceId));
+    }
+
+    // The id in an address, or null when the address is not one of ours.
+    // Absolute or relative: a description holds the full address somebody
+    // copied, the Files tab and this page use the short one.
+    const HREF_PATTERN = new RegExp('(?:^|/)' + PAGE.replace('.', '\\.') +
+        '\\?(?:[^#\\s]*&)?' + OPEN_PARAM + '=([^&#\\s]+)');
+
+    /** @param {?string|undefined} href @return {?string} */
+    function idFromHref(href) {
+        const match = HREF_PATTERN.exec(String(href == null ? '' : href));
+        if (!match) return null;
+        try { return decodeURIComponent(match[1]); } catch (e) { return null; }
+    }
+
+    // Typed text, cut into the words and the links in it, so a page can draw
+    // the links as links without ever drawing the text as HTML. A link to a
+    // resource is its own kind, so the page can label it with the resource's
+    // name instead of a long address.
+    //
+    // Only http and https: a `javascript:` address in a description is not a
+    // link anybody meant. Punctuation ending a sentence is not part of the
+    // address before it, and nor is a closing bracket the address never opened.
+    const URL_PATTERN = /https?:\/\/[^\s<>"']+/g;
+    const TRAILING = /[.,;:!?'"\]}]+$/;
+
+    /** @param {string} raw @return {string} */
+    function trimAddress(raw) {
+        let url = raw;
+        for (;;) {
+            const before = url;
+            url = url.replace(TRAILING, '');
+            if (url.endsWith(')') && url.indexOf('(') === -1) url = url.slice(0, -1);
+            if (url === before) return url;
+        }
+    }
+
+    /**
+     * @typedef {{kind: 'text'|'url'|'resource', text: string, href?: string, id?: string}} LinkPart
+     * @param {?string|undefined} text
+     * @return {Array<LinkPart>}
+     */
+    function linkParts(text) {
+        const s = String(text == null ? '' : text);
+        /** @type {Array<LinkPart>} */
+        const parts = [];
+        let at = 0;
+        URL_PATTERN.lastIndex = 0;
+        let match;
+        while ((match = URL_PATTERN.exec(s)) !== null) {
+            const href = trimAddress(match[0]);
+            if (match.index > at) parts.push({ kind: 'text', text: s.slice(at, match.index) });
+            const id = idFromHref(href);
+            parts.push(id
+                ? { kind: 'resource', id: id, href: href, text: href }
+                : { kind: 'url', href: href, text: href });
+            at = match.index + href.length;
+            URL_PATTERN.lastIndex = at;
+        }
+        if (at < s.length) parts.push({ kind: 'text', text: s.slice(at) });
+        return parts;
+    }
+
+    /** @param {?string|undefined} text @return {Array<string>} */
+    function resourceIdsIn(text) {
+        /** @type {Array<string>} */
+        const seen = [];
+        linkParts(text).forEach(function (p) {
+            if (p.kind === 'resource' && p.id && seen.indexOf(p.id) === -1) seen.push(p.id);
+        });
+        return seen;
+    }
+
     const ResourcesCore = {
         KIND_FILE,
         KIND_LINK,
@@ -461,6 +547,10 @@
         rankBetween,
         planPinMove,
         planPinNudge,
+        hrefFor,
+        idFromHref,
+        linkParts,
+        resourceIdsIn,
     };
 
     if (typeof module !== 'undefined' && module.exports) {

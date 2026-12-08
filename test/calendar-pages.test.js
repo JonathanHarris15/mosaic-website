@@ -68,6 +68,7 @@ function loadComponent(scriptFile, factoryName, overrides, config) {
         Map: Map,
         encodeURIComponent: encodeURIComponent,
         URLSearchParams: URLSearchParams,
+        URL: URL,
         setTimeout: setTimeout,
     };
 
@@ -98,6 +99,11 @@ function loadComponent(scriptFile, factoryName, overrides, config) {
     sandbox.EventTellCore = require('../public/event-tell-core.js');
     sandbox.EventAnnouncementStore = require('../public/event-announcement-store.js');
     sandbox.EventAnnouncementPanel = require('../public/event-announcement-panel.js');
+    Object.assign(sandbox, {
+        FilingCore: require('../public/filing-core.js'),
+        ResourcesCore: require('../public/resources-core.js'),
+        ResourcesStore: require('../public/resources-store.js'),
+    });
 
     // The browser-only edges, stubbed just enough to construct the component.
     sandbox.location = { search: '?id=midweek_2026-07-15', href: '' };
@@ -2137,6 +2143,7 @@ test('deleting a one-off takes its roster and its announcements and leaves the p
         'event_occurrences/harvest/roster/r1',
         'event_occurrences/harvest/announcements/r1',
         'event_occurrences/harvest/announcement_going_out/r1',
+        'event_occurrences/harvest/resource_links/r1',
         'event_occurrences/harvest',
     ]);
     assert.match(location.href, /calendar\.html/,
@@ -2331,11 +2338,15 @@ test('the page draws both descriptions, and reads each through the model', () =>
     const flat = html.replace(/\s+/g, ' ');
     assert.strictEqual(html.indexOf('x-text="occurrence.description"'), -1,
         'the page reads a raw field again instead of the model');
-    assert.ok(flat.indexOf('x-text="eventDescription"') !== -1);
-    assert.ok(flat.indexOf('x-text="dateDescription"') !== -1,
+    // Each is drawn in parts, so an address in it is a link and a Resource's
+    // address reads as the Resource's name.
+    assert.ok(flat.indexOf('describedParts(eventDescription)') !== -1);
+    assert.ok(flat.indexOf('describedParts(dateDescription)') !== -1,
         'a member is shown nothing of what is different about this date');
-    assert.ok(flat.indexOf('x-text="eventDescription"') < flat.indexOf('x-text="dateDescription"'),
+    assert.ok(flat.indexOf('describedParts(eventDescription)') < flat.indexOf('describedParts(dateDescription)'),
         "what is different about this date reads before the Event's own words");
+    assert.doesNotMatch(flat, /x-html="[^"]*[dD]escription/,
+        'a description is typed text and must never be drawn as HTML');
 });
 
 test("the Event's description cannot be edited from one date of it", () => {
@@ -7479,8 +7490,12 @@ test('the Event page says the way back once, and every exit reads it', () => {
 // tab full of files drew as an empty one, and only creating a new document
 // (which writes the date) brought the old ones back.
 
+// Linked Resources read beside the files and are refused with them (one rule,
+// held identical by firestore-event-visibility-rules.test.js); these tests are
+// about the files, so the links read empty unless a test says otherwise.
 function filesStore(overrides) {
-    return Object.assign({}, require('../public/events-store.js'), overrides);
+    return Object.assign({}, require('../public/events-store.js'),
+        { async loadResourceLinks() { return []; } }, overrides);
 }
 
 function refusal() {
@@ -7573,6 +7588,119 @@ test('a Files tab that reads cleanly says nothing at all', async () => {
 
     assert.strictEqual(page.filesError, '');
     assert.strictEqual(page.documents.length, 1);
+});
+
+// ── Resources linked to a date, and named in its words ───────────────────────
+
+const LIBRARY = [
+    { id: 'r1', kind: 'file', name: 'Romans study notes', storagePath: 'resources/r1/notes.pdf',
+      contentType: 'application/pdf', size: 2048, folderId: 'f1' },
+    { id: 'r2', kind: 'link', name: 'Sign-up sheet', url: 'https://docs.google.com/document/d/x' },
+];
+
+/**
+ * @param {string} rank
+ * @param {Array<{id: string}>} links
+ * @param {Array<Array<*>>} writes
+ */
+function resourcesPageWith(rank, links, writes) {
+    const Store = filesStore({
+        async loadAttachments() { return []; },
+        async loadEventDocuments() { return []; },
+        async loadResourceLinks() { return links; },
+        async ensureOccurrenceDocument() { return false; },
+        /** @param {any} db @param {string} occurrenceId @param {string} resourceId @param {any} record */
+        async linkResource(db, occurrenceId, resourceId, record) {
+            writes.push(['link', occurrenceId, resourceId, record.linkedBy]);
+        },
+        /** @param {any} db @param {string} occurrenceId @param {string} resourceId */
+        async unlinkResource(db, occurrenceId, resourceId) {
+            writes.push(['unlink', occurrenceId, resourceId]);
+        },
+    });
+    const Library = {
+        async listResources() { return LIBRARY; },
+        async listFolders() { return [{ id: 'f1', name: 'Bible studies', isFolder: true }]; },
+    };
+    const page = loadComponent('calendar-event.js', 'eventDetailPage',
+        { EventsStore: Store, ResourcesStore: Library, db: {},
+          location: { search: '?id=midweek_2026-07-15', href: 'https://m.app/calendar-event.html?id=midweek_2026-07-15' } });
+    page.rank = rank;
+    page.uid = 'u1';
+    page.occurrence = { id: 'midweek_2026-07-15', seriesId: 'midweek', date: '2026-07-15', stored: true };
+    return page;
+}
+
+test('a Resource linked to a date is listed by the library\'s name for it, with where it is filed', async () => {
+    const page = resourcesPageWith('member', [{ id: 'r1' }], []);
+    await page.loadFilesTab(page.occurrence);
+    assert.strictEqual(page.linkedResources.length, 1);
+    assert.strictEqual(page.linkedResources[0].resource.name, 'Romans study notes');
+    assert.match(page.resourceMeta(page.linkedResources[0].resource), /Bible studies/);
+});
+
+test('a viewer, whom the library refuses, is not shown a link they could not open', async () => {
+    const page = resourcesPageWith('viewer', [{ id: 'r1' }], []);
+    await page.loadFilesTab(page.occurrence);
+    assert.strictEqual(page.libraryRead, false, 'the library was read for an account it refuses');
+    assert.strictEqual(page.linkedResources.length, 0);
+});
+
+test('a link to a deleted Resource is shown to an editor, who can remove it, and to nobody else', async () => {
+    const editor = resourcesPageWith('editor', [{ id: 'gone' }], []);
+    await editor.loadFilesTab(editor.occurrence);
+    assert.strictEqual(editor.linkedResources.length, 1);
+    assert.strictEqual(editor.linkedResources[0].resource, null);
+
+    const member = resourcesPageWith('member', [{ id: 'gone' }], []);
+    await member.loadFilesTab(member.occurrence);
+    assert.strictEqual(member.linkedResources.length, 0);
+});
+
+test('an editor links a Resource to the date by its id, and the picker stops offering it', async () => {
+    /** @type {Array<Array<*>>} */
+    const writes = [];
+    const page = resourcesPageWith('editor', [], writes);
+    await page.loadFilesTab(page.occurrence);
+    page.startResourcePicker('files');
+    assert.strictEqual(page.pickableResources.length, 2);
+    await page.pickResource(LIBRARY[0]);
+    assert.deepStrictEqual(writes, [['link', 'midweek_2026-07-15', 'r1', 'u1']]);
+    assert.strictEqual(page.resourcePicker, null);
+    page.startResourcePicker('files');
+    assert.deepStrictEqual(page.pickableResources.map(/** @param {any} r */ r => r.id), ['r2']);
+
+    await page.unlinkResource(page.linkedResources[0]);
+    assert.deepStrictEqual(writes[1], ['unlink', 'midweek_2026-07-15', 'r1']);
+    assert.strictEqual(page.linkedResources.length, 0);
+});
+
+test('a Resource\'s address in a description reads as its name; any other address stays itself', async () => {
+    const page = resourcesPageWith('member', [], []);
+    await page.loadFilesTab(page.occurrence);
+    const parts = page.describedParts(
+        'Read https://m.app/resources.html?open=r1 first. Zoom: https://zoom.us/j/1');
+    const links = parts.filter(/** @param {any} p */ p => p.kind !== 'text');
+    assert.strictEqual(links[0].text, 'Romans study notes');
+    assert.strictEqual(links[1].text, 'https://zoom.us/j/1');
+});
+
+test('a Resource the reader cannot see is not named in a description, only pointed at', () => {
+    const page = resourcesPageWith('viewer', [], []);
+    const [, link] = page.describedParts('See https://m.app/resources.html?open=r1');
+    assert.strictEqual(link.text, 'a file in Resources');
+    assert.strictEqual(link.resource, null);
+});
+
+test('picking a Resource for the description adds its full address to this date\'s words', async () => {
+    const page = resourcesPageWith('editor', [], []);
+    await page.loadFilesTab(page.occurrence);
+    page.occurrenceDraft.description = 'Bring a Bible.';
+    page.saveOccurrenceDetails = async () => {};
+    page.startResourcePicker('description');
+    await page.pickResource(LIBRARY[0]);
+    assert.strictEqual(page.occurrenceDraft.description,
+        'Bring a Bible.\nhttps://m.app/resources.html?open=r1');
 });
 
 // ── Event Details are live (MS-720, ADR 0081) ────────────────────────────────

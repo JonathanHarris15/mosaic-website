@@ -73,6 +73,8 @@
             <button type="button" class="m-btn m-btn--text m-btn--sm" @click="problem = ''">Dismiss</button>
         </div>
 
+        <div class="fm-notice" x-show="notice" role="status" x-text="notice"></div>
+
         <template x-if="!loading">
             <div class="fm-root-stack">
 
@@ -312,7 +314,8 @@
 
                                 <p class="fm-block-label" x-show="visibleResources.length">Files</p>
                                 <template x-for="item in visibleResources" :key="keyOf(item)">
-                                    <div class="fm-row" :class="canEdit ? 'fm-row--edit' : ''">
+                                    <div class="fm-row" :class="[canEdit ? 'fm-row--edit' : '', pointedKey === keyOf(item) ? 'fm-row--pointed' : '']"
+                                         :data-key="keyOf(item)">
                                         <span class="fm-drag fm-drag--ghost" aria-hidden="true" x-show="canEdit && showPinCard">
                                             <span class="material-symbols-outlined">drag_indicator</span>
                                         </span>
@@ -359,6 +362,7 @@
                                             <button type="button" x-show="canView(item)" @click="viewResource(item)">View</button>
                                             <button type="button" @click="item.kind === 'link' ? openItem(item) : downloadResource(item)"
                                                     x-text="item.kind === 'link' ? 'Open link' : 'Download'"></button>
+                                            <button type="button" @click="copyLink(item)">Copy link</button>
                                             <button type="button" @click="startRename(item, $event)">Rename</button>
                                             <button type="button" @click="startMove(item)">Move to…</button>
                                             <button type="button" @click="togglePin(item)"
@@ -661,6 +665,10 @@
         }
         .fm-row:hover { background: var(--surface-container-low); }
         .fm-row--drop { outline: 2px solid var(--primary); outline-offset: -2px; }
+        /* The one a link from an Event pointed at. */
+        .fm-row--pointed { background: var(--secondary-container, var(--surface-container)); }
+        .fm-notice { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; font-size: 13px;
+                     background: var(--surface-container); color: var(--on-surface-variant); }
         .fm-row__icon { flex: 0 0 auto; font-size: 20px; line-height: 1; }
         .fm-row__text {
             flex: 1 1 auto; min-width: 0;

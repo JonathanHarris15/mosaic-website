@@ -74,6 +74,10 @@
     <!-- Printables linked to this event (MS-400): the model, the store, the
          live data and the PDF snapshot. -->
     <script src="filing-core.js"></script>
+    <!-- calendar-event.js reads these for Resources linked to a date and
+         named in its description. -->
+    <script src="resources-core.js"></script>
+    <script src="resources-store.js"></script>
     <script src="printable-link-core.js"></script>
     <script src="sunday-typed-core.js"></script>
     <script src="printable-legacy-migrate-core.js"></script>
@@ -620,8 +624,18 @@
                                   x-text="creatingDocument ? 'progress_activity' : 'post_add'"></span>
                             <span x-text="creatingDocument ? 'Creating…' : 'New document'"></span>
                         </button>
+                        <!-- A third way onto the tab: something already on the
+                             church's shelf, linked rather than uploaded again. -->
+                        <button type="button" x-show="canReadResources" @click="startResourcePicker('files')"
+                                class="border border-secondary text-secondary px-md py-2 rounded-lg font-label-md
+                                       text-xs uppercase tracking-wider cal-motion cal-press cal-focus
+                                       hover:bg-surface-container flex items-center gap-1.5 w-fit">
+                            <span class="material-symbols-outlined text-[18px]">library_books</span>
+                            <span>Link a resource</span>
+                        </button>
                     </div>
                     <p x-show="attachmentError" class="text-[12.5px] text-error mt-2" x-text="attachmentError"></p>
+                    <p x-show="resourceError" class="text-[12.5px] text-error mt-2" x-text="resourceError"></p>
                 </section>
 
                 <!-- A refusal is not an empty tab, and must never be drawn
@@ -632,7 +646,7 @@
                     <p class="text-[13px] text-on-surface-variant" x-text="filesError"></p>
                 </div>
 
-                <div x-show="!filesError && !attachments.length && !documents.length" class="m-empty">
+                <div x-show="!filesError && !attachments.length && !documents.length && !linkedResources.length" class="m-empty">
                     <span class="material-symbols-outlined">attach_file</span>
                     <h3 class="font-display text-[18px] text-primary">Nothing here yet.</h3>
                     <p x-show="!canManageAttachments" class="max-w-[46ch]">
@@ -657,6 +671,40 @@
                                     class="m-icon-btn m-icon-btn--sm m-icon-btn--ghost cal-focus"
                                     :aria-label="'Remove ' + (d.title || 'this document')">
                                 <span class="material-symbols-outlined text-[18px]">delete</span>
+                            </button>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- ── Resources linked to this date ────────────────────────
+                     From the church's shelf, by reference. The name and the
+                     file are the library's, so a rename there shows here, and
+                     the library's own rule decides who may open one. -->
+                <div x-show="linkedResources.length" class="m-card-list mb-sm">
+                    <template x-for="row in linkedResources" :key="row.link.id">
+                        <div class="m-row">
+                            <span class="material-symbols-outlined text-[19px] text-secondary shrink-0"
+                                  x-text="resourceIcon(row.resource)"></span>
+                            <button type="button" @click="openResource(row.resource)"
+                                    :disabled="!row.resource || openingAttachmentId === ('resource:' + row.link.id)"
+                                    class="m-row__main text-left cal-focus"
+                                    :aria-label="row.resource ? 'Open ' + row.resource.name : 'A resource that is no longer in the library'">
+                                <span class="m-row__title m-row__title--wrap"
+                                      x-text="row.resource ? row.resource.name : 'Removed resource'"></span>
+                                <span class="m-row__sub"
+                                      x-text="openingAttachmentId === ('resource:' + row.link.id) ? 'Opening…' : resourceMeta(row.resource)"></span>
+                            </button>
+                            <a x-show="row.resource" :href="resourcePageHref(row.link.id)"
+                               class="m-icon-btn m-icon-btn--sm m-icon-btn--ghost cal-focus"
+                               :aria-label="'Show ' + (row.resource ? row.resource.name : '') + ' in Resources'"
+                               title="Show where it is filed in Resources">
+                                <span class="material-symbols-outlined text-[18px]">folder_open</span>
+                            </a>
+                            <button type="button" x-show="canManageAttachments" @click="unlinkResource(row)"
+                                    class="m-icon-btn m-icon-btn--sm m-icon-btn--ghost cal-focus"
+                                    :aria-label="'Unlink ' + (row.resource ? row.resource.name : 'this resource')"
+                                    title="Unlink (the resource itself is kept)">
+                                <span class="material-symbols-outlined text-[18px]">link_off</span>
                             </button>
                         </div>
                     </template>
@@ -779,6 +827,42 @@
                 </div>
             </div>
 
+            <!-- Link a resource: the library, searched by name. The same
+                 picker puts one on the Files tab or into the date's words. -->
+            <div x-show="resourcePicker" x-cloak
+                 class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
+                 @click.self="closeResourcePicker()" @keydown.escape.window="closeResourcePicker()">
+                <div class="bg-surface-container-lowest rounded-xl border border-outline-variant p-md sm:p-lg w-full max-w-md flex flex-col gap-md"
+                     role="dialog" aria-modal="true" aria-labelledby="resource-picker-title">
+                    <h2 id="resource-picker-title" class="font-headline-md text-headline-md text-primary">Link a resource</h2>
+                    <p class="font-body-md text-on-surface-variant"
+                       x-text="resourcePicker === 'description'
+                           ? 'Its address goes into this date\'s description, where it reads as its name. Members can open it.'
+                           : 'It is listed on this date\'s Files tab. Members can open it; it stays filed in Resources.'"></p>
+                    <input type="search" x-model="resourceSearch" placeholder="Search Resources"
+                           class="m-input" aria-label="Search Resources" />
+                    <div class="m-loading" x-show="!libraryRead && canReadResources"><span class="m-spinner"></span></div>
+                    <p class="font-body-md text-on-surface-variant" x-show="libraryRead && !pickableResources.length"
+                       x-text="resourceSearch.trim() ? 'Nothing matches that.' : 'Everything in Resources is already linked here, or the library is empty.'"></p>
+                    <p class="font-body-md text-on-surface-variant" x-show="!canReadResources">Your account cannot read Resources.</p>
+                    <div class="flex flex-col gap-xs max-h-72 overflow-y-auto" x-show="libraryRead">
+                        <template x-for="r in pickableResources" :key="r.id">
+                            <button type="button" class="m-row m-row--interactive text-left" @click="pickResource(r)">
+                                <span class="material-symbols-outlined text-[18px] text-secondary" x-text="resourceIcon(r)"></span>
+                                <span class="m-row__main">
+                                    <span class="m-row__title m-row__title--wrap" x-text="r.name"></span>
+                                    <span class="m-row__sub" x-text="resourceMeta(r)"></span>
+                                </span>
+                            </button>
+                        </template>
+                    </div>
+                    <p x-show="resourceError" class="text-[12.5px] text-error" x-text="resourceError"></p>
+                    <div class="flex justify-end gap-sm">
+                        <button type="button" class="m-btn m-btn--quiet m-btn--sm" @click="closeResourcePicker()">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
             <!-- ── Two columns ────────────────────────────────────────────── -->
             <div class="mt-gutter cal-cols" x-show="tab === 'event'">
 
@@ -796,7 +880,9 @@
                     <section x-show="eventDescription"
                              class="m-card">
                         <span class="m-label">Recurring description</span>
-                        <p class="font-headline-lg text-[17px] leading-[1.55] text-on-surface mt-1" x-text="eventDescription"></p>
+                        <!-- An address in the words is a link, and a Resource's
+                             address reads as the Resource's name. -->
+                        <p class="font-headline-lg text-[17px] leading-[1.55] text-on-surface mt-1" style="white-space: pre-line"><template x-for="(part, i) in describedParts(eventDescription)" :key="i"><span><template x-if="part.kind === 'text'"><span x-text="part.text"></span></template><template x-if="part.kind !== 'text'"><a :href="part.href" target="_blank" rel="noopener" @click="openDescribedPart(part, $event)" class="text-secondary underline underline-offset-2 break-words cal-focus" :title="part.kind === 'resource' ? 'Open from Resources' : part.href" x-text="part.text"></a></template></span></template></p>
                     </section>
 
                     <!-- What this date says, for somebody who cannot edit it.
@@ -806,7 +892,7 @@
                     <section x-show="!isEditor && dateDescription"
                              class="m-card">
                         <span class="m-label">Individual description</span>
-                        <p class="text-[15px] leading-[1.55] text-on-surface mt-1" x-text="dateDescription"></p>
+                        <p class="text-[15px] leading-[1.55] text-on-surface mt-1" style="white-space: pre-line"><template x-for="(part, i) in describedParts(dateDescription)" :key="i"><span><template x-if="part.kind === 'text'"><span x-text="part.text"></span></template><template x-if="part.kind !== 'text'"><a :href="part.href" target="_blank" rel="noopener" @click="openDescribedPart(part, $event)" class="text-secondary underline underline-offset-2 break-words cal-focus" :title="part.kind === 'resource' ? 'Open from Resources' : part.href" x-text="part.text"></a></template></span></template></p>
                     </section>
 
                     <!-- ── Just this date, on a REPEATING Event (MS-288) ─────
@@ -840,6 +926,13 @@
                                           class="mt-1 w-full bg-surface border border-outline-variant rounded-lg px-3 py-2
                                                  text-[15px] text-on-surface placeholder:text-outline cal-focus"></textarea>
                             </label>
+                            <!-- A Resource from the library, by its address —
+                                 drawn as its name for everyone reading. -->
+                            <button type="button" x-show="canReadResources" @click="startResourcePicker('description')"
+                                    class="m-btn m-btn--quiet m-btn--sm w-fit">
+                                <span class="material-symbols-outlined">add_link</span>
+                                <span class="m-btn__label">Link a resource</span>
+                            </button>
 
                             <div class="flex items-center justify-end gap-sm">
                                 <span x-show="detailsChip === 'failed' && detailsError"
@@ -974,6 +1067,13 @@
                                           class="mt-1 w-full bg-surface border border-outline-variant rounded-lg px-3 py-2
                                                  text-[15px] text-on-surface placeholder:text-outline cal-focus"></textarea>
                             </label>
+                            <!-- A Resource from the library, by its address —
+                                 drawn as its name for everyone reading. -->
+                            <button type="button" x-show="canReadResources" @click="startResourcePicker('description')"
+                                    class="m-btn m-btn--quiet m-btn--sm w-fit">
+                                <span class="material-symbols-outlined">add_link</span>
+                                <span class="m-btn__label">Link a resource</span>
+                            </button>
                         </div>
 
                         <!-- Deleting the Event itself. A one-off IS its one

@@ -44,6 +44,9 @@
     const ATTENDANCE = 'attendance';
     const ATTACHMENTS = 'attachments';
     const DOCUMENTS = 'documents';
+    // A Resource from the library, linked to one date (its Files tab). The
+    // document id IS the resource id, so linking twice is one record.
+    const RESOURCE_LINKS = 'resource_links';
     // Event announcement records (MS-631). The names are owned by
     // event-announcement-core.js. They are repeated here so deleting a
     // one-off — children first — does not make every page that loads this
@@ -322,6 +325,36 @@
     // a Cloud Function to sweep; a Document is only ever this record.
     async function deleteEventDocument(db, occurrenceId, documentId) {
         await occurrenceRef(db, occurrenceId).collection(DOCUMENTS).doc(documentId).delete();
+    }
+
+    // ── Linked Resources ─────────────────────────────────────────────────────
+    //
+    // A pointer from one date to a Resource in the library — the study notes
+    // for this week, the packet for this class. The record holds the id and
+    // who linked it, never the name or the file: the library owns those, so
+    // a rename there is a rename here and nothing is copied that could go
+    // stale. Same rule as an Attachment: read like the Event, written by
+    // whoever may edit it. Opening the Resource is still the library's own
+    // rule, so a reader the library refuses gets nothing from the pointer.
+
+    /** @param {any} db @param {string} occurrenceId @return {Promise<Array<Record<string, any>>>} */
+    async function loadResourceLinks(db, occurrenceId) {
+        const snap = await occurrenceRef(db, occurrenceId).collection(RESOURCE_LINKS).get();
+        return snap.docs.map(/** @param {any} d */ d => Object.assign({ id: d.id }, d.data()));
+    }
+
+    /**
+     * @param {any} db @param {string} occurrenceId @param {string} resourceId
+     * @param {Record<string, any>} record
+     */
+    async function linkResource(db, occurrenceId, resourceId, record) {
+        await occurrenceRef(db, occurrenceId).collection(RESOURCE_LINKS).doc(resourceId)
+            .set(Object.assign({ resourceId: resourceId }, record));
+    }
+
+    /** @param {any} db @param {string} occurrenceId @param {string} resourceId */
+    async function unlinkResource(db, occurrenceId, resourceId) {
+        await occurrenceRef(db, occurrenceId).collection(RESOURCE_LINKS).doc(resourceId).delete();
     }
 
     async function setNeedsNameTags(db, opts) {
@@ -1097,10 +1130,11 @@
 
         const childCollection = name => occurrenceRef(db, id).collection(name).get()
             .catch(() => ({ docs: [] }));
-        const [roster, words, goingOut] = await Promise.all([
+        const [roster, words, goingOut, resourceLinks] = await Promise.all([
             childCollection(ROSTER),
             childCollection(ANNOUNCEMENT_WORDS),
             childCollection(ANNOUNCEMENT_GOING_OUT),
+            childCollection(RESOURCE_LINKS),
         ]);
 
         // The children FIRST, the document last. The other way round leaves a
@@ -1110,6 +1144,7 @@
         const writes = roster.docs.map(d => ({ kind: 'delete', ref: d.ref }));
         words.docs.forEach(d => writes.push({ kind: 'delete', ref: d.ref }));
         goingOut.docs.forEach(d => writes.push({ kind: 'delete', ref: d.ref }));
+        resourceLinks.docs.forEach(/** @param {any} d */ d => writes.push({ kind: 'delete', ref: d.ref }));
         writes.push({ kind: 'delete', ref: occurrenceRef(db, id) });
 
         await commitInBatches(db, writes);
@@ -2246,6 +2281,7 @@
         ROSTER,
         ATTENDANCE,
         ATTACHMENTS,
+        RESOURCE_LINKS,
         ANNOUNCEMENT_WORDS,
         ANNOUNCEMENT_GOING_OUT,
         shiftOccurrences,
@@ -2263,6 +2299,9 @@
         saveAttachment,
         loadAttachments,
         deleteAttachment,
+        loadResourceLinks,
+        linkResource,
+        unlinkResource,
         newEventDocumentId,
         saveEventDocument,
         updateEventDocument,

@@ -28,6 +28,8 @@
     const FamilyCore = window.FamilyCore;
     const Attachments = window.EventAttachmentsCore;
     const DocumentBody = window.DocumentBodyCore;
+    const ResourcesCore = window.ResourcesCore;
+    const ResourcesStore = window.ResourcesStore;
 
     // A library fetched only when somebody actually opens the kind of file that
     // needs it. mammoth reads exactly one thing — a .docx — and is 350KB of
@@ -161,6 +163,25 @@
             // on the same tab, read by the same people; the difference a person
             // sees is what happens when they click.
             documents: [],
+            // Resources from the library linked to this date. The link is
+            // the id; the name and the file are read from the library itself,
+            // so a rename there is a rename here.
+            /** @type {Array<Record<string, any>>} */
+            resourceLinks: [],
+            // The library, read once for anyone it lets in (members and up),
+            // so a link can be named and opened. Folders only for the picker's
+            // "where it is filed" line.
+            /** @type {Array<Record<string, any>>} */
+            library: [],
+            /** @type {Array<Record<string, any>>} */
+            libraryFoldersForResources: [],
+            libraryRead: false,
+            // The picker: 'files' links to this date, 'description' puts the
+            // resource's address into the date's own words.
+            /** @type {?('files'|'description')} */
+            resourcePicker: null,
+            resourceSearch: '',
+            resourceError: '',
             creatingDocument: false,
             pendingDocumentRemoval: null,
             // Set when the Files tab could not be read at all. It used to
@@ -730,6 +751,32 @@
                 return Core.dateDescriptionOf(this.occurrence);
             },
 
+            // A description cut into words and links, so a pasted address is
+            // something to click and a Resource's address reads as the
+            // Resource's name. Drawn part by part with x-text, never as HTML.
+            /** @param {?string} text @return {Array<Record<string, any>>} */
+            describedParts(text) {
+                return ResourcesCore.linkParts(text).map(/** @param {Record<string, any>} part */ (part) => {
+                    if (part.kind !== 'resource') return part;
+                    const resource = this.libraryResource(part.id);
+                    return Object.assign({}, part, {
+                        text: resource ? resource.name : 'a file in Resources',
+                        resource: resource,
+                    });
+                });
+            },
+
+            // A Resource named in a description opens here, the same way a
+            // linked one does. One the page could not read (a guest, a deleted
+            // resource) falls through to its address, and the Resources page
+            // says what it can.
+            /** @param {Record<string, any>} part @param {Event} [event] */
+            openDescribedPart(part, event) {
+                if (!part || !part.resource) return;
+                if (event) event.preventDefault();
+                this.openResource(part.resource);
+            },
+
             // "to Friday 27 November · 5 days" — empty for a single-day Event,
             // so the header shows nothing rather than a range of one.
             get eventSpan() {
@@ -772,6 +819,14 @@
             // attached is not — the Files tab is open to anyone who can already
             // see the Event, same gate as its description (MS-287's PRD).
             get canManageAttachments() { return this.editsEvent; },
+
+            // The library is read by members and up (firestore.rules,
+            // /resources). A viewer or a signed-out guest can see an Event and
+            // still not this, so for them a linked Resource is not listed —
+            // a row they could not open would only be a dead button.
+            get canReadResources() {
+                return !!this.rank && window.AccessCore.readsAsMember(this.account || this.rank);
+            },
 
             get isSunday() {
                 return this.occurrence && this.occurrence.seriesId === Core.SUNDAY_SERVICE_ID;
@@ -2529,12 +2584,15 @@
 
             async loadFilesTab(occurrence) {
                 const read = async () => {
-                    const [attachments, documents] = await Promise.all([
+                    const [attachments, documents, resourceLinks] = await Promise.all([
                         Store.loadAttachments(db, occurrence.id),
                         Store.loadEventDocuments(db, occurrence.id),
+                        Store.loadResourceLinks(db, occurrence.id),
+                        this.loadLibrary(),
                     ]);
                     this.attachments = attachments;
                     this.documents = documents;
+                    this.resourceLinks = resourceLinks;
                     this.filesError = '';
                 };
 
@@ -2557,9 +2615,186 @@
                     console.error('The Files tab could not be read:', e);
                     this.attachments = [];
                     this.documents = [];
+                    this.resourceLinks = [];
                     this.filesError = 'The files on this event could not be read. Reload the page — ' +
                         'and if this keeps happening, an editor should check who this event is visible to.';
                 }
+            },
+
+            // ── Resources from the library ───────────────────────────────────
+            //
+            // A link, not a copy. The date holds the Resource's id; the library
+            // holds its name and its file, and its own rule decides who may open
+            // it. The whole library is read once — it is a shelf of a few
+            // hundred records at most, and one read names every link on the
+            // page and fills the picker.
+            //
+            // Never allowed to take the Files tab down: a library that will not
+            // load leaves the links unnamed, not the tab empty.
+            async loadLibrary() {
+                if (this.libraryRead || !this.canReadResources) return;
+                try {
+                    const [resources, folders] = await Promise.all([
+                        ResourcesStore.listResources(db),
+                        ResourcesStore.listFolders(db).catch(() => []),
+                    ]);
+                    this.library = resources;
+                    this.libraryFoldersForResources = folders;
+                    this.libraryRead = true;
+                } catch (e) {
+                    console.error('The Resources library could not be read:', e);
+                }
+            },
+
+            /** @param {string} id @return {?Record<string, any>} */
+            libraryResource(id) {
+                return this.library.find(r => r.id === id) || null;
+            },
+
+            // What the Files tab lists. A link whose Resource is gone from the
+            // library is shown to whoever can remove it — so it can be — and to
+            // nobody else, who could do nothing with it.
+            /** @return {Array<{link: Record<string, any>, resource: ?Record<string, any>}>} */
+            get linkedResources() {
+                if (!this.canReadResources || !this.libraryRead) return [];
+                /** @type {Array<Record<string, any>>} */
+                const links = this.resourceLinks;
+                return links
+                    .map(link => ({ link: link, resource: this.libraryResource(link.id) }))
+                    .filter(row => row.resource || this.canManageAttachments)
+                    .sort((a, b) => String(a.resource ? a.resource.name : '')
+                        .localeCompare(String(b.resource ? b.resource.name : '')));
+            },
+
+            /** @param {string} resourceId */
+            resourcePageHref(resourceId) {
+                return ResourcesCore.hrefFor(resourceId);
+            },
+
+            /** @param {?Record<string, any>} resource */
+            resourceIcon(resource) {
+                return resource ? ResourcesCore.iconFor(resource) : 'link_off';
+            },
+
+            /** @param {?Record<string, any>} resource */
+            resourceMeta(resource) {
+                if (!resource) return 'No longer in Resources';
+                const meta = ResourcesCore.metaFor(resource);
+                /** @type {Array<{name: string}>} */
+                const crumbs = window.FilingCore.breadcrumbFor(this.libraryFoldersForResources, resource.folderId);
+                return crumbs.length ? meta + ' · ' + crumbs.map(c => c.name).join(' / ') : meta;
+            },
+
+            // A link opens where it lives. A file is fetched as this reader
+            // and shown in the same viewer an Attachment uses, or saved when
+            // it cannot be shown — the Resources rule is asked on every fetch,
+            // as it is on the Resources page (ADR-0046).
+            /** @param {?Record<string, any>} resource */
+            openResource(resource) {
+                if (!resource) return undefined;
+                if (resource.kind === ResourcesCore.KIND_LINK) {
+                    window.open(resource.url, '_blank', 'noopener');
+                    return undefined;
+                }
+                const asFile = Object.assign({}, resource, { id: 'resource:' + resource.id });
+                return this.openAttachment(asFile);
+            },
+
+            /** @param {'files'|'description'} mode */
+            startResourcePicker(mode) {
+                if (!this.canManageAttachments && mode === 'files') return;
+                this.resourcePicker = mode;
+                this.resourceSearch = '';
+                this.resourceError = '';
+                this.loadLibrary();
+            },
+
+            closeResourcePicker() {
+                this.resourcePicker = null;
+            },
+
+            // The library, searched by name, minus what this date already links
+            // when the picker is linking to the Files tab.
+            /** @return {Array<Record<string, any>>} */
+            get pickableResources() {
+                /** @type {Array<Record<string, any>>} */
+                const library = this.library;
+                const linked = this.resourcePicker === 'files'
+                    ? new Set(this.resourceLinks.map(l => l.id)) : new Set();
+                return library
+                    .filter(r => !linked.has(r.id))
+                    .filter(r => !this.resourceSearch.trim() ||
+                        ResourcesCore.matchesSearch(r, this.resourceSearch))
+                    .slice()
+                    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+            },
+
+            /** @param {Record<string, any>} resource */
+            async pickResource(resource) {
+                if (!resource) return;
+                if (this.resourcePicker === 'description') {
+                    this.addResourceToDescription(resource);
+                    this.closeResourcePicker();
+                    return;
+                }
+                await this.linkResourceToDate(resource);
+            },
+
+            /** @param {Record<string, any>} resource */
+            async linkResourceToDate(resource) {
+                if (!this.canManageAttachments || !this.occurrence) return;
+                this.resourceError = '';
+                try {
+                    // A pointer on a date with no document would be unreadable,
+                    // like an Attachment would — the rule reads the date.
+                    await Store.ensureOccurrenceDocument(db, this.occurrence);
+                    const record = {
+                        linkedBy: this.uid,
+                        linkedByName: this.personId ? this.personName(this.personId) : null,
+                        linkedAt: new Date().toISOString(),
+                    };
+                    await Store.linkResource(db, this.occurrence.id, resource.id, record);
+                    this.resourceLinks = this.resourceLinks
+                        .filter(l => l.id !== resource.id)
+                        .concat([Object.assign({ id: resource.id, resourceId: resource.id }, record)]);
+                    this.closeResourcePicker();
+                } catch (e) {
+                    console.error('Linking a resource failed:', e);
+                    this.resourceError = 'That resource could not be linked. Try again.';
+                }
+            },
+
+            /** @param {{link: Record<string, any>}} row */
+            async unlinkResource(row) {
+                if (!this.canManageAttachments || !this.occurrence || !row || !row.link) return;
+                this.resourceError = '';
+                try {
+                    await Store.unlinkResource(db, this.occurrence.id, row.link.id);
+                    this.resourceLinks = this.resourceLinks.filter(l => l.id !== row.link.id);
+                } catch (e) {
+                    console.error('Unlinking a resource failed:', e);
+                    this.resourceError = 'That resource could not be unlinked. Try again.';
+                }
+            },
+
+            // The full address, so the words still point somewhere when they
+            // are copied into an email or read on another page.
+            /** @param {Record<string, any>} resource */
+            resourceAddress(resource) {
+                return new URL(ResourcesCore.hrefFor(resource.id), window.location.href).href;
+            },
+
+            // Into THIS date's own words, at the end, on a line of its own
+            // when there is already something there. Only the address: the
+            // page draws it as the Resource's name, so writing the name too
+            // would show it twice. Saved as any other edit to the box is.
+            /** @param {Record<string, any>} resource */
+            addResourceToDescription(resource) {
+                const current = String(this.occurrenceDraft.description || '').replace(/\s+$/, '');
+                const address = this.resourceAddress(resource);
+                const next = current ? current + '\n' + address : address;
+                this.editDetail('description', next);
+                this.saveOccurrenceDetails();
             },
 
             // ── Documents written here (ADR-0049) ────────────────────────────
