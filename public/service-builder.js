@@ -587,7 +587,7 @@ function serviceForm() {
         filesOpened: false,
         announcementsOpened: false,
         announcementsSeen: false,
-        typedAnnouncements: [],
+        typedAnnouncements: /** @type {Array<{title: string, content: string}>} */ ([]),
         printedSources: [],
         printedEvents: [],
         announcementFills: /** @type {Record<string, any>} */ ({}),
