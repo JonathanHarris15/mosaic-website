@@ -569,3 +569,30 @@ test('somebody the Role would not offer is not invited either', () => {
     assert.equal(result.ok, false);
     assert.equal(result.reason, Trade.REASONS.NOT_ELIGIBLE);
 });
+
+// ── Losing a date that was put up ───────────────────────────────────────────
+
+test('a date put up that goes elsewhere leaves the offer, and the rest stay', () => {
+    const coffee = { occurrenceId: 'occ-28', roleSlug: 'coffee', slotId: 's1' };
+    const setup = { occurrenceId: 'occ-21', roleSlug: 'setup', slotId: 's1' };
+    const lost = Trade.loseOffered({ offered: [coffee, setup] }, coffee);
+
+    assert.deepEqual(lost, { offered: [setup], ends: false });
+});
+
+test('an offer left with nothing to choose ends — it does not become a take', () => {
+    // An empty reply settles an invitation only because the invitee SAID
+    // "I will just take it". Running out of dates is not saying that.
+    const coffee = { occurrenceId: 'occ-28', roleSlug: 'coffee', slotId: 's1' };
+    const lost = Trade.loseOffered({ offered: [coffee] }, coffee);
+
+    assert.deepEqual(lost, { offered: [], ends: true });
+});
+
+test('a Trade that never named the date is left alone', () => {
+    const coffee = { occurrenceId: 'occ-28', roleSlug: 'coffee', slotId: 's1' };
+    const other = { occurrenceId: 'occ-28', roleSlug: 'coffee', slotId: 's2' };
+
+    assert.equal(Trade.loseOffered({ offered: [other] }, coffee), null);
+    assert.equal(Trade.loseOffered({ offered: [] }, coffee), null);
+});

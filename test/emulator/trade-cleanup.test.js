@@ -52,6 +52,7 @@ const suite = H.skipReason
     : describe;
 
 suite('what a settlement kills, and who hears about it', () => {
+    /** @type {*} */
     let db;
 
     before(() => {
@@ -225,6 +226,103 @@ suite('what a settlement kills, and who hears about it', () => {
         });
         return one.tradeId;
     };
+
+    // ── What was put up goes elsewhere ──────────────────────────────────────
+    //
+    // Sarah offers Bob her Coffee for his Kids. Before Bob answers, the Coffee
+    // leaves her — taken off the cover list, swapped, or moved by an editor.
+    // Bob must not find out by having his acceptance refused.
+
+    const COFFEE_29 = {
+        occurrenceId: 'occ-2026-03-29', roleSlug: 'coffee', slotId: 's1',
+        date: '2026-03-29',
+    };
+
+    const offerUninvited = (/** @type {Array<*>} */ offered) => writes.offer(db, {
+        actorId: SARAH, assignment: KIDS, offered: offered,
+        today: TODAY, now: H.now(),
+    });
+
+    // Sarah's Coffee goes to Ray: a delete and a create, as every door writes it.
+    const coffeeToRay = async (/** @type {*} */ ref) => {
+        const roster = db.collection('event_occurrences')
+            .doc(ref.occurrenceId).collection('roster');
+        await roster.doc(rowIdOf(ref, SARAH)).delete();
+        await roster.doc(rowIdOf(ref, RAY))
+            .set(assignment('coffee', 's1', RAY, 'confirmed'));
+    };
+
+    const sweepCoffee = (/** @type {*} */ ref, /** @type {?string} */ previousHolderId) =>
+        writes.sweepAssignment(db, {
+            occurrenceId: ref.occurrenceId, roleSlug: 'coffee', slotId: 's1',
+            previousHolderId: previousHolderId, today: TODAY, now: H.now(),
+        });
+
+    test('an offer whose only date went elsewhere ends, and both hear',
+        async () => {
+            const sent = await offerUninvited([COFFEE]);
+            assert.equal(sent.ok, true, sent.message);
+
+            await coffeeToRay(COFFEE);
+            const result = await sweepCoffee(COFFEE, SARAH);
+
+            assert.deepEqual(result.closed.map(c => c.because),
+                [Core.CAUSES.OFFER_GONE]);
+            const dead = await tradeById(sent.tradeId);
+            assert.equal(dead.state, Core.STATES.WITHDRAWN);
+            assert.equal(dead.closedBecause, Core.CAUSES.OFFER_GONE);
+            assert.deepEqual(dead.offered, []);
+            assert.equal(dead.closedBy, null);
+            assert.equal(Core.needsTelling(dead, BOB, TODAY), true);
+            assert.equal(Core.needsTelling(dead, SARAH, TODAY), true);
+        });
+
+    test('an offer that still has a date left keeps going, minus the lost one',
+        async () => {
+            await H.seedOccurrence(db, {
+                id: COFFEE_29.occurrenceId, date: COFFEE_29.date,
+                visibility: 'member', name: 'Evening Service',
+                roster: [assignment('coffee', 's1', SARAH, 'confirmed')],
+            });
+            const sent = await offerUninvited([COFFEE, COFFEE_29]);
+            assert.equal(sent.ok, true, sent.message);
+
+            await coffeeToRay(COFFEE);
+            const result = await sweepCoffee(COFFEE, SARAH);
+
+            assert.deepEqual(result.closed, []);
+            assert.deepEqual(result.trimmed, [sent.tradeId]);
+            const live = await tradeById(sent.tradeId);
+            assert.equal(live.state, Core.STATES.OFFERED);
+            assert.deepEqual(live.offered.map((/** @type {*} */ a) => a.occurrenceId),
+                [COFFEE_29.occurrenceId]);
+        });
+
+    test('a date still hers loses nothing', async () => {
+        // An undo, or two writes racing: the trigger named Sarah, but by the
+        // time the sweep reads, the Coffee is hers again.
+        const sent = await offerUninvited([COFFEE]);
+        assert.equal(sent.ok, true, sent.message);
+
+        const result = await sweepCoffee(COFFEE, SARAH);
+
+        assert.deepEqual(result.closed, []);
+        assert.deepEqual(result.trimmed, []);
+        assert.equal((await tradeById(sent.tradeId)).offered.length, 1);
+    });
+
+    test('a write that took the date from nobody looks at no offers',
+        async () => {
+            const sent = await offerUninvited([COFFEE]);
+            await coffeeToRay(COFFEE);
+
+            const result = await sweepCoffee(COFFEE, null);
+
+            assert.deepEqual(result.closed, []);
+            assert.equal((await tradeById(sent.tradeId)).state,
+                Core.STATES.OFFERED);
+        });
+
 });
 
 // ── The editor's backstop ───────────────────────────────────────────────────

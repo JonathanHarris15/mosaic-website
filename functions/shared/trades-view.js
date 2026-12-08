@@ -176,6 +176,19 @@
                 detail: place + ' is no longer on the Event.',
             };
         }
+        if (trade.closedBecause === Core.CAUSES.OFFER_GONE) {
+            return holder
+                ? {
+                    headline: 'Their offer fell through',
+                    detail: 'What ' + them + ' offered went to somebody else. ' +
+                        place + ' is still looking for cover.',
+                }
+                : {
+                    headline: 'Your offer fell through',
+                    detail: 'What you offered went to somebody else, so the ' +
+                        'swap for ' + place + ' ended.',
+                };
+        }
         if (trade.closedBecause === Core.CAUSES.KEPT) {
             return {
                 headline: holder ? 'You kept it' : them + ' kept it',

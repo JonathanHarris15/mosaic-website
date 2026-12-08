@@ -674,13 +674,14 @@
             },
 
             // What I could put up: my own answerable places, minus the one being
-            // discussed. Selecting from the same list the page is made of is the
+            // discussed. A place I have declined counts — nobody has taken it,
+            // so it is still mine to hand over (see the Trade entry in
+            // CONTEXT.md). Selecting from the same list the page is made of is the
             // fiddly bit — so it happens in its own sheet rather than by turning
             // the page itself into a set of checkboxes.
             get offerable() {
                 return this.rows.filter(r =>
                     !r.isLiturgical &&
-                    !r.isDeclined &&
                     !(this.replying &&
                       r.occurrenceId === this.replying.assignment.occurrenceId &&
                       r.roleSlug === this.replying.assignment.roleSlug));

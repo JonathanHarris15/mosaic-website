@@ -72,6 +72,9 @@
         KEPT: 'kept',
         // The place is no longer on the Event at all.
         GONE: 'gone',
+        // Everything the offerer put up went to somebody else first — taken
+        // off the cover list, swapped elsewhere, or moved by an editor.
+        OFFER_GONE: 'offerGone',
     });
 
     const ACTIONS = Object.freeze({
@@ -96,7 +99,6 @@
         COVERED_MOVED: 'coveredMoved',
         COVERED_TAKEN: 'coveredTaken',
         OFFERED_MOVED: 'offeredMoved',
-        OFFERED_DECLINED: 'offeredDeclined',
         // Invite eligibility (MS-529). The picker and inviteToTrade share this
         // so a Person the screen offers is one the server will accept.
         NOT_VISIBLE: 'notVisible',
@@ -431,11 +433,11 @@
             if (!back || back.personId !== trade.counterpartyId) {
                 return no(REASONS.OFFERED_MOVED);
             }
-            // ⚠ AND IT HAS TO BE A PLACE, NOT A PROBLEM. Sarah offered her
-            // Coffee and then declined it herself. It is still hers, so nothing
-            // has "moved" — but handing Bob a place that is already looking for
-            // cover is handing him the thing he was trying to get rid of.
-            if (back.state === DECLINED) return no(REASONS.OFFERED_DECLINED);
+            // ⚠ A DECLINED PLACE STILL TRAVELS. Sarah may have stepped out of
+            // the Coffee she put up — before offering it or after. Nobody has
+            // taken it, so it is still hers to give, and Bob chose it knowing
+            // the date. It reaches him confirmed, and the swap has fixed two
+            // gaps instead of one.
 
             moves.push({
                 assignment: offered,
@@ -474,6 +476,26 @@
             .concat(trade.offered || [])
             .map(assignmentKey);
         return mine.some(k => keys.indexOf(k) !== -1);
+    }
+
+    // An Assignment somebody put up in a Trade has stopped being theirs. Take
+    // it out of what they offered; if nothing is left, the Trade has nothing
+    // for the holder to choose and ends. Null when the Trade never named it.
+    //
+    // ⚠ AN EMPTY OFFER IS NOT "I WILL JUST TAKE IT". A reply that names
+    // nothing settles an invitation, but only because the invitee chose to
+    // say that. Running out of dates is not a choice, so it ends instead.
+    /**
+     * @param {*} trade
+     * @param {*} ref
+     * @return {?{offered: Array<*>, ends: boolean}}
+     */
+    function loseOffered(trade, ref) {
+        /** @type {Array<*>} */
+        const before = (trade && trade.offered) || [];
+        const offered = before.filter(a => !sameAssignment(a, ref));
+        if (offered.length === before.length) return null;
+        return { offered: offered, ends: offered.length === 0 };
     }
 
     const settledTo = (from, to) => ({
@@ -526,6 +548,7 @@
         ACTIONS,
         REASONS,
         CAUSES,
+        loseOffered,
         MAX_INVITATIONS,
         MAX_OFFERED,
         DECLINED,
