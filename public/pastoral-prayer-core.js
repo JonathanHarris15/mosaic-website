@@ -162,30 +162,6 @@
         };
     }
 
-    // What a person's stored history says, read from the docs themselves.
-    // Every record written since ADR-0022 has the Sunday as its doc id, but
-    // the older ones have a random id and carry the Sunday only in
-    // `serviceDate`. Read the field first, so both kinds count — taking the id
-    // as the date made an older record invisible, and a save that then took
-    // the person off a Sunday wiped their cached date while the record stayed.
-    //
-    // `docs` are `{ id, serviceDate }`. Returns the dates, and the doc ids
-    // holding each date, which is what a removal has to delete.
-    function readHistoryDocs(docs) {
-        const dates = [];
-        const idsByDate = {};
-        (docs || []).forEach(doc => {
-            const date = normalizeDate((doc && doc.serviceDate) || (doc && doc.id));
-            if (!date) return;
-            if (!idsByDate[date]) {
-                idsByDate[date] = [];
-                dates.push(date);
-            }
-            idsByDate[date].push(doc.id);
-        });
-        return { dates: dates, idsByDate: idsByDate };
-    }
-
     function storedDates(historyByPerson, personId) {
         const raw = historyByPerson && historyByPerson[personId];
         if (!Array.isArray(raw)) return [];
@@ -279,23 +255,18 @@
     // Put the decision into one batch: history doc and cached date together.
     // `people` is the people collection. `createdAt` is the server timestamp
     // for a new history doc; an existing doc is not rewritten, so the time it
-    // was first written stays. `storedIds` is `{ [personId]: idsByDate }` from
-    // readHistoryDocs: a removal also deletes an older record filed under
-    // another id, or the person would keep a record the cache no longer counts.
-    function writePastoralPrayerDecision(batch, people, decision, createdAt, storedIds) {
+    // was first written stays.
+    function writePastoralPrayerDecision(batch, people, decision, createdAt) {
         (decision.records || []).forEach(record => {
-            const history = people.doc(record.personId).collection(HISTORY_COLLECTION);
-            const dateId = historyDocId(record.serviceDate);
+            const ref = people.doc(record.personId)
+                .collection(HISTORY_COLLECTION)
+                .doc(historyDocId(record.serviceDate));
             if (record.change === 'add') {
                 const data = historyRecord(record.serviceDate);
                 if (createdAt !== undefined) data.createdAt = createdAt;
-                batch.set(history.doc(dateId), data);
+                batch.set(ref, data);
             } else if (record.change === 'remove') {
-                batch.delete(history.doc(dateId));
-                const byDate = (storedIds && storedIds[record.personId]) || {};
-                (byDate[record.serviceDate] || [])
-                    .filter(id => id !== dateId)
-                    .forEach(id => batch.delete(history.doc(id)));
+                batch.delete(ref);
             }
         });
         (decision.caches || []).forEach(cache => {
@@ -349,7 +320,9 @@
     }
 
     // The one-off move of older history records onto their date ids, so the
-    // stored data matches the rule the rest of this module states. `docs` are
+    // stored data matches the rule the rest of this module states (ADR-0022
+    // addendum). Run once on prod in December 2026; kept with its script so a
+    // copy restored from an old backup can be brought into line the same way. `docs` are
     // `{ personId, id, data }`. A record already on its date id is left alone.
     // A legacy record whose Sunday already has a record for that person is a
     // duplicate and is dropped; otherwise it moves, fields and all. A record
@@ -402,7 +375,6 @@
         pastoralSubjectIds,
         subjectsFromStoredService,
         takeSundayAfterHistoryRead,
-        readHistoryDocs,
         writePastoralPrayerDecision,
         planPastoralPrayerRepair,
         planHistoryRekey,

@@ -65,10 +65,11 @@ A booking six weeks out is already a commitment to pray for that person, so it m
 ## Addendum (2026-12): older records under random ids
 
 215 of 272 history records predated this rule and sat under random doc ids,
-with the Sunday only in `serviceDate`. The Order of Service editor read the
+with the Sunday only in `serviceDate`. The Order of Service editor reads the
 doc id as the date, so it could not see them; taking a person off a Sunday
-then wiped their cached date while their record stayed. Readers now take the
-date from `serviceDate` first (`PastoralPrayerCore.readHistoryDocs`), a removal
-deletes any older record for that Sunday too, and
-`scripts/rekey-pastoral-prayer-history.js` moves the older records onto their
-date ids so the stored data matches this decision.
+then wiped their cached date while their record stayed (Haddon showed as
+never prayed for). The fix is the data, not the reader:
+`scripts/rekey-pastoral-prayer-history.js` moved 213 records onto their date
+ids and dropped 2 exact duplicates on 2026-12-08. Every record's doc id is now
+its Sunday, so the one shape this ADR names is the only one stored, and no
+reader accepts a random id.

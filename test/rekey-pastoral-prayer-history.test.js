@@ -49,5 +49,5 @@ test('apply copies to the date id and deletes the old record in the same batch',
 
 test('apply is opt-in', () => {
     assert.strictEqual(Rekey.wantsApply(['--project', 'x']), false);
-    assert.strictEqual(Rekey.wantsApply(['--apply']), true);
+    assert.strictEqual(Rekey.wantsApply(['--commit']), true);
 });

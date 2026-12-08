@@ -12,17 +12,17 @@
  * the cached dates do not either; run sync-pastoral-prayer-dates.js after if
  * you want that checked.
  *
- * Dry-run is the default and writes nothing. `--apply` writes. The church
+ * Dry-run is the default and writes nothing. `--commit` writes. The church
  * project also needs `--i-mean-prod`, the same refusal as the other scripts.
  *
  *   node scripts/rekey-pastoral-prayer-history.js --project mosaic-hymn-database --i-mean-prod
- *   node scripts/rekey-pastoral-prayer-history.js --project mosaic-hymn-database --i-mean-prod --apply
+ *   node scripts/rekey-pastoral-prayer-history.js --project mosaic-hymn-database --i-mean-prod --commit
  */
 
 const Core = require('../public/pastoral-prayer-core.js');
 
 function wantsApply(argv) {
-    return (argv || []).includes('--apply');
+    return (argv || []).includes('--commit');
 }
 
 function formatPlan(plan) {
@@ -101,7 +101,7 @@ if (require.main === module) {
         formatPlan(p).forEach(line => console.log('  ' + line));
 
         if (!result.wrote) {
-            console.log('Dry run — nothing written. Pass --apply to write.');
+            console.log('Dry run — nothing written. Pass --commit to write.');
             process.exit(0);
         }
         console.log('Applied.');
