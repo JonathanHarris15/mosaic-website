@@ -231,7 +231,7 @@
 
     /**
      * Which viewer a resource opens in, or null when it should download.
-     * @param {object} resource
+     * @param {any} resource
      * @return {'pdf'|'image'|null}
      */
     function viewKindFor(resource) {

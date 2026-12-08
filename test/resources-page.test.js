@@ -246,17 +246,23 @@ describe('the shelf markup', () => {
 
 describe('opening a file', () => {
     // The fetch is the storage seam; the page decides only which door to use.
+    /**
+     * @param {Function} fetchBlob
+     * @return {any}
+     */
     function pageWith(fetchBlob) {
-        global.ResourcesStore = { fetchResourceBlob: fetchBlob };
-        global.firebase = {};
+        const g = /** @type {any} */ (global);
+        g.ResourcesStore = { fetchResourceBlob: fetchBlob };
+        g.firebase = {};
         global.URL.createObjectURL = () => 'blob:viewed';
         return resourcesPage();
     }
 
     test('a PDF opens in the viewer, with its bytes ready to show and to save', async () => {
         const page = pageWith(async () => ({}));
+        /** @type {any[]} */
         const downloads = [];
-        page.downloadResource = (r) => { downloads.push(r); };
+        page.downloadResource = (/** @type {any} */ r) => { downloads.push(r); };
         await page.openItem({ id: 'r1', kind: 'file', name: 'Bulletin.pdf', storagePath: 'resources/r1/Bulletin.pdf' });
         assert.equal(downloads.length, 0);
         assert.equal(page.viewing.kind, 'pdf');
@@ -266,8 +272,9 @@ describe('opening a file', () => {
 
     test('a Word file still downloads', async () => {
         const page = pageWith(async () => ({}));
+        /** @type {any[]} */
         const downloads = [];
-        page.downloadResource = (r) => { downloads.push(r.name); };
+        page.downloadResource = (/** @type {any} */ r) => { downloads.push(r.name); };
         await page.openItem({ id: 'r2', kind: 'file', name: 'Notes.docx', storagePath: 'resources/r2/Notes.docx' });
         assert.deepEqual(downloads, ['Notes.docx']);
         assert.equal(page.viewing, null);

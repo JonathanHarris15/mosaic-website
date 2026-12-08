@@ -11,7 +11,7 @@
 // gathered the shelf into a single "library" document — an order array, a
 // folder tree — would put back the clobber both ADRs exist to avoid.
 
-(function (global) {
+(function (/** @type {any} */ global) {
     'use strict';
 
     const isNode = (typeof require === 'function' && typeof module !== 'undefined' && module.exports);

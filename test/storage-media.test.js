@@ -23,12 +23,13 @@ test('reads from the local Storage emulator in emulator mode', () => {
 });
 
 test('fetches with the reader\'s own token, from wherever the page is pointed', async () => {
+    /** @type {Array<{url: string, auth: string}>} */
     const seen = [];
     const fb = {
         auth: () => ({currentUser: {getIdToken: async () => 'tok'}}),
-        storage: () => ({ref: () => ({child: (p) => ({bucket: 'b', fullPath: p})})}),
+        storage: () => ({ref: () => ({child: (/** @type {string} */ p) => ({bucket: 'b', fullPath: p})})}),
     };
-    const fetchFn = async (url, opts) => {
+    const fetchFn = async (/** @type {string} */ url, /** @type {any} */ opts) => {
         seen.push({url, auth: opts.headers.Authorization});
         return {ok: true, blob: async () => 'bytes'};
     };
@@ -40,7 +41,7 @@ test('fetches with the reader\'s own token, from wherever the page is pointed', 
 test('a refusal from the rule is an error, not an empty file', async () => {
     const fb = {
         auth: () => ({currentUser: {getIdToken: async () => 'tok'}}),
-        storage: () => ({ref: () => ({child: (p) => ({bucket: 'b', fullPath: p})})}),
+        storage: () => ({ref: () => ({child: (/** @type {string} */ p) => ({bucket: 'b', fullPath: p})})}),
     };
     await assert.rejects(
         StorageMedia.fetchStorageBlob(fb, 'x', {fetchFn: async () => ({ok: false, status: 403})}),

@@ -9,7 +9,7 @@
 // No getDownloadURL() here or anywhere on this path: a download URL is checked
 // once, at mint time. A fetch carrying the token asks storage.rules on every
 // read, so a reader who loses access loses the file.
-(function (global) {
+(function (/** @type {any} */ global) {
     'use strict';
 
     const LIVE_ORIGIN = 'https://firebasestorage.googleapis.com';
@@ -29,7 +29,7 @@
 
     /**
      * Fetch a stored file as a Blob, with the signed-in reader's token.
-     * @param {object} fb the firebase namespace
+     * @param {any} fb the firebase namespace
      * @param {string} storagePath
      * @param {{fetchFn?: Function, useEmulators?: boolean}} [options] for tests
      * @return {Promise<Blob>}

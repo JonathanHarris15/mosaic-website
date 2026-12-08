@@ -71,6 +71,13 @@ function saveBlobUrl(objectUrl, fileName, options) {
     }
 }
 
+/**
+ * The file open in the viewer.
+ * @typedef {{key: string, name: string, meta: string, icon: string,
+ *   kind: 'pdf'|'image', status: 'loading'|'ready'|'error',
+ *   error: string, url: string}} ViewedFile
+ */
+
 function resourcesPage() {
     return {
         loading: true,
@@ -123,7 +130,7 @@ function resourcesPage() {
 
         // The file open in the viewer: { key, name, meta, icon, kind,
         // status: 'loading'|'ready'|'error', error, url }, or null.
-        viewing: null,
+        viewing: /** @type {ViewedFile|null} */ (null),
 
         // ── Where we are ─────────────────────────────────────────────────────
 
@@ -309,6 +316,7 @@ function resourcesPage() {
             return this.downloadResource(item);
         },
 
+        /** @param {any} item */
         canView(item) { return !!ResourcesCore.viewKindFor(item); },
 
         async downloadResource(resource) {
@@ -329,6 +337,7 @@ function resourcesPage() {
         // The viewer opens at once and says it is working, because the fetch
         // can take a moment. One blob serves the picture, the Download button
         // and the new-tab button, so none of them costs a second trip.
+        /** @param {any} resource */
         async viewResource(resource) {
             const kind = ResourcesCore.viewKindFor(resource);
             if (!kind) return;
