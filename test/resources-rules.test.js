@@ -245,7 +245,9 @@ test('nothing in the library mints a permanent download link', () => {
 });
 
 test('a resource file is fetched with the reader\'s own credentials', () => {
-    assert.match(codeOnly('resources-store.js'), /Authorization: 'Firebase ' \+ token/,
+    assert.match(codeOnly('resources-store.js'), /StorageMedia\.fetchStorageBlob\(/,
+        'the bytes must come through the one fetch that carries the reader\'s token');
+    assert.match(codeOnly('storage-media.js'), /Authorization: 'Firebase ' \+ token/,
         'without the reader\'s token on the request, storage.rules cannot tell who is asking');
 });
 

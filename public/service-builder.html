@@ -1752,6 +1752,8 @@
          this host never draws that markup — the module is captured at load
          time regardless of which part of the page uses it. -->
     <script src="event-attachments-core.js"></script>
+    <!-- calendar-event.js fetches a Files-tab file through this. -->
+    <script src="storage-media.js"></script>
     <!-- calendar-event.js reads it for the Files tab viewer. Not drawn on this
          page, but a module a script reaches for has to be here to be reached. -->
     <script src="document-docx-core.js"></script>

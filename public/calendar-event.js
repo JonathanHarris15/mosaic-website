@@ -2000,20 +2000,7 @@
             // which is the whole point, and is not true of a URL sitting in an
             // href.
             async fetchAttachmentBlob(attachment) {
-                const user = firebase.auth().currentUser;
-                if (!user) throw new Error('not signed in');
-
-                const ref = firebase.storage().ref().child(attachment.storagePath);
-                const token = await user.getIdToken();
-                const endpoint = 'https://firebasestorage.googleapis.com/v0/b/' +
-                    ref.bucket + '/o/' + encodeURIComponent(ref.fullPath) + '?alt=media';
-
-                const response = await fetch(endpoint, {
-                    headers: { Authorization: 'Firebase ' + token },
-                });
-                // 403 here is the rule doing its job, not a fault.
-                if (!response.ok) throw new Error('storage responded ' + response.status);
-                return await response.blob();
+                return StorageMedia.fetchStorageBlob(firebase, attachment.storagePath);
             },
 
             // Which renderer this file gets, or null for "nothing to show".
