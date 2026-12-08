@@ -113,10 +113,6 @@
         TOO_MANY: 'tooMany',
     });
 
-    // Locked copy (MS-529). The picker prints this on a row that fails
-    // visibility — character for character, do not rephrase.
-    const INVITE_NO_ACCOUNT_REASON = "No account — can't invite on this event";
-
     // The Assignment state that means "this one is looking for somebody".
     // Restated rather than imported: events-occurrence-core owns the states, and
     // this module is pure of everything, including that.
@@ -541,7 +537,6 @@
         MAX_INVITATIONS,
         MAX_OFFERED,
         DECLINED,
-        INVITE_NO_ACCOUNT_REASON,
         inviteVisibility,
         inviteEligibility,
         needsTelling,

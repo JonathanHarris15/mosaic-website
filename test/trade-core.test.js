@@ -513,12 +513,6 @@ const invite = (over) => Trade.inviteEligibility(Object.assign({
     isParticipant: false,
 }, over || {}));
 
-test('the locked no-account reason is the exact picker copy', () => {
-    assert.equal(
-        Trade.INVITE_NO_ACCOUNT_REASON,
-        "No account — can't invite on this event");
-});
-
 test('a public Event accepts a Person with no Linked User', () => {
     // Sunday Service is always public. MS-249 will still text these people.
     const result = invite({ eventIsPublic: true });
