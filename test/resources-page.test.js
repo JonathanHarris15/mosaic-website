@@ -243,3 +243,63 @@ describe('the shelf markup', () => {
         assert.match(html, /menuFixed && menuOpen\(node\.folder\)/);
     });
 });
+
+describe('opening a file', () => {
+    // The fetch is the storage seam; the page decides only which door to use.
+    function pageWith(fetchBlob) {
+        global.ResourcesStore = { fetchResourceBlob: fetchBlob };
+        global.firebase = {};
+        global.URL.createObjectURL = () => 'blob:viewed';
+        return resourcesPage();
+    }
+
+    test('a PDF opens in the viewer, with its bytes ready to show and to save', async () => {
+        const page = pageWith(async () => ({}));
+        const downloads = [];
+        page.downloadResource = (r) => { downloads.push(r); };
+        await page.openItem({ id: 'r1', kind: 'file', name: 'Bulletin.pdf', storagePath: 'resources/r1/Bulletin.pdf' });
+        assert.equal(downloads.length, 0);
+        assert.equal(page.viewing.kind, 'pdf');
+        assert.equal(page.viewing.status, 'ready');
+        assert.equal(page.viewing.url, 'blob:viewed');
+    });
+
+    test('a Word file still downloads', async () => {
+        const page = pageWith(async () => ({}));
+        const downloads = [];
+        page.downloadResource = (r) => { downloads.push(r.name); };
+        await page.openItem({ id: 'r2', kind: 'file', name: 'Notes.docx', storagePath: 'resources/r2/Notes.docx' });
+        assert.deepEqual(downloads, ['Notes.docx']);
+        assert.equal(page.viewing, null);
+    });
+
+    test('a file the reader may no longer see says so in the viewer', async () => {
+        const page = pageWith(async () => { throw new Error('storage responded 403'); });
+        await page.openItem({ id: 'r3', kind: 'file', name: 'Old.pdf', storagePath: 'resources/r3/Old.pdf' });
+        assert.equal(page.viewing.status, 'error');
+        assert.match(page.viewing.error, /no longer have access/);
+    });
+
+    test('closing the viewer clears it', async () => {
+        const page = pageWith(async () => ({}));
+        await page.openItem({ id: 'r1', kind: 'file', name: 'Bulletin.pdf', storagePath: 'resources/r1/Bulletin.pdf' });
+        page.closeViewer();
+        assert.equal(page.viewing, null);
+    });
+});
+
+describe('the viewer markup', () => {
+    const html = require('fs').readFileSync(
+        require('path').join(__dirname, '../public/resources.html'), 'utf8');
+
+    test('draws a PDF in the browser reader and a picture in an img, never by link', () => {
+        assert.match(html, /viewing\.kind === 'pdf'[\s\S]*?<iframe :src="viewing\.url"/);
+        assert.match(html, /viewing\.kind === 'image'[\s\S]*?<img :src="viewing\.url"/);
+        assert.doesNotMatch(html, /getDownloadURL/);
+    });
+
+    test('a file row still offers Download beside View', () => {
+        assert.match(html, /x-show="canView\(item\)" @click="viewResource\(item\)">View</);
+        assert.match(html, /downloadResource\(item\)/);
+    });
+});

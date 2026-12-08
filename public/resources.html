@@ -348,14 +348,16 @@
                                             </button>
                                             <button type="button" class="fm-icon-btn"
                                                     :aria-label="item.kind === 'link' ? 'Open' : 'Download'"
-                                                    x-show="!canEdit" @click="openItem(item)">
+                                                    x-show="!canEdit"
+                                                    @click="item.kind === 'link' ? openItem(item) : downloadResource(item)">
                                                 <span class="material-symbols-outlined"
                                                       x-text="item.kind === 'link' ? 'open_in_new' : 'download'"></span>
                                             </button>
                                         </span>
                                         <div class="fm-menu" :class="menuUp ? 'fm-menu--up' : ''"
                                      x-show="menuOpen(item) && !menuFixed" @click.outside="closeMenu()">
-                                            <button type="button" @click="openItem(item)"
+                                            <button type="button" x-show="canView(item)" @click="viewResource(item)">View</button>
+                                            <button type="button" @click="item.kind === 'link' ? openItem(item) : downloadResource(item)"
                                                     x-text="item.kind === 'link' ? 'Open link' : 'Download'"></button>
                                             <button type="button" @click="startRename(item, $event)">Rename</button>
                                             <button type="button" @click="startMove(item)">Move to…</button>
@@ -411,6 +413,78 @@
                 <div class="flex justify-end gap-sm">
                     <button type="button" class="m-btn m-btn--quiet m-btn--sm" @click="cancelDelete()">Keep it</button>
                     <button type="button" class="m-btn m-btn--danger m-btn--sm" @click="confirmDelete()">Delete it</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- The file viewer. A PDF or a picture opens here instead of saving
+             (ADR-0047's reasoning, applied to Resources). The bytes are the
+             blob fetched with the reader's own token — nothing is handed to a
+             viewer that needs a public link (ADR-0046). -->
+        <div x-show="viewing" x-cloak role="dialog" aria-modal="true"
+             aria-label="File viewer"
+             @keydown.escape.window="closeViewer()"
+             @click.self="closeViewer()"
+             class="fixed inset-0 z-50 bg-on-surface/40 flex items-start justify-center p-4">
+            <div class="bg-surface-container-lowest border border-outline-variant
+                        w-full flex flex-col overflow-hidden max-w-[900px] h-[86vh] mt-[5vh] rounded-lg">
+
+                <div class="px-sm sm:px-md py-sm border-b border-outline-variant flex items-center gap-1 sm:gap-sm shrink-0">
+                    <span class="material-symbols-outlined text-[20px] text-secondary shrink-0"
+                          x-text="viewing && viewing.icon"></span>
+                    <div class="min-w-0 flex-1">
+                        <h2 class="font-display text-[17px] text-primary truncate"
+                            x-text="viewing && viewing.name"></h2>
+                        <p class="text-[12px] text-on-surface-variant truncate"
+                           x-text="viewing && viewing.meta"></p>
+                    </div>
+                    <!-- The browser's own reader, with search and page jumps. -->
+                    <button type="button" x-show="viewing && viewing.url" @click="openViewedInOwnTab()"
+                            class="m-icon-btn m-icon-btn--sm m-icon-btn--ghost shrink-0"
+                            aria-label="Open in a new tab" title="Open in a new tab">
+                        <span class="material-symbols-outlined text-[18px]">open_in_new</span>
+                    </button>
+                    <!-- The bytes are already here; saving them asks Storage for nothing. -->
+                    <button type="button" x-show="viewing && viewing.url" @click="downloadViewed()"
+                            class="m-icon-btn m-icon-btn--sm m-icon-btn--ghost shrink-0"
+                            aria-label="Download" title="Download">
+                        <span class="material-symbols-outlined text-[18px]">download</span>
+                    </button>
+                    <button type="button" @click="closeViewer()"
+                            class="m-icon-btn m-icon-btn--sm m-icon-btn--ghost shrink-0"
+                            aria-label="Close" title="Close">
+                        <span class="material-symbols-outlined text-[18px]">close</span>
+                    </button>
+                </div>
+
+                <div class="flex-1 min-h-0 overflow-auto">
+                    <template x-if="viewing && viewing.status === 'loading'">
+                        <div class="h-full flex flex-col items-center justify-center gap-sm text-on-surface-variant">
+                            <span class="material-symbols-outlined m-spinner text-[24px]">progress_activity</span>
+                            <p class="text-[13px]">Opening…</p>
+                        </div>
+                    </template>
+
+                    <template x-if="viewing && viewing.status === 'error'">
+                        <div class="h-full flex flex-col items-center justify-center gap-sm px-md text-center">
+                            <span class="material-symbols-outlined text-[24px] text-error">error</span>
+                            <p class="text-[13px] text-on-surface-variant max-w-[46ch]" x-text="viewing.error"></p>
+                        </div>
+                    </template>
+
+                    <!-- A PDF is drawn by the browser's own reader, not our
+                         JavaScript, so no uploaded file runs as this page. -->
+                    <template x-if="viewing && viewing.status === 'ready' && viewing.kind === 'pdf'">
+                        <iframe :src="viewing.url" :title="viewing.name"
+                                class="w-full h-full border-0 bg-white"></iframe>
+                    </template>
+
+                    <template x-if="viewing && viewing.status === 'ready' && viewing.kind === 'image'">
+                        <div class="h-full p-md flex items-center justify-center">
+                            <img :src="viewing.url" :alt="viewing.name" @error="viewFailedToRender()"
+                                 class="max-w-full max-h-full object-contain" />
+                        </div>
+                    </template>
                 </div>
             </div>
         </div>
