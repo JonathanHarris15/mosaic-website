@@ -49,6 +49,45 @@ async function stepToService(move) {
     move.go(move.target);
     return true;
 }
+// The menu under the date: the Sundays near this one, grouped by month, so you
+// can jump several weeks without pressing an arrow eight times. Pure, so the
+// grouping and labels are tested without a browser.
+//
+// `themes` maps a date to its saved theme; a Sunday nobody has written yet
+// simply has none. "This Sunday" is the first one on or after today — the
+// Sunday people mean when they say it on a Tuesday.
+/**
+ * @typedef {{ date: string, label: string, theme: string, current: boolean, thisSunday: boolean }} MenuSunday
+ * @param {string[]} dates
+ * @param {{ current?: string, today?: string, locale?: string, themes?: Record<string, string> }} [options]
+ * @returns {{ month: string, sundays: MenuSunday[] }[]}
+ */
+function sundayMenu(dates, options) {
+    const opts = options || {};
+    const themes = opts.themes || {};
+    const upcoming = (dates || []).find((/** @type {string} */ d) => !opts.today || d >= opts.today) || null;
+    /** @type {{ month: string, sundays: MenuSunday[] }[]} */
+    const groups = [];
+    for (const date of dates || []) {
+        const [y, m, d] = date.split('-').map(Number);
+        const month = new Date(y, m - 1, d).toLocaleDateString(opts.locale, { month: 'long', year: 'numeric' });
+        /** @type {{ month: string, sundays: MenuSunday[] } | undefined} */
+        let group = groups[groups.length - 1];
+        if (!group || group.month !== month) {
+            group = { month: month, sundays: [] };
+            groups.push(group);
+        }
+        group.sundays.push({
+            date: date,
+            label: new Date(y, m - 1, d).toLocaleDateString(opts.locale, { month: 'short', day: 'numeric' }),
+            theme: themes[date] || '',
+            current: date === opts.current,
+            thisSunday: date === upcoming,
+        });
+    }
+    return groups;
+}
+
 // The congregation's Liturgy Elements and Orders (ADR-0080). A global on the
 // page; a require under node:test.
 function liturgyCore() {
@@ -1082,10 +1121,16 @@ function serviceForm() {
         // way out and the flag goes with it.
         stepping: false,
 
-        async stepService(direction) {
+        stepService(direction) {
+            return this.goToService(direction < 0 ? this.previousServiceDate : this.nextServiceDate);
+        },
+
+        // The arrows and the menu under the date both land here, so a jump of
+        // six weeks saves first exactly the way a step of one does.
+        /** @param {string | null} target */
+        async goToService(target) {
             if (this.stepping) return false;
-            const target = direction < 0 ? this.previousServiceDate : this.nextServiceDate;
-            if (!target) return false;
+            if (!target || target === this.date) return false;
 
             this.stepping = true;
             let moved = false;
@@ -1108,6 +1153,78 @@ function serviceForm() {
                 if (!moved) this.stepping = false;
             }
             return moved;
+        },
+
+        // ── The menu under the date ─────────────────────────────────────────
+        //
+        // A window of Sundays around this one, not the whole two-year run: near
+        // enough to jump to, short enough to read. The Services list still owns
+        // the full run. Themes are read once, on first open, for that window
+        // only — a menu nobody opens costs nothing.
+        dateMenuOpen: false,
+        /** @type {Record<string, string>} */
+        dateMenuThemes: {},
+        dateMenuLoaded: false,
+
+        get dateMenuGroups() {
+            const dates = this._dateMenuDates();
+            if (!dates.length) return [];
+            return sundayMenu(dates, {
+                current: this.date,
+                today: window.DateUtils.todayStr(),
+                // The Sunday on screen shows what is typed now, not what was saved.
+                themes: Object.assign({}, this.dateMenuThemes,
+                    { [this.date]: (this.service && this.service.theme) || '' }),
+            });
+        },
+
+        /** @returns {string[]} */
+        _dateMenuDates() {
+            const core = window.ServiceDatesCore;
+            if (!core || !this.date) return [];
+            return core.around(this.date, window.DateUtils.todayStr(), 12, 26);
+        },
+
+        toggleDateMenu() {
+            this.dateMenuOpen = !this.dateMenuOpen;
+            if (!this.dateMenuOpen) return;
+            const alpine = /** @type {any} */ (this);
+            alpine.$nextTick(() => {
+                const picked = alpine.$refs.dateMenu && alpine.$refs.dateMenu.querySelector('[aria-current="date"]');
+                if (picked) picked.scrollIntoView({ block: 'center' });
+            });
+            this.loadDateMenuThemes();
+        },
+
+        async loadDateMenuThemes() {
+            if (this.dateMenuLoaded) return;
+            const dates = this._dateMenuDates();
+            if (!dates.length) return;
+            this.dateMenuLoaded = true;
+            try {
+                const id = firebase.firestore.FieldPath.documentId();
+                const snap = await db.collection('services')
+                    .where(id, '>=', dates[0])
+                    .where(id, '<=', dates[dates.length - 1])
+                    .get();
+                /** @type {Record<string, string>} */
+                const themes = {};
+                snap.forEach((/** @type {any} */ doc) => {
+                    const theme = (doc.data() || {}).theme;
+                    if (theme) themes[doc.id] = theme;
+                });
+                this.dateMenuThemes = themes;
+            } catch (err) {
+                // The dates still work without themes; the menu just reads thinner.
+                console.warn('Could not load themes for the date menu:', err);
+                this.dateMenuLoaded = false;
+            }
+        },
+
+        /** @param {string} date */
+        pickServiceFromMenu(date) {
+            this.dateMenuOpen = false;
+            this.goToService(date);
         },
 
         openTab(key) {
@@ -3414,5 +3531,5 @@ function hymnPicker(hymnRef, parent = null) {
 
 // Expose pure helpers for Node-based unit tests; ignored in the browser.
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { worshipHelperInvolvementChanges, personRefSetChanges, parseBaptismNames, normalizeDottedKeys, coerceBaptismCandidates, flattenServiceForSave, editorCarriedBy, changedFieldPaths, applyFlatFieldPath, pickSaveFields, remoteAdoptions, FIELD_DELETE, ROW_ID, newRowId, withRowIds, stampRowIds, reconcilePersonList, serviceSnapshot, stepHref, stepToService, serviceForm };
+    module.exports = { sundayMenu, worshipHelperInvolvementChanges, personRefSetChanges, parseBaptismNames, normalizeDottedKeys, coerceBaptismCandidates, flattenServiceForSave, editorCarriedBy, changedFieldPaths, applyFlatFieldPath, pickSaveFields, remoteAdoptions, FIELD_DELETE, ROW_ID, newRowId, withRowIds, stampRowIds, reconcilePersonList, serviceSnapshot, stepHref, stepToService, serviceForm };
 }

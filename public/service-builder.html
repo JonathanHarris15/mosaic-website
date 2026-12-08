@@ -248,8 +248,51 @@
                     <span class="material-symbols-outlined">chevron_left</span>
                     <span class="m-back__label">Services</span>
                 </a>
-                <div class="m-header__titles">
-                    <h1 class="m-header__title m-header__title--serif" x-text="formatDate(date)"></h1>
+                <!-- The date opens a menu of nearby Sundays, grouped by month with
+                     each one's theme, to jump further than one arrow press. It
+                     goes through the same save-then-move as the arrows. -->
+                <div class="m-header__titles relative" x-show="date"
+                     @click.outside="dateMenuOpen = false"
+                     @keydown.escape.window="dateMenuOpen = false">
+                    <h1 class="m-header__title m-header__title--serif">
+                        <button type="button" @click="toggleDateMenu()"
+                                :disabled="stepping"
+                                aria-haspopup="listbox" :aria-expanded="dateMenuOpen ? 'true' : 'false'"
+                                title="Jump to another Sunday"
+                                class="inline-flex items-center gap-1 max-w-full rounded-md px-1 hover:bg-surface-container-high transition-colors">
+                            <span class="truncate" x-text="formatDate(date)"></span>
+                            <span class="material-symbols-outlined text-[22px] text-on-surface-variant transition-transform"
+                                  :class="dateMenuOpen && 'rotate-180'">expand_more</span>
+                        </button>
+                    </h1>
+                    <div x-show="dateMenuOpen" x-cloak x-transition.opacity x-ref="dateMenu"
+                         role="listbox" aria-label="Sundays"
+                         class="m-dropdown__panel !right-auto w-[380px] max-w-[calc(100vw-2rem)] !max-h-[min(520px,70vh)]">
+                        <template x-for="group in dateMenuGroups" :key="group.month">
+                            <div>
+                                <div class="m-dropdown__group" x-text="group.month"></div>
+                                <template x-for="sunday in group.sundays" :key="sunday.date">
+                                    <button type="button" role="option"
+                                            class="m-dropdown__opt !justify-start !gap-3"
+                                            :class="sunday.current && 'm-dropdown__opt--picked'"
+                                            :aria-selected="sunday.current ? 'true' : 'false'"
+                                            :aria-current="sunday.current ? 'date' : null"
+                                            @click="pickServiceFromMenu(sunday.date)">
+                                        <span class="w-14 shrink-0 tabular-nums" x-text="sunday.label"></span>
+                                        <span class="flex-1 min-w-0 truncate text-[13.5px]"
+                                              :class="sunday.theme ? (sunday.current ? '' : 'text-on-surface-variant font-normal') : 'text-outline italic font-normal'"
+                                              x-text="sunday.theme || 'No theme yet'"></span>
+                                        <span x-show="sunday.thisSunday" class="m-dropdown__later !text-secondary">This Sunday</span>
+                                    </button>
+                                </template>
+                            </div>
+                        </template>
+                        <a :href="shell === 'mobile' ? 'mobile.html#/calendar' : 'service-calendar.html'"
+                           class="m-dropdown__opt !justify-start mt-1 border-t border-outline-variant/60 text-[13.5px] text-secondary">
+                            <span class="material-symbols-outlined text-[18px]">calendar_month</span>
+                            All Services
+                        </a>
+                    </div>
                 </div>
 
                 <!-- Step Sunday to Sunday without going back to Services (MS-303).
@@ -322,7 +365,7 @@
         </div>
     </header>
 
-    <main class="m-page__body">
+    <main class="m-page__body m-page__body--full">
 
         <!-- ── Service header card ─────────────────────────────────────────────
              Date, theme, key verse and progress up top; the people leading the

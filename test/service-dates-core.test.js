@@ -147,3 +147,27 @@ test('the first Sunday is written down in exactly one place', () => {
     assert.deepStrictEqual(offenders, [],
         'the first Sunday belongs to ServiceDatesCore.FIRST_SUNDAY, not to:\n  ' + offenders.join('\n  '));
 });
+
+// The menu under the date: the Sundays near the one on screen.
+test('around gives the Sundays either side, oldest first, the date included', () => {
+    assert.deepStrictEqual(
+        ServiceDates.around('2026-12-13', '2026-12-08', 2, 1),
+        ['2026-11-29', '2026-12-06', '2026-12-13', '2026-12-20']);
+});
+
+test('around stops at the first Sunday rather than inventing earlier ones', () => {
+    assert.deepStrictEqual(
+        ServiceDates.around(ServiceDates.FIRST_SUNDAY, '2026-12-08', 3, 1),
+        [ServiceDates.FIRST_SUNDAY, '2023-07-16']);
+});
+
+test('around stops at the far end of the range', () => {
+    const end = ServiceDates.horizon('2026-12-08');
+    const got = ServiceDates.around(end, '2026-12-08', 1, 4);
+    assert.deepStrictEqual(got, [DateUtils.addDays(end, -7), end]);
+});
+
+test('around offers nothing for a date outside the range', () => {
+    assert.deepStrictEqual(ServiceDates.around('2020-01-05', '2026-12-08', 2, 2), []);
+    assert.deepStrictEqual(ServiceDates.around('not-a-date', '2026-12-08', 2, 2), []);
+});

@@ -111,3 +111,26 @@ test('the tab you were on comes with you', () => {
 test('the order of service is the default, so it is not written down', () => {
     assert.strictEqual(stepHref('2026-09-06', { tab: 'order' }), 'service-builder.html?date=2026-09-06');
 });
+
+// The menu under the date (jump to any nearby Sunday).
+const { sundayMenu } = require('../public/service-builder.js');
+
+test('the date menu groups Sundays by month and marks where you are', () => {
+    const groups = sundayMenu(['2026-11-29', '2026-12-06', '2026-12-13', '2026-12-20'], {
+        current: '2026-12-13', today: '2026-12-08', locale: 'en-US',
+        themes: { '2026-12-13': 'The God Who is Pleased to Deliver' },
+    });
+
+    assert.deepStrictEqual(groups.map(g => g.month), ['November 2026', 'December 2026']);
+    const dec = groups[1].sundays;
+    assert.deepStrictEqual(dec.map(s => s.label), ['Dec 6', 'Dec 13', 'Dec 20']);
+    assert.deepStrictEqual(dec.map(s => s.current), [false, true, false]);
+    assert.strictEqual(dec[1].theme, 'The God Who is Pleased to Deliver');
+    assert.strictEqual(dec[0].theme, '', 'an unwritten Sunday has no theme, not undefined');
+});
+
+test('"this Sunday" is the first on or after today, even on a Tuesday', () => {
+    const groups = sundayMenu(['2026-12-06', '2026-12-13', '2026-12-20'], { today: '2026-12-08' });
+    const flagged = groups.flatMap(g => g.sundays).filter(s => s.thisSunday).map(s => s.date);
+    assert.deepStrictEqual(flagged, ['2026-12-13']);
+});
