@@ -482,7 +482,7 @@
                 <template x-for="item in announcements" :key="item.id">
                     <article class="m-card mb-sm">
                         <h4 class="text-[16px] text-on-surface" x-text="item.title"></h4>
-                        <p class="text-[14px] whitespace-pre-wrap mt-1" x-text="item.prose"></p>
+                        <p class="text-[14px] whitespace-pre-wrap mt-1"><template x-for="(part, i) in announcementParts(item)" :key="i"><span><span x-show="!part.fillIn" x-text="part.text"></span><span x-show="part.fillIn" class="m-fill-in" x-text="part.label"></span></span></template></p>
                         <p class="text-[12.5px] text-on-surface-variant mt-1" x-show="announcementTab().showsGoingOut" x-text="announcementSchedule(item)"></p>
                         <div class="flex gap-sm mt-sm" x-show="announcementTab().editable">
                             <button type="button" class="m-btn m-btn--quiet m-btn--sm" @click="editAnnouncement(item)">Change</button>
@@ -502,8 +502,18 @@
                         </label>
                         <label class="m-field mt-sm">
                             <span class="m-label">Prose</span>
-                            <textarea class="m-input" rows="4" maxlength="2000" x-model="announcementForm.prose"></textarea>
+                            <textarea class="m-input" rows="4" maxlength="2000" x-ref="announcementProse" x-model="announcementForm.prose"></textarea>
                         </label>
+                        <div class="mt-1" x-show="announcementForm.way === 'printed'">
+                            <p class="text-[12.5px] text-on-surface-variant">Add to the prose. Each Sunday fills these in from the event's next date.</p>
+                            <div class="flex flex-wrap gap-2 mt-1">
+                                <template x-for="pill in announcementFillIns()" :key="pill.key">
+                                    <button type="button" class="m-fill-in m-fill-in--button" @click="insertAnnouncementFillIn(pill.token, $refs.announcementProse)">
+                                        <span class="material-symbols-outlined" aria-hidden="true">add</span><span x-text="pill.label"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
                         <fieldset class="mt-sm">
                             <legend class="m-label">How it goes out</legend>
                             <label class="flex items-center gap-2 mt-1">

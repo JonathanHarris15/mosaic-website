@@ -604,10 +604,13 @@
     //   roster   — that Sunday's Sunday Service roster [{ personId, roleSlug }].
     //   catalog  — optional: the church's Liturgy catalog, for its own prayers.
     //
-    // ⚠ PRAYER IS THE ONE EXCEPTION, AND ONLY BETWEEN LITURGICAL ROLES. Leading
-    // a prayer on top of preaching or leading is normal here (decided
-    // 2026-11-30). A Servant Role still clashes with Prayer: you cannot be at
-    // the sound desk and at the lectern at once.
+    // ⚠ TWO EXCEPTIONS, AND ONLY BETWEEN LITURGICAL ROLES:
+    //   • Prayer with any of them. Leading a prayer on top of preaching or
+    //     leading is normal here (decided 2026-11-30).
+    //   • Service Leader with Preacher. One person leading the service they
+    //     also preach at is normal here (decided 2026-12-08).
+    // A Servant Role still clashes with all of them: you cannot be at the
+    // sound desk and at the lectern at once.
     //
     // One clash per Role: two sound-desk places are one reason, not two.
     /**
@@ -618,6 +621,11 @@
         const s = spec || {};
         if (!s.personId) return [];
         const PRAYER = 'prayer';
+        const LEAD_AND_PREACH = ['service_leader', 'preacher'];
+        const allowedTogether = (/** @type {string} */ a, /** @type {string} */ b) => (
+            a === PRAYER || b === PRAYER ||
+            (a !== b && LEAD_AND_PREACH.indexOf(a) !== -1 && LEAD_AND_PREACH.indexOf(b) !== -1)
+        );
         /** @type {Array<{ roleSlug: string, liturgical: boolean }>} */
         const out = [];
         const seen = new Set();
@@ -630,7 +638,7 @@
 
         liturgicalPlaces(s.service, s.catalog).forEach(h => {
             if (h.personId !== s.personId) return;
-            if (h.roleSlug === PRAYER || s.roleSlug === PRAYER) return;
+            if (allowedTogether(h.roleSlug, /** @type {string} */ (s.roleSlug))) return;
             add(h.roleSlug, true);
         });
         (s.roster || []).forEach(seat => {

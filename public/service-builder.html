@@ -1606,10 +1606,29 @@
                         <h3 class="font-display text-[18px] text-primary">No printed announcement falls on this Sunday.</h3>
                         <p class="max-w-[46ch]">A public event's printed announcement shows up here when one of its dates is inside this Sunday's window.</p>
                     </div>
+                    <p class="text-[12.5px] text-on-surface-variant mb-sm" x-show="canEdit && printedSources.some(item => item.parts.some(part => part.fillIn))">
+                        Tap a date, time, or place to change it for this Sunday only. A dashed one is not known yet and prints as TBA.
+                    </p>
                     <template x-for="item in printedSources" :key="item.id">
                         <article class="m-card mb-sm">
                             <h4 class="text-[16px] text-on-surface" x-text="item.title"></h4>
-                            <p class="text-[14px] whitespace-pre-wrap mt-1" x-text="item.prose"></p>
+                            <p class="text-[14px] whitespace-pre-wrap mt-1"><template x-for="(part, i) in item.parts" :key="i"><span><span x-show="!part.fillIn" x-text="part.text"></span><template x-if="part.fillIn && canEdit"><button type="button" class="m-fill-in" :class="{ 'm-fill-in--typed': part.typed, 'm-fill-in--missing': part.missing }" :title="'Change ' + part.label.toLowerCase() + ' for this Sunday'" @click="startFillIn(item, part)" x-text="part.missing ? part.label : part.value"></button></template><template x-if="part.fillIn && !canEdit"><span x-text="part.missing ? 'TBA' : part.value"></span></template></span></template></p>
+                            <template x-if="fillInEditing && fillInEditing.id === item.id">
+                                <form class="mt-sm" @submit.prevent="saveFillIn(false)">
+                                    <label class="m-field">
+                                        <span class="m-label" x-text="fillInEditing.label + ' on this Sunday'"></span>
+                                        <input type="text" class="m-input" maxlength="120" x-model="fillInEditing.value" x-init="$nextTick(() => $el.focus())" />
+                                    </label>
+                                    <div class="flex flex-wrap gap-sm mt-sm">
+                                        <button type="submit" class="m-btn m-btn--primary m-btn--sm" :disabled="fillInSaving">
+                                            <span class="m-btn__label" x-text="fillInSaving ? 'Saving…' : 'Save'"></span>
+                                        </button>
+                                        <button type="button" class="m-btn m-btn--quiet m-btn--sm" x-show="fillInEditing.typed" @click="saveFillIn(true)" :disabled="fillInSaving">Use the event's</button>
+                                        <button type="button" class="m-btn m-btn--quiet m-btn--sm" @click="cancelFillIn()">Cancel</button>
+                                    </div>
+                                    <p class="text-[12.5px] text-on-surface-variant mt-1" x-show="fillInStatus" x-text="fillInStatus"></p>
+                                </form>
+                            </template>
                             <p class="text-[12.5px] text-on-surface-variant mt-1" x-text="item.eventName"></p>
                             <p class="mt-sm" x-show="item.href">
                                 <a class="m-btn m-btn--secondary m-btn--sm" :href="item.href">Edit on the event</a>

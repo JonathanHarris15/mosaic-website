@@ -17,6 +17,9 @@
     const Occ = (typeof require !== 'undefined')
         ? require('./events-occurrence-core.js')
         : global.EventsOccurrenceCore;
+    const Ann = (typeof require !== 'undefined')
+        ? require('./event-announcement-core.js')
+        : global.EventAnnouncementCore;
 
     const PRINTED = 'printed';
 
@@ -124,6 +127,7 @@
                 title: item.title || '',
                 prose: item.prose || '',
                 sortDate: item.run ? dates[0] : qualifying[0],
+                details: item.details || {},
                 startTime: clock(item.startTime),
                 eventName: item.eventName || '',
                 seriesId: item.seriesId || '',
@@ -143,14 +147,50 @@
         return rows;
     }
 
-    // The selector's public line is the title and the prose. Where the words
-    // live is for the Sunday tab, not for the booklet text.
-    function linesOnSunday(sunday, paired) {
+    // What the fill-ins read for a row on this Sunday: the event's date the
+    // row is announcing, its time and place that day, and anything an editor
+    // typed for this Sunday over the top.
+    /** @param {string} sunday @param {any} row @param {Record<string, any> | null | undefined} fills */
+    function valuesOf(sunday, row, fills) {
+        const detail = (row.details && row.details[row.sortDate]) || {};
+        const byId = fills && typeof fills === 'object' ? fills : {};
+        return Ann.fillInValues({
+            sunday: sunday,
+            date: row.sortDate,
+            time: detail.time || row.startTime,
+            place: detail.place || '',
+            fills: row.id ? byId[row.id] : null,
+        });
+    }
+
+    // The selector's public line is the title and the prose, its fill-ins
+    // filled. Where the words live is for the Sunday tab, not for the
+    // booklet text.
+    /** @param {string} sunday @param {any[]} paired @param {Record<string, any> | null} [fills] */
+    function linesOnSunday(sunday, paired, fills) {
         return placedOnSunday(sunday, paired).map(row => ({
             id: row.id,
             title: row.title,
-            prose: row.prose,
+            prose: Ann.filledProse(row.prose, valuesOf(sunday, row, fills)),
         }));
+    }
+
+    // The time and place of an event on each of its dates. A date that was
+    // stored with its own time or place says so; otherwise the event's.
+    /** @param {any} event @param {string[]} dates */
+    function detailsByDate(event, dates) {
+        /** @type {Record<string, { time: string, place: string }>} */
+        const out = {};
+        const stored = event.stored || [];
+        const oneOff = event.occurrence || null;
+        (dates || []).forEach((/** @type {string} */ date) => {
+            const own = oneOff || stored.filter((/** @type {any} */ occurrence) => occurrence && occurrence.date === date)[0] || {};
+            out[date] = {
+                time: own.time || event.startTime || '',
+                place: own.location || event.location || '',
+            };
+        });
+        return out;
     }
 
     // Where those words are edited. A repeating event keeps them on the
@@ -177,7 +217,8 @@
         return event.visibility === 'public';
     }
 
-    function linesForHandedOutGuide(sunday, events) {
+    /** @param {string} sunday @param {any[]} events @param {Record<string, any> | null} [fills] */
+    function linesForHandedOutGuide(sunday, events, fills) {
         const paired = [];
         (events || []).forEach(event => {
             if (!mayBeHandedOut(event)) return;
@@ -198,11 +239,12 @@
                     eventName: event.name || '',
                     startTime: event.startTime || '',
                     dates: happened.dates,
+                    details: detailsByDate(event, happened.dates),
                     run: happened.run,
                 });
             });
         });
-        return linesOnSunday(sunday, paired).map(line => ({
+        return linesOnSunday(sunday, paired, fills).map(line => ({
             id: line.id,
             title: line.title,
             prose: line.prose,
@@ -211,8 +253,11 @@
 
     // The Sunday's Announcements tab. Same window and the same events as the
     // handed-out guide — every public event, and the Sunday Service — with
-    // the name of the event and where its words are edited.
-    function sourcesForSunday(sunday, events) {
+    // the name of the event and where its words are edited. `parts` is the
+    // prose cut at its fill-ins, each with what it reads this Sunday, so the
+    // tab can offer to fill or replace one.
+    /** @param {string} sunday @param {any[]} events @param {Record<string, any> | null} [fills] */
+    function sourcesForSunday(sunday, events, fills) {
         const paired = [];
         (events || []).forEach(event => {
             if (!mayBeHandedOut(event)) return;
@@ -233,19 +278,24 @@
                     eventName: event.name || '',
                     startTime: event.startTime || '',
                     dates: happened.dates,
+                    details: detailsByDate(event, happened.dates),
                     run: happened.run,
                     seriesId: event.seriesId || '',
                     occurrenceId: event.seriesId ? '' : (event.id || ''),
                 });
             });
         });
-        return placedOnSunday(sunday, paired).map(line => ({
-            id: line.id,
-            title: line.title,
-            prose: line.prose,
-            eventName: line.eventName,
-            href: editHref(line),
-        }));
+        return placedOnSunday(sunday, paired).map(line => {
+            const values = valuesOf(sunday, line, fills);
+            return {
+                id: line.id,
+                title: line.title,
+                prose: Ann.filledProse(line.prose, values),
+                parts: Ann.filledParts(line.prose, values),
+                eventName: line.eventName,
+                href: editHref(line),
+            };
+        });
     }
 
     function filledTyped(items) {
