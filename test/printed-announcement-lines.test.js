@@ -311,3 +311,69 @@ test('the Sunday page has an Announcements tab for that gathered list', () => {
     assert.match(html, /From events/);
     assert.match(html, /sourcesForSunday|printedSources/);
 });
+
+// Fill-ins: a printed announcement's {date}, {on date}, {time}, {place},
+// filled from the event's date that Sunday is announcing, and replaced for
+// one Sunday by what an editor typed.
+
+const MEMBERS_MEETING = {
+    id: 'members',
+    seriesId: 'members',
+    name: 'Members Meeting',
+    visibility: 'public',
+    rule: { freq: 'monthly', weekday: 0, nth: 1, startDate: '2026-01-04', time: '16:30' },
+    startTime: '16:30',
+    location: 'The Cove',
+    stored: [],
+    announcements: [{
+        id: 'members-note',
+        title: 'Members Meeting',
+        prose: 'Our Members Meeting is {on date} at {time} in {place}. Dinner after, {date}.',
+        way: 'printed',
+        weeks: 2,
+        order: 0,
+    }],
+};
+
+test('fill-ins read the event date the Sunday is announcing, its time and its place', () => {
+    const [line] = Lines.linesForHandedOutGuide('2026-10-25', [MEMBERS_MEETING]);
+    assert.equal(line.prose,
+        'Our Members Meeting is on Sunday, November 1 at 4:30 pm in The Cove. Dinner after, Sunday, November 1.');
+});
+
+test('on the day of the event, {on date} reads today', () => {
+    const [line] = Lines.linesForHandedOutGuide('2026-11-01', [MEMBERS_MEETING]);
+    assert.match(line.prose, /^Our Members Meeting is today at 4:30 pm/);
+});
+
+test('a date stored with its own time and place uses them', () => {
+    const moved = Object.assign({}, MEMBERS_MEETING, {
+        stored: [{ seriesId: 'members', date: '2026-11-01', time: '17:00', location: 'The Hall' }],
+    });
+    const [line] = Lines.linesForHandedOutGuide('2026-10-25', [moved]);
+    assert.match(line.prose, /at 5:00 pm in The Hall/);
+});
+
+test('an unknown fill-in prints TBA, and a typed one replaces it for that Sunday only', () => {
+    const placeless = Object.assign({}, MEMBERS_MEETING, { location: '' });
+    const [bare] = Lines.linesForHandedOutGuide('2026-10-25', [placeless]);
+    assert.match(bare.prose, /in TBA\./);
+
+    const fills = { 'members-note': { place: 'the Fellowship Hall', date: 'Saturday, October 31' } };
+    const [typed] = Lines.linesForHandedOutGuide('2026-10-25', [placeless], fills);
+    assert.equal(typed.prose,
+        'Our Members Meeting is on Saturday, October 31 at 4:30 pm in the Fellowship Hall. Dinner after, Saturday, October 31.');
+});
+
+test('the Sunday tab gets the prose in parts, marking each fill-in typed or missing', () => {
+    const placeless = Object.assign({}, MEMBERS_MEETING, { location: '' });
+    const [row] = Lines.sourcesForSunday('2026-10-25', [placeless], { 'members-note': { time: '5pm' } });
+    const pills = row.parts.filter((/** @type {any} */ part) => part.fillIn);
+    assert.deepEqual(pills.map((/** @type {any} */ part) => [part.fillIn, part.value, part.typed, part.missing]), [
+        ['onDate', 'on Sunday, November 1', false, false],
+        ['time', '5pm', true, false],
+        ['place', '', false, true],
+        ['date', 'Sunday, November 1', false, false],
+    ]);
+    assert.match(row.prose, /at 5pm in TBA/);
+});

@@ -120,6 +120,7 @@ Each component has a `.prompt.md` (what it is, its variants, a worked example) a
 - **NavCard** `.m-nav-card` — The dashboard tile: a medallion, a title, one line of description.
 - **Medallion** `.m-medallion` — The round icon plate on a NavCard.
 - **Badge** `.m-badge` — A small rectangular tag: a theological theme, a ministry area, a state.
+- **FillIn** `.m-fill-in` — A word in a printed announcement that each Sunday fills in — a date, a time, a place — drawn inline in the prose.
 - **Avatar** `.m-avatar` — A Person's Directory Photo, or their initials when there is none.
 - **ScriptureBlock** `.m-scripture` — A quoted passage set in EB Garamond with a gold hairline down its edge, and the reference beneath in tracked caps.
 - **Type** `.m-body-md` — The type scale, as classes.

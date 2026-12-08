@@ -98,6 +98,7 @@
                 visibility: item.visibility,
                 rule: rule,
                 startTime: (rule && rule.time) || '',
+                location: item.location || '',
                 stored: rows.filter(occurrence => occurrence.seriesId === item.id),
                 announcements: announcementsBySeries[item.id] || [],
             };
@@ -123,6 +124,7 @@
                     name: occurrence.name || '',
                     visibility: occurrence.visibility,
                     startTime: occurrence.time || '',
+                    location: occurrence.location || '',
                     occurrence: occurrence,
                     announcements: announcements,
                 });
