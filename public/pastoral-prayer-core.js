@@ -327,12 +327,29 @@
     // A legacy record whose Sunday already has a record for that person is a
     // duplicate and is dropped; otherwise it moves, fields and all. A record
     // with no readable date is reported, never guessed at.
+    /**
+     * @typedef {{ personId: string, id: string, data?: Record<string, any> }} HistoryDoc
+     * @typedef {{ personId: string, fromId: string, toId: string, data: Record<string, any> }} RekeyMove
+     * @typedef {{ personId: string, id: string, serviceDate: string }} RekeyDrop
+     * @typedef {{ personId: string, id: string }} RekeyUnreadable
+     * @typedef {{ moves: RekeyMove[], drops: RekeyDrop[], unreadable: RekeyUnreadable[] }} RekeyPlan
+     */
+    /**
+     * @param {HistoryDoc[]} docs
+     * @returns {RekeyPlan}
+     */
     function planHistoryRekey(docs) {
+        /** @type {RekeyMove[]} */
         const moves = [];
+        /** @type {RekeyDrop[]} */
         const drops = [];
+        /** @type {RekeyUnreadable[]} */
         const unreadable = [];
+        /** @type {Record<string, boolean>} */
         const taken = {};
+        /** @param {string} personId @param {string} date */
         const key = (personId, date) => personId + '/' + date;
+        /** @param {HistoryDoc} doc @returns {string} */
         const dateOf = doc => normalizeDate((doc.data && doc.data.serviceDate) || doc.id);
         (docs || []).forEach(doc => {
             const date = dateOf(doc);

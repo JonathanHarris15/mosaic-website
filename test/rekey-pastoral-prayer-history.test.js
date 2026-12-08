@@ -6,17 +6,24 @@ const Rekey = require('../scripts/rekey-pastoral-prayer-history.js');
 const HADDON = 'oOM2fvQHxN7nFI6YT5mV';
 const LEGACY = 'pqQzllkVmlr9jzX8UFxw';
 
+/** @typedef {{ path: string }} FakeRef */
+
 function fakeDb() {
+    /** @type {any[][][]} */
     const commits = [];
     return {
         commits,
+        /** @param {string} name */
         collection(name) {
-            return { doc: (id) => ({ collection: (sub) => ({ doc: (d) => ({ path: `${name}/${id}/${sub}/${d}` }) }) }) };
+            return { doc: (/** @type {string} */ id) => ({ collection: (/** @type {string} */ sub) => ({ doc: (/** @type {string} */ d) => ({ path: `${name}/${id}/${sub}/${d}` }) }) }) };
         },
         batch() {
+            /** @type {any[][]} */
             const ops = [];
             return {
+                /** @param {FakeRef} ref @param {any} data */
                 set(ref, data) { ops.push(['set', ref.path, data]); },
+                /** @param {FakeRef} ref */
                 delete(ref) { ops.push(['delete', ref.path]); },
                 async commit() { commits.push(ops); },
             };
@@ -39,7 +46,7 @@ test('apply copies to the date id and deletes the old record in the same batch',
     const db = fakeDb();
     const result = await Rekey.rekeyFromDocs(
         [{ personId: HADDON, id: LEGACY, data: { serviceDate: '2026-01-18', createdAt: 'T' } }],
-        { apply: true, write: (plan) => Rekey.applyPlan(db, plan) });
+        { apply: true, write: (/** @type {any} */ plan) => Rekey.applyPlan(db, plan) });
     assert.strictEqual(result.wrote, true);
     assert.deepStrictEqual(db.commits, [[
         ['set', `people/${HADDON}/pastoral_prayer_history/2026-01-18`, { serviceDate: '2026-01-18', createdAt: 'T' }],

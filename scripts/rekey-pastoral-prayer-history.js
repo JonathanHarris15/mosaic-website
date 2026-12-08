@@ -21,10 +21,16 @@
 
 const Core = require('../public/pastoral-prayer-core.js');
 
+/** @typedef {import('../public/pastoral-prayer-core.js').RekeyPlan} RekeyPlan */
+/** @typedef {import('../public/pastoral-prayer-core.js').HistoryDoc} HistoryDoc */
+/** @typedef {{ kind: 'set' | 'delete', ref: any, data?: any }} BatchOp */
+
+/** @param {string[]} argv */
 function wantsApply(argv) {
     return (argv || []).includes('--commit');
 }
 
+/** @param {RekeyPlan} plan @returns {string[]} */
 function formatPlan(plan) {
     return [].concat(
         (plan.moves || []).map(m => `move ${m.personId} ${m.fromId} -> ${m.toId}`),
@@ -34,9 +40,12 @@ function formatPlan(plan) {
 
 // Each move is a set then a delete in the same batch, so a record is never
 // lost between the two. Callers pass an explicit apply.
+/** @param {any} db @param {RekeyPlan} plan */
 async function applyPlan(db, plan) {
+    /** @param {string} personId */
     const history = (personId) => db.collection('people').doc(personId)
         .collection(Core.HISTORY_COLLECTION);
+    /** @type {BatchOp[][]} */
     const ops = [];
     (plan.moves || []).forEach(m => {
         ops.push([
@@ -59,6 +68,10 @@ async function applyPlan(db, plan) {
 }
 
 // `write` is only called when apply is true. Dry-run returns the plan.
+/**
+ * @param {HistoryDoc[]} docs
+ * @param {{ apply?: boolean, write: (plan: RekeyPlan) => (void | Promise<void>) }} options
+ */
 async function rekeyFromDocs(docs, options) {
     const apply = !!(options && options.apply);
     const plan = Core.planHistoryRekey(docs);
@@ -85,8 +98,9 @@ if (require.main === module) {
 
     (async () => {
         const snap = await db.collectionGroup(Core.HISTORY_COLLECTION).get();
+        /** @type {HistoryDoc[]} */
         const docs = [];
-        snap.forEach(doc => {
+        snap.forEach((/** @type {any} */ doc) => {
             docs.push({ personId: doc.ref.parent.parent.id, id: doc.id, data: doc.data() });
         });
 
