@@ -35,6 +35,7 @@ const ALLOWLIST_SORTED = [
     'prayer-request-send-preview.js',
     'prayer-text-notifications-audit.js',
     'reconcile-cover.js',
+    'rekey-pastoral-prayer-history.js',
     'reset-prayer-send-attempt.js',
     'roles-merge-impact.js',
     'set-liturgy-order-flags.js',

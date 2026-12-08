@@ -319,3 +319,47 @@ test('a Sunday still ahead is a missing history doc, and it is the cached date',
         lastPastoralPrayerDate: ahead,
     }]);
 });
+
+// Older history records were filed under a random doc id, with the Sunday only
+// in `serviceDate`. The editor reads the id as the date, so it could not see
+// them, and removing a person from a Sunday wiped their cached date while their
+// record stayed (Haddon, 2026-12). The rekey moves them onto their date ids.
+const LEGACY_ID = 'pqQzllkVmlr9jzX8UFxw';
+
+test('a rekey moves each legacy record to its date id, keeping its fields', () => {
+    const plan = Core.planHistoryRekey([
+        { personId: AVA, id: LEGACY_ID, data: { serviceDate: '2026-01-18', createdAt: 'T1' } },
+        { personId: AVA, id: SUNDAY, data: { serviceDate: SUNDAY } },
+    ]);
+    assert.deepStrictEqual(plan.moves, [{
+        personId: AVA, fromId: LEGACY_ID, toId: '2026-01-18',
+        data: { serviceDate: '2026-01-18', createdAt: 'T1' },
+    }]);
+    assert.deepStrictEqual(plan.drops, []);
+    assert.deepStrictEqual(plan.unreadable, []);
+});
+
+test('a legacy record whose Sunday already has a date-id record is dropped, not moved over it', () => {
+    const plan = Core.planHistoryRekey([
+        { personId: AVA, id: LEGACY_ID, data: { serviceDate: SUNDAY } },
+        { personId: AVA, id: SUNDAY, data: { serviceDate: SUNDAY } },
+        { personId: JACOB, id: 'aaaaaaaaaaaaaaaaaaaa', data: { serviceDate: SUNDAY } },
+        { personId: JACOB, id: 'bbbbbbbbbbbbbbbbbbbb', data: { serviceDate: SUNDAY } },
+    ]);
+    assert.deepStrictEqual(plan.moves.map(m => m.personId + ' ' + m.fromId), [
+        JACOB + ' aaaaaaaaaaaaaaaaaaaa',
+    ]);
+    assert.deepStrictEqual(plan.drops.map(d => d.personId + ' ' + d.id), [
+        AVA + ' ' + LEGACY_ID,
+        JACOB + ' bbbbbbbbbbbbbbbbbbbb',
+    ]);
+});
+
+test('a record with no readable date is reported and left alone', () => {
+    const plan = Core.planHistoryRekey([
+        { personId: AVA, id: LEGACY_ID, data: { serviceDate: '0000-00-00' } },
+    ]);
+    assert.deepStrictEqual(plan.moves, []);
+    assert.deepStrictEqual(plan.drops, []);
+    assert.deepStrictEqual(plan.unreadable, [{ personId: AVA, id: LEGACY_ID }]);
+});

@@ -319,6 +319,64 @@
         return { adds: adds, caches: caches };
     }
 
+    // The one-off move of older history records onto their date ids, so the
+    // stored data matches the rule the rest of this module states (ADR-0022
+    // addendum). Run once on prod in December 2026; kept with its script so a
+    // copy restored from an old backup can be brought into line the same way. `docs` are
+    // `{ personId, id, data }`. A record already on its date id is left alone.
+    // A legacy record whose Sunday already has a record for that person is a
+    // duplicate and is dropped; otherwise it moves, fields and all. A record
+    // with no readable date is reported, never guessed at.
+    /**
+     * @typedef {{ personId: string, id: string, data?: Record<string, any> }} HistoryDoc
+     * @typedef {{ personId: string, fromId: string, toId: string, data: Record<string, any> }} RekeyMove
+     * @typedef {{ personId: string, id: string, serviceDate: string }} RekeyDrop
+     * @typedef {{ personId: string, id: string }} RekeyUnreadable
+     * @typedef {{ moves: RekeyMove[], drops: RekeyDrop[], unreadable: RekeyUnreadable[] }} RekeyPlan
+     */
+    /**
+     * @param {HistoryDoc[]} docs
+     * @returns {RekeyPlan}
+     */
+    function planHistoryRekey(docs) {
+        /** @type {RekeyMove[]} */
+        const moves = [];
+        /** @type {RekeyDrop[]} */
+        const drops = [];
+        /** @type {RekeyUnreadable[]} */
+        const unreadable = [];
+        /** @type {Record<string, boolean>} */
+        const taken = {};
+        /** @param {string} personId @param {string} date */
+        const key = (personId, date) => personId + '/' + date;
+        /** @param {HistoryDoc} doc @returns {string} */
+        const dateOf = doc => normalizeDate((doc.data && doc.data.serviceDate) || doc.id);
+        (docs || []).forEach(doc => {
+            const date = dateOf(doc);
+            if (date && doc.id === date) taken[key(doc.personId, date)] = true;
+        });
+        (docs || []).forEach(doc => {
+            const date = dateOf(doc);
+            if (!date) {
+                unreadable.push({ personId: doc.personId, id: doc.id });
+                return;
+            }
+            if (doc.id === date) return;
+            if (taken[key(doc.personId, date)]) {
+                drops.push({ personId: doc.personId, id: doc.id, serviceDate: date });
+                return;
+            }
+            taken[key(doc.personId, date)] = true;
+            moves.push({
+                personId: doc.personId,
+                fromId: doc.id,
+                toId: date,
+                data: Object.assign({}, doc.data, { serviceDate: date }),
+            });
+        });
+        return { moves: moves, drops: drops, unreadable: unreadable };
+    }
+
     const PastoralPrayerCore = {
         HISTORY_COLLECTION,
         LEGACY_NEVER,
@@ -336,6 +394,7 @@
         takeSundayAfterHistoryRead,
         writePastoralPrayerDecision,
         planPastoralPrayerRepair,
+        planHistoryRekey,
     };
 
     if (typeof module !== 'undefined' && module.exports) {
