@@ -846,6 +846,42 @@ textarea.m-input { height: auto; min-height: 96px; padding: 12px 14px; line-heig
 .m-badge--error { background: var(--error-container); color: var(--on-error-container); }
 `,
   },
+  {
+    name: "FillIn",
+    cls: "m-fill-in",
+    group: "Display",
+    summary: "A word in a printed announcement that each Sunday fills in — a date, a time, a place — drawn inline in the prose. As a button it adds one to the prose, or changes it for one Sunday.",
+    variants: { state: ["typed", "missing"], kind: ["button"] },
+    notes: [
+      "Rectangular like a Badge, not a pill: it sits in the words of the liturgy's week.",
+      "--typed is what an editor typed for this Sunday. --missing is a value nobody knows yet; the guide prints it as TBA, so it is dashed to be seen before then.",
+      "--button is the larger target in the announcement form, with a leading add icon.",
+    ],
+    examples: [
+      '<p>Members Meeting is <span class="m-fill-in">on Sunday, January 3</span> at <span class="m-fill-in m-fill-in--typed">5:00 pm</span> in <span class="m-fill-in m-fill-in--missing">Place</span>.</p>',
+      '<button type="button" class="m-fill-in m-fill-in--button"><span class="material-symbols-outlined">add</span>Date</button>',
+    ],
+    css: `
+.m-fill-in {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 0 6px; margin: 0 1px; border-radius: var(--radius-sm);
+  font-family: var(--font-sans); font-size: 0.92em; font-weight: 600;
+  line-height: 1.5; white-space: nowrap; vertical-align: baseline;
+  background: var(--secondary-container); color: var(--on-secondary-container);
+  border: 1px solid transparent;
+}
+.m-fill-in .material-symbols-outlined { font-size: 14px; }
+button.m-fill-in { cursor: pointer; }
+button.m-fill-in:hover { border-color: var(--outline); }
+button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-offset: 1px; }
+.m-fill-in--button { padding: 3px 10px 3px 6px; font-size: 12.5px; }
+.m-fill-in--typed { background: var(--tertiary-container); color: var(--on-tertiary-container); }
+.m-fill-in--missing {
+  background: var(--warning-container); color: var(--on-warning-container);
+  border-style: dashed; border-color: var(--on-warning-container);
+}
+`,
+  },
 
   {
     name: "Avatar",

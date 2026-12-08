@@ -754,10 +754,10 @@
 
 <!-- ══ Who shall I ask? (MS-214, MS-529) ══════════════════════════════════ -->
 <!--
-     ⚠ IT STILL LISTS PEOPLE WITH NO ACCOUNT — with a warning, or with a
-     reason they cannot be picked. Hiding them would make a typed name vanish.
-     On a public Event they stay selectable (MS-249 will text them). On a
-     members-only Event they are not selectable unless they are already on it.
+     ⚠ ONLY PEOPLE YOU CAN ASK. Nobody is greyed out: whoever the Role's
+     rules refuse, or who cannot see a members-only Event, is left off
+     (reversed 2026-12-08). Somebody with no account is still listed, with a
+     chip, on a public Event (MS-249 texts them) or one they are already on.
 
      ⚠ SOMEBODY A TAG HIDES IS ABSENT, NOT GREYED (ADR-0021 §1). A disabled row
      saying why they cannot help still prints the name the tag exists to hide.
@@ -780,10 +780,9 @@
             <div class="flex-grow overflow-y-auto">
                 <template x-for="person in askable" :key="person.id">
                     <button type="button"
-                            :disabled="busy || invitesLeft(asking) <= 0 || person.selectable === false"
+                            :disabled="busy || invitesLeft(asking) <= 0"
                             :style="busy === 'ask:' + person.id ? 'opacity: 1' : ''"
                             @click="ask(person)"
-                            :aria-disabled="(person.selectable === false).toString()"
                             class="w-full text-left px-5 py-3 flex items-center gap-3.5
                                    border-b border-outline-variant last:border-b-0
                                    disabled:opacity-50 hover:bg-surface-container-low
@@ -811,18 +810,11 @@
 
                         <span class="min-w-0 flex-grow">
                             <span class="block text-[15px] text-on-surface"
-                                  :class="person.selectable === false ? 'text-on-surface-variant' : ''"
                                   x-text="nameOf(person.id)"></span>
                             <!-- Shortened to a chip now the face carries the
                                  recognising. The full sentence was the whole
-                                 row, fifteen times over. Visibility failure
-                                 replaces the chip with the locked reason
-                                 (MS-529) — they still appear, they cannot be
-                                 picked. -->
-                            <span x-show="person.disabledReason"
-                                  class="block mt-[3px] text-[12px] leading-[1.35] text-on-surface-variant"
-                                  x-text="person.disabledReason"></span>
-                            <span x-show="unreachable(person) && !person.disabledReason"
+                                 row, fifteen times over. -->
+                            <span x-show="unreachable(person)"
                                   class="inline-flex items-center mt-[3px] px-[7px] py-[2px] rounded
                                          bg-surface-container text-[10.5px] uppercase tracking-[.1em]
                                          text-on-surface-variant">
@@ -878,6 +870,10 @@
                             <span class="block text-[15px] text-on-surface" x-text="row.roleName"></span>
                             <span class="block text-[12px] text-on-surface-variant"
                                   x-text="row.eventName + ' · ' + row.longDate"></span>
+                            <!-- Yours, but you have stepped out of it: say so,
+                                 so the swap reads as a trade of two problems. -->
+                            <span x-show="row.isDeclined"
+                                  class="block mt-0.5 text-[12px] text-secondary">Looking for cover</span>
                             <!-- What you would be handing over (MS-222): how you
                                  decide which one you can spare. -->
                             <span x-show="row.description"

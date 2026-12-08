@@ -31,6 +31,161 @@
     const PRINTED = 'printed';
     const TOLD = 'told';
 
+    // Fill-ins: words in a printed announcement's prose that each Sunday
+    // fills from the event's date it is announcing. Stored as plain tokens
+    // in the prose, so the words stay plain text. `onDate` reads "today" when
+    // the event is on the Sunday the guide is handed out, and "on <date>"
+    // otherwise. An editor can fill or replace one for a single Sunday; a
+    // replaced date replaces `onDate` too.
+    const FILL_INS = [
+        { key: 'date', token: '{date}', label: 'Date' },
+        { key: 'onDate', token: '{on date}', label: 'On date' },
+        { key: 'time', token: '{time}', label: 'Time' },
+        { key: 'place', token: '{place}', label: 'Place' },
+    ];
+    const FILL_IN_PATTERN = /\{\s*(date|on\s+date|time|place)\s*\}/gi;
+    const FILL_IN_MISSING = 'TBA';
+    const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+        'August', 'September', 'October', 'November', 'December'];
+
+    /**
+     * @typedef {{ text?: string, fillIn?: string, label?: string,
+     *   value?: string, missing?: boolean, typed?: boolean }} FillInPart
+     * @typedef {{ date?: string, time?: string, place?: string }} Fills
+     * @typedef {{ date: string, onDate: string, time: string, place: string,
+     *   typed: Record<string, boolean> }} FillInValues
+     */
+
+    /** @param {string} word */
+    function fillInKeyOf(word) {
+        const clean = String(word).toLowerCase().replace(/\s+/g, ' ');
+        return clean === 'on date' ? 'onDate' : clean;
+    }
+
+    /** @param {string} key */
+    function fillInLabel(key) {
+        const found = FILL_INS.filter(item => item.key === key)[0];
+        return found ? found.label : key;
+    }
+
+    // The prose cut into text and fill-ins, in order.
+    /** @param {unknown} prose @returns {FillInPart[]} */
+    function fillInParts(prose) {
+        const text = String(prose == null ? '' : prose);
+        /** @type {FillInPart[]} */
+        const parts = [];
+        let last = 0;
+        text.replace(FILL_IN_PATTERN, (/** @type {string} */ match, /** @type {string} */ word, /** @type {number} */ at) => {
+            if (at > last) parts.push({ text: text.slice(last, at) });
+            const key = fillInKeyOf(word);
+            parts.push({ fillIn: key, label: fillInLabel(key) });
+            last = at + match.length;
+            return match;
+        });
+        if (last < text.length) parts.push({ text: text.slice(last) });
+        return parts;
+    }
+
+    /** @param {unknown} prose */
+    function hasFillIns(prose) {
+        return fillInParts(prose).some(part => part.fillIn);
+    }
+
+    // "Sunday, January 4" — a date is a calendar day, not an instant.
+    /** @param {unknown} date */
+    function spokenDate(date) {
+        if (!isDate(date)) return '';
+        const parts = trimmed(date).split('-').map(Number);
+        const day = new Date(parts[0], parts[1] - 1, parts[2]);
+        return DAY_NAMES[day.getDay()] + ', ' + MONTH_NAMES[parts[1] - 1] + ' ' + parts[2];
+    }
+
+    // "4:30 pm", the way the event pages say a time.
+    /** @param {unknown} time */
+    function spokenTime(time) {
+        const minutes = minutesOf(time);
+        if (minutes == null) return '';
+        const hour = Math.floor(minutes / 60);
+        const minute = minutes % 60;
+        const twelve = hour % 12 === 0 ? 12 : hour % 12;
+        return twelve + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' am' : ' pm');
+    }
+
+    // What each fill-in reads on one Sunday. `fills` is what an editor typed
+    // for that Sunday; a blank one is not typed. A value nobody knows is ''.
+    /**
+     * @param {{ sunday?: string, date?: string, time?: string, place?: string, fills?: Fills | null }} [spec]
+     * @returns {FillInValues}
+     */
+    function fillInValues(spec) {
+        const input = spec || {};
+        const fills = input.fills && typeof input.fills === 'object' ? input.fills : {};
+        const typedDate = trimmed(fills.date);
+        const typedTime = trimmed(fills.time);
+        const typedPlace = trimmed(fills.place);
+        const date = typedDate || spokenDate(input.date);
+        let onDate = '';
+        if (typedDate) onDate = 'on ' + typedDate;
+        else if (isDate(input.date) && trimmed(input.date) === trimmed(input.sunday)) onDate = 'today';
+        else if (date) onDate = 'on ' + date;
+        return {
+            date: date,
+            onDate: onDate,
+            time: typedTime || spokenTime(input.time),
+            place: typedPlace || trimmed(input.place),
+            typed: {
+                date: !!typedDate,
+                onDate: !!typedDate,
+                time: !!typedTime,
+                place: !!typedPlace,
+            },
+        };
+    }
+
+    // The parts with each fill-in's value beside it, for a page that shows
+    // which words came from where.
+    /** @param {unknown} prose @param {FillInValues} values @returns {FillInPart[]} */
+    function filledParts(prose, values) {
+        const v = values || {};
+        return fillInParts(prose).map(part => {
+            if (!part.fillIn) return part;
+            const key = /** @type {'date' | 'onDate' | 'time' | 'place'} */ (part.fillIn);
+            const value = v[key] || '';
+            return {
+                fillIn: part.fillIn,
+                label: part.label,
+                value: value,
+                missing: !value,
+                typed: !!(v.typed && v.typed[key]),
+            };
+        });
+    }
+
+    // The words as printed. A fill-in nobody knows reads TBA.
+    /** @param {unknown} prose @param {FillInValues} values */
+    function filledProse(prose, values) {
+        return filledParts(prose, values).map(part => {
+            if (!part.fillIn) return part.text;
+            return part.value || FILL_IN_MISSING;
+        }).join('');
+    }
+
+    // Only what an editor actually typed, keyed by the fill-in it replaces.
+    // `onDate` follows `date`, so it is never stored on its own.
+    /** @param {Record<string, unknown> | null | undefined} fills @returns {Fills} */
+    function cleanFills(fills) {
+        /** @type {Record<string, string>} */
+        const out = {};
+        /** @type {Record<string, unknown>} */
+        const input = fills && typeof fills === 'object' ? fills : {};
+        ['date', 'time', 'place'].forEach(key => {
+            const value = trimmed(input[key]);
+            if (value) out[key] = value.slice(0, TITLE_MAX);
+        });
+        return out;
+    }
+
     function refusal(message) {
         return { ok: false, refusal: message };
     }
@@ -158,6 +313,9 @@
 
         if (input.way !== PRINTED && input.way !== TOLD) {
             return refusal('An announcement is printed or told, not both.');
+        }
+        if (input.way === TOLD && hasFillIns(input.prose)) {
+            return refusal('Fill-ins like {date} are for printed announcements. Write the words out for a tell.');
         }
         if (input.eventKind !== 'one-off' && input.eventKind !== 'repeating') {
             return refusal('An announcement belongs to a one-off or a repeating event.');
@@ -335,6 +493,16 @@
         GOING_OUT,
         PRINTED,
         TOLD,
+        FILL_INS,
+        FILL_IN_MISSING,
+        fillInParts,
+        hasFillIns,
+        spokenDate,
+        spokenTime,
+        fillInValues,
+        filledParts,
+        filledProse,
+        cleanFills,
         accept,
         tagsKept,
         whoWouldBeTold,

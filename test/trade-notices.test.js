@@ -144,6 +144,25 @@ test('a Trade that died because the holder kept the place says that instead',
         assert.match(words.headline + ' ' + words.detail, /after all/i);
     });
 
+test('a Trade whose offered dates all went elsewhere says so, to each side',
+    () => {
+        // Nobody in it ended it, and it is not the place being covered that
+        // moved — it is everything put up against it. Bob still needs cover.
+        const gone = ended({ closedBecause: Core.CAUSES.OFFER_GONE });
+
+        const bobs = View.wordingFor(gone, BOB, () => 'Sarah');
+        assert.match(bobs.headline, /their offer fell through/i);
+        assert.match(bobs.detail, /Sarah offered went to somebody else/);
+        assert.match(bobs.detail, /still looking for cover/);
+
+        const sarahs = View.wordingFor(gone, SARAH, () => 'Bob');
+        assert.match(sarahs.headline, /your offer fell through/i);
+        assert.match(sarahs.detail, /Kids Ministry/);
+
+        assert.equal(Core.needsTelling(gone, BOB, TODAY), true);
+        assert.equal(Core.needsTelling(gone, SARAH, TODAY), true);
+    });
+
 test('a plain withdrawal still reads as a withdrawal', () => {
     const words = View.wordingFor(
         ended({ closedBy: BOB, closedBecause: null }), SARAH, () => 'Bob');

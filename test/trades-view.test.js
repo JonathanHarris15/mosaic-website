@@ -292,8 +292,8 @@ test('offers crowding in do not use up the three', () => {
 
 // ── Visibility (MS-529 / MS-532) ────────────────────────────────────────────
 //
-// The picker still LISTS people who cannot see the Event — hiding a typed name
-// would look like Mosaic did not recognise them. They are not selectable.
+// Somebody who cannot see the Event cannot be asked, so they are not listed.
+// A greyed row was a name you could read and not tap (reversed 2026-12-08).
 
 const PUBLIC_OCC = { id: 'occ-sun', visibility: 'public', participantIds: [] };
 const MEMBER_OCC = { id: 'occ-youth', visibility: 'member', participantIds: [] };
@@ -312,22 +312,15 @@ test('an unlinked Person stays selectable on a public Event', () => {
         rank: 'member', hidingTags: [], personId: BOB,
         occurrence: PUBLIC_OCC,
     });
-    const ann = found.find(p => p.id === 'p1');
-    assert.ok(ann);
-    assert.equal(ann.selectable, true);
-    assert.equal(ann.disabledReason, null);
+    assert.ok(found.find(p => p.id === 'p1'));
 });
 
-test('an unlinked Person is listed, not hidden, on a members-only Event', () => {
+test('an unlinked Person is left out on a members-only Event', () => {
     const found = View.askableFrom(DIRECTORY, {
         rank: 'member', hidingTags: [], personId: BOB,
         occurrence: MEMBER_OCC,
     });
-    const ann = found.find(p => p.id === 'p1');
-    assert.ok(ann, 'hiding them would make a typed name vanish');
-    assert.equal(ann.selectable, false);
-    assert.equal(ann.disabledReason, Core.INVITE_NO_ACCOUNT_REASON);
-    assert.equal(ann.disabledReason, "No account — can't invite on this event");
+    assert.equal(found.find(p => p.id === 'p1'), undefined);
 });
 
 test('an unlinked participant on a members-only Event stays selectable', () => {
@@ -335,8 +328,7 @@ test('an unlinked participant on a members-only Event stays selectable', () => {
         rank: 'member', hidingTags: [], personId: BOB,
         occurrence: MEMBER_ON_IT,
     });
-    const ann = found.find(p => p.id === 'p1');
-    assert.equal(ann.selectable, true);
+    assert.ok(found.find(p => p.id === 'p1'));
 });
 
 test('a Linked User who can see a members-only Event stays selectable', () => {
@@ -344,9 +336,7 @@ test('a Linked User who can see a members-only Event stays selectable', () => {
         rank: 'member', hidingTags: [], personId: BOB,
         occurrence: MEMBER_OCC,
     });
-    const eve = found.find(p => p.id === 'p5');
-    assert.equal(eve.selectable, true);
-    assert.equal(eve.disabledReason, null);
+    assert.ok(found.find(p => p.id === 'p5'));
 });
 
 // MS-249 / MS-527: the inviter learns who will be texted, and whether it went.
@@ -430,8 +420,8 @@ test('a row waiting on them has no kind to tell apart', () => {
 //
 // Settling a Trade refuses somebody the Role does not allow. So the picker must
 // not let you ASK them: an invitation whose every answer ends in that refusal
-// is the accident. They stay listed — hiding them would make a typed name
-// vanish — but greyed, with the Role's reason in their words.
+// is the accident. So they are not listed at all: the picker shows only people
+// you can actually ask (reversed 2026-12-08; it used to grey them).
 
 const Roles = require('../public/roles-core.js');
 
@@ -453,16 +443,11 @@ const askFor = (def, over) => View.askableFrom(SERVERS, Object.assign({
 }, over || {}));
 
 test('somebody the Role allows can be asked', () => {
-    const fay = askFor(WOMEN_ONLY).find(p => p.id === 'p6');
-    assert.equal(fay.selectable, true);
-    assert.equal(fay.disabledReason, null);
+    assert.ok(askFor(WOMEN_ONLY).find(p => p.id === 'p6'));
 });
 
-test('somebody the Role refuses is listed but cannot be asked, and says why', () => {
-    const gus = askFor(WOMEN_ONLY).find(p => p.id === 'p7');
-    assert.ok(gus, 'hiding them would make a typed name vanish');
-    assert.equal(gus.selectable, false);
-    assert.equal(gus.disabledReason, 'This Role is set aside for somebody else');
+test('somebody the Role refuses is not in the picker', () => {
+    assert.equal(askFor(WOMEN_ONLY).find(p => p.id === 'p7'), undefined);
 });
 
 test('a Non-server is absent from the picker, whatever the Role', () => {
@@ -478,18 +463,8 @@ test('a whole tag that does not serve takes its people out of the picker', () =>
     assert.equal(found.find(p => p.id === 'p6'), undefined);
 });
 
-test('a one-off job has no rules, so nobody is greyed for one', () => {
-    const found = askFor(null);
-    assert.equal(found.find(p => p.id === 'p7').selectable, true);
-});
-
-test('no account outranks the Role — the reason shown is the one to act on first', () => {
-    const found = View.askableFrom(
-        [{ id: 'p9', name: 'Ivo', sex: 'male' }, { id: BOB, name: 'Bob' }],
-        { rank: 'member', hidingTags: [], personId: BOB, occurrence: MEMBER_OCC,
-            roleDef: WOMEN_ONLY, slot: WOMEN_ONLY.slots[0] });
-    assert.equal(found[0].selectable, false);
-    assert.equal(found[0].disabledReason, Core.INVITE_NO_ACCOUNT_REASON);
+test('a one-off job has no rules, so nobody is left out for one', () => {
+    assert.ok(askFor(null).find(p => p.id === 'p7'));
 });
 
 // ── One swap per place, however many people you asked ───────────────────────
