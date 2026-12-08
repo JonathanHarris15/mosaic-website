@@ -249,6 +249,10 @@
                             <span class="block text-[15px] text-on-surface" x-text="row.roleName"></span>
                             <span class="block text-[12px] text-on-surface-variant"
                                   x-text="row.eventName + ' · ' + row.longDate"></span>
+                            <!-- Yours, but you have stepped out of it: say so,
+                                 so the swap reads as a trade of two problems. -->
+                            <span x-show="row.isDeclined"
+                                  class="block mt-0.5 text-[12px] text-secondary">Looking for cover</span>
                             <!-- What you would be handing over (MS-222). The
                                  same question from the other side: you are
                                  giving this away, and what it involves is how

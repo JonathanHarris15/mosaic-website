@@ -104,7 +104,6 @@
         COVERED_MOVED: 'coveredMoved',
         COVERED_TAKEN: 'coveredTaken',
         OFFERED_MOVED: 'offeredMoved',
-        OFFERED_DECLINED: 'offeredDeclined',
         // Invite eligibility (MS-529). The picker and inviteToTrade share this
         // so a Person the screen offers is one the server will accept.
         NOT_VISIBLE: 'notVisible',
@@ -443,11 +442,11 @@
             if (!back || back.personId !== trade.counterpartyId) {
                 return no(REASONS.OFFERED_MOVED);
             }
-            // ⚠ AND IT HAS TO BE A PLACE, NOT A PROBLEM. Sarah offered her
-            // Coffee and then declined it herself. It is still hers, so nothing
-            // has "moved" — but handing Bob a place that is already looking for
-            // cover is handing him the thing he was trying to get rid of.
-            if (back.state === DECLINED) return no(REASONS.OFFERED_DECLINED);
+            // ⚠ A DECLINED PLACE STILL TRAVELS. Sarah may have stepped out of
+            // the Coffee she put up — before offering it or after. Nobody has
+            // taken it, so it is still hers to give, and Bob chose it knowing
+            // the date. It reaches him confirmed, and the swap has fixed two
+            // gaps instead of one.
 
             moves.push({
                 assignment: offered,

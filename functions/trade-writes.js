@@ -109,8 +109,6 @@ const WORDING = {
   coveredMoved: ["aborted", "Somebody has already sorted that one out."],
   coveredTaken: ["aborted", "They have taken that one back."],
   offeredMoved: ["aborted", "That one is no longer theirs to give."],
-  offeredDeclined: ["aborted",
-    "That one is looking for cover itself now."],
   unknownAction: ["invalid-argument", "That is not something you can do."],
   tooMany: ["invalid-argument", "Offer five dates at most."],
 };
