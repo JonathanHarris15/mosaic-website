@@ -66,6 +66,7 @@ gh workflow run "Prod ops script" --ref main \
 | `backfill-occurrence-visibility.js` | [MS-783 — stamp occurrence visibility](./ms-783-occurrence-visibility-backfill.md) (empty `args`; `commit=true` to apply) |
 | `merge-duplicate-person.js` | [MS-771 — merge duplicate person](./ms-771-legacy-oos-audit.md) (`--from` / `--to`; `commit=true` to apply) |
 | `sync-pastoral-prayer-dates.js` | [MS-790 — rebuild `lastPastoralPrayerDate` from history](./ms-790-pastoral-prayer-dates-sync.md) (empty `args`; `commit=true` to apply) |
+| `rekey-pastoral-prayer-history.js` | ADR-0022 addendum — move older pastoral-prayer history records onto their date ids (empty `args`; dry-run, then `commit=true`). Already run on prod 2026-12-08; a dry run now reports nothing to do. |
 | `strip-empty-prayer-leaders.js` | [MS-808 — empty prayer-leader slots](./ms-808-empty-prayer-leaders.md) (empty `args`; dry-run, then `commit=true`) |
 | `diagnose-storage-fill-in-upload.js` | [Storage fill-in upload diagnostic](./ms-storage-fill-in-upload-diagnostic.md) (empty `args`; read-only — never use `commit=true`) |
 | `delete-legacy-person-picker-fields.js` | [MS-775 — phantom person picker fields](./ms-775-person-picker-fields.md) (empty `args`; `commit=true` to delete) |

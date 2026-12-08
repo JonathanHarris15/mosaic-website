@@ -1547,7 +1547,8 @@
              them — any public event, not only the Sunday Service — and this
              list is the ones whose dates fall in this Sunday's window. -->
         <template x-if="announcementsOpened && date">
-            <div x-show="tab === 'announcements'" class="max-w-[640px]">
+            <div x-show="tab === 'announcements'" class="m-with-side grid gap-md lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div class="max-w-[640px] min-w-0">
                 <h3 class="font-display text-[18px] text-primary">Announcements</h3>
                 <p class="text-[12.5px] text-on-surface-variant mb-sm">
                     What this Sunday's guide hands out. Words you type here belong to this Sunday. A printed announcement stays on its event, and it appears here when that event falls in this Sunday's window.
@@ -1636,6 +1637,48 @@
                         </article>
                     </template>
                 </div>
+            </div>
+
+            <!-- Past Sundays: what was typed on earlier Sundays, newest first,
+                 so a notice that runs for several weeks is copied rather than
+                 retyped. A copy lands in the list on the left and is only kept
+                 once this Sunday is saved. On a phone it drops below. -->
+            <aside class="m-side m-card" aria-labelledby="past-ann-title">
+                <h3 id="past-ann-title" class="font-display text-[18px] text-primary">Past Sundays</h3>
+                <p class="text-[12.5px] text-on-surface-variant mb-sm" x-show="canEdit">Copy an earlier announcement into this Sunday.</p>
+                <div class="m-side__scroll">
+                    <template x-for="sunday in pastSundays" :key="'past-' + sunday.date">
+                        <section class="mb-md">
+                            <div class="flex items-center justify-between gap-sm mb-xs">
+                                <h4 class="font-label-md text-[12px] uppercase tracking-wider text-secondary" x-text="sunday.label"></h4>
+                                <button type="button" class="m-btn m-btn--quiet m-btn--sm" x-show="canEdit && sunday.items.length > 1"
+                                        :disabled="sunday.items.every(i => isTypedThisSunday(i))"
+                                        @click="copyPastAnnouncements(sunday.items)">Copy all</button>
+                            </div>
+                            <template x-for="(item, i) in sunday.items" :key="sunday.date + '-' + i">
+                                <div class="border-t border-outline-variant py-sm">
+                                    <p class="text-[14px] text-on-surface font-medium" x-text="item.title"></p>
+                                    <p class="text-[13px] text-on-surface-variant whitespace-pre-wrap" x-text="item.content"></p>
+                                    <button type="button" class="m-btn m-btn--secondary m-btn--sm mt-xs" x-show="canEdit"
+                                            :disabled="isTypedThisSunday(item)"
+                                            @click="copyPastAnnouncements([item])">
+                                        <span class="m-btn__label" x-text="isTypedThisSunday(item) ? 'On this Sunday' : 'Copy to this Sunday'"></span>
+                                    </button>
+                                </div>
+                            </template>
+                        </section>
+                    </template>
+                    <div x-show="pastLoading" class="m-loading">
+                        <span class="material-symbols-outlined m-spinner">progress_activity</span>
+                    </div>
+                    <p class="text-[12.5px] text-error mb-sm" x-show="pastError && !pastLoading" x-text="pastError"></p>
+                    <p class="text-[13px] text-on-surface-variant mb-sm" x-show="!pastLoading && !pastError && !pastSundays.length && pastWeeksRead"
+                       x-text="pastFrom ? 'Nothing was typed in the last ' + pastWeeksRead + ' weeks.' : 'No earlier Sunday has typed announcements.'"></p>
+                    <button type="button" class="m-btn m-btn--secondary m-btn--sm" x-show="!pastLoading && pastFrom"
+                            @click="loadPastSundays()"
+                            x-text="pastSundays.length ? 'Show older' : 'Look further back'"></button>
+                </div>
+            </aside>
             </div>
         </template>
     </main>
