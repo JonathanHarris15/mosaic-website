@@ -1377,7 +1377,7 @@ One of the treasurer's numbered codes: 1000–4000 are spending (1000 Staff, 211
 _Avoid_: account code, account, category, bucket
 
 **Budget**:
-The amount planned for each bottom [[Budget line]] for one financial year (January to December). A quarter's budget is a quarter of the year's. A new year starts as a copy of the last.
+The amount planned for each bottom [[Budget line]] for one financial year. The year starts in the month set in finance settings (January unless changed). A quarter's budget is a quarter of the year's, unless that line has its own four quarter amounts for spending that comes unevenly. A new year starts as a copy of the last.
 _Avoid_: forecast (that is the projection, which is advice and never fills in a budget)
 
 **Fund**:
