@@ -1368,6 +1368,64 @@ an editor writes on the MCP Manager page, which are this church's preferences.
 _Avoid_: prompt, system prompt
 
 
+## Giving and finance — MOS-E-10
+
+The church's money in one place: every dollar in or out has a **who**, a [[Budget line]] and a [[Fund]]. Planned in Notion under MOS-E-10 (tickets MOS-23 to MOS-39). Nothing here is built yet; these are the words the tickets use. All of it sits behind the finance permissions and a closed door ([ADR 0087](docs/adr/0087-finance-data-is-behind-a-closed-door.md)).
+
+**Budget line**:
+One of the treasurer's numbered codes: 1000–4000 are spending (1000 Staff, 2110 Funeral Home Lease…), 5000 is the savings target, 6000s are revenue (6100 Membership Giving, 6210 Harvest Church, 6230 Parents of Members, 6500 Registration Fees). Lines form a tree; a parent is the sum of its children and only a bottom line takes money or a budget. Mosaic Manager holds the master list; QuickBooks accounts are matched to it **by number**. A line money has touched is **retired**, never deleted.
+_Avoid_: account code, account, category, bucket
+
+**Budget**:
+The amount planned for each bottom [[Budget line]] for one financial year (January to December). A quarter's budget is a quarter of the year's. A new year starts as a copy of the last.
+_Avoid_: forecast (that is the projection, which is advice and never fills in a budget)
+
+**Fund**:
+An envelope inside the church's one bank account: what money is *for* (Member Benevolence, Savings). Made by the finance team; nothing is hard-coded. Every [[Ledger]] row carries one, **General** by default. Money moves between funds by a **Transfer**, never by a fake expense. A fund reaches givers only through a [[Payment portal]].
+_Avoid_: account, bucket, designation, givable fund
+
+**General**:
+The [[Fund]] for everything not in another fund. **Never stored**: it is the hand-typed bank balance minus every other fund, so it always ties to the bank.
+
+**Ledger**:
+Every movement of money, one row each, in date order: gifts, registrations, spending, bank deposits and adjustments. Each row has a date, a who, a [[Budget line]], a [[Fund]], where it came from (check, cash, Stripe, QuickBooks) and gross, fee and net in whole cents. **Every report, total and statement is a filter and a sum over it**; nothing keeps a running total beside it.
+_Avoid_: transactions, register, journal
+
+**Giver**:
+Who a gift is from: a person, a couple or an organization (Harvest Church), with name, email and mailing address, linked to zero or more [[Person]]s. A Giver is what a [[Year-end statement]] is addressed to. Distinct from a Person: a parent who lives out of town is a Giver with no Person, and a couple is one Giver linked to two People.
+_Avoid_: donor, contributor
+
+**Member gift**:
+A gift whose [[Giver]] was linked to someone carrying the Member tag **on the gift's date**. It lands on 6100; any other gift lands on the Giver's external line. Decided when the gift comes in and **kept**: becoming a member never re-files older gifts. Moving a gift to the right Giver does.
+
+**Checks & cash**:
+The screen where gifts that came in by hand are entered: giver, amount, check number, check date, received date, fund. Cash may be anonymous; nothing else may.
+
+**Undeposited**:
+Checks and cash entered but not yet linked to a [[Bank deposit]], grouped by received date. The treasurer's to-do list.
+
+**Bank deposit**:
+One amount landing in the bank, read from QuickBooks. It is linked to the gifts it contained and is the bank event, never revenue: the gifts are the revenue. **Explained** only when its gifts add up to the cent; otherwise "Not explained · $X short" until fixed or an **Adjustment** with a note covers the difference. A Stripe payout's deposit links itself.
+_Avoid_: batch (Planning Center's word for a set of entries)
+
+**Payment portal**:
+A public page people give through, with its own link, title and short text, set to one [[Fund]] (no picker) or several (the giver picks). The church's main Give link is a portal set to General. Served to signed-out visitors through one closed door, like a public form ([ADR 0051](docs/adr/0051-a-public-form-is-served-and-answered-through-one-closed-door.md)).
+_Avoid_: donation page, giving form, givable fund
+
+**Registration payment**:
+Money paid through a form's Stripe payment question. It can go to any [[Budget line]] and [[Fund]] but is always marked registration, so it is never a gift: never on a statement, in My giving or in giving totals.
+
+**Scheduled payment**:
+Money the church sends or is charged on a schedule (a missionary each month, an autopay), kept on a [[Budget line]]. Marked paid when its QuickBooks charge arrives; missed ones turn red.
+_Avoid_: bill, subscription, recurring expense
+
+**Published report**:
+A frozen copy of a budget report the treasurer publishes for members. Staff see the live report; members see only published copies, which later changes never alter.
+
+**Year-end statement**:
+The PDF letter for one [[Giver]] listing that year's gifts and total, for taxes. Downloaded, never sent by Mosaic Manager. Anonymous cash, registrations and imported history are not on it.
+_Avoid_: receipt (Stripe sends a receipt per gift), tax letter
+
 ## Environments
 
 **Ghost**:
