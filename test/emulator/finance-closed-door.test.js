@@ -15,7 +15,7 @@ const Levels = require("../../public/account-levels-core.js");
 // collection no later ticket has written a rule for yet.
 
 const suite = H.skipReason
-  ? (/** @type {string} */ name) => test(name, {skip: H.skipReason}, () => {})
+  ? (/** @type {string} */ name, /** @type {Function} */ _fn) => test(name, {skip: H.skipReason}, () => {})
   : describe;
 
 const b64 = (/** @type {object} */ o) => Buffer.from(JSON.stringify(o)).toString("base64url");
