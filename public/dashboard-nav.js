@@ -118,6 +118,7 @@
         'form.html': { href: 'forms.html', label: 'Forms & Registrations' },
         'login.html': { href: 'index.html', label: 'Home' },
         'privacy.html': { href: 'index.html', label: 'Home' },
+        'terms.html': { href: 'index.html', label: 'Home' },
         'profile.html': { href: 'index.html', label: 'Home' },
         'printable-editor.html': { href: 'printables.html', label: 'Printables' },
         'printable-view.html': { href: 'printables.html', label: 'Printables' },

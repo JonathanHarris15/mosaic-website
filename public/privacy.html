@@ -26,14 +26,21 @@
 
     <main class="m-page__body">
         <article class="m-prose">
-            <p class="m-prose__lede">Last updated 13 July 2026. Mosaic Manager is a private tool for the members and officers of
-                Mosaic Church. It is not a public product. You need an account created by a
-                church administrator to use it at all, and there is no way to sign yourself up.</p>
+            <p class="m-prose__lede">Last updated 10 December 2026. Mosaic Manager is a church
+                management app: it plans worship services, helps elders care for the congregation,
+                and keeps a church's giving and finances. Each church that uses it has its own
+                accounts, created by that church's administrators. There is no way to sign yourself
+                up, and the public can see only the pages a church chooses to share, such as a form
+                or a page for giving.</p>
+            <p>This policy covers the app and everything a church keeps in it. Using the app is
+                also covered by our <a href="terms.html">Terms of Use</a>.</p>
 
             <h2>Who is responsible for your information</h2>
-            <p>Mosaic Church is responsible for the information held in Mosaic Manager. If you
-                have a question about your information, or want it corrected or removed, write to
-                <strong>jono591737@gmail.com</strong>.</p>
+            <p>Your church is responsible for the information it keeps in Mosaic Manager: it
+                decides what is entered and who may see it. We, the makers of Mosaic Manager, hold
+                that information on the church's behalf and use it only to run the app for them.
+                If you have a question about your information, or want it corrected or removed, ask
+                your church, or write to <strong>jono591737@gmail.com</strong>.</p>
 
             <h2>What the app holds</h2>
             <p>Mosaic Manager keeps the records a church normally keeps, so it can plan worship
@@ -47,7 +54,58 @@
                     in each service, and documents uploaded by church officers.</li>
                 <li><strong>Pastoral care records.</strong> Prayer requests, care notes, elder
                     meeting minutes and related shepherding information.</li>
+                <li><strong>Giving and finance records,</strong> when the church uses the Finance
+                    area. See the next section.</li>
             </ul>
+
+            <h2>Giving and finance</h2>
+            <p>A church that keeps its books in Mosaic Manager stores:</p>
+            <ul>
+                <li><strong>Givers.</strong> The name, email address and postal address of each
+                    person or organization that gives, and, where it applies, a link to their member
+                    record.</li>
+                <li><strong>Gifts.</strong> The amount, date, fund and budget line of each gift; for
+                    a check, its number and date; and whether it came by check, cash, card or bank
+                    transfer.</li>
+                <li><strong>The church's books.</strong> Budget lines, funds, the bank balance the
+                    church types in, spending and bank deposits brought in from QuickBooks, payments
+                    and payouts brought in from Stripe, and the reports and year-end giving
+                    statements made from them.</li>
+            </ul>
+            <p><strong>Card and bank details are never stored in Mosaic Manager.</strong> When you
+                give online, you type them into Stripe's payment form, and Stripe processes the
+                payment. Mosaic Manager receives only what Stripe reports back: the amount, the
+                date, the fee, the fund you chose, and your name, email address and postal
+                address.</p>
+            <p>Finance records are closed to the congregation by default. Only the people the
+                church gives full finance access to (normally its treasurer) can see names next to
+                amounts. Elders can be given totals by budget line with no names. Members can see
+                only the reports the treasurer publishes, and their own giving history and
+                statements.</p>
+
+            <h2>QuickBooks and Stripe</h2>
+            <p>A church connects its own QuickBooks Online company and its own Stripe account from
+                <strong>Finance &rarr; Settings</strong>, by pressing Connect and signing in to that
+                service. Nobody else connects them for the church, and Mosaic Manager never sees
+                the church's QuickBooks or Stripe password.</p>
+            <ul>
+                <li><strong>From QuickBooks,</strong> Mosaic Manager reads the church's accounts,
+                    spending and bank deposits, and writes back one thing: the budget line (account
+                    or class) the treasurer chose for a charge, so both sets of books agree. It does
+                    not move money or change anything else in QuickBooks.</li>
+                <li><strong>From Stripe,</strong> Mosaic Manager takes gifts and registration
+                    payments on the church's own Stripe account and reads its payments and payouts.
+                    Money goes straight to the church's account; it never passes through ours.</li>
+                <li>The keys these services issue for the connection are kept on the server, where
+                    no one using the app can read them, not even the treasurer.</li>
+            </ul>
+            <p><strong>Disconnecting.</strong> Anyone with full finance access can press
+                Disconnect on Finance &rarr; Settings at any time. That cancels the connection keys
+                with QuickBooks or Stripe, deletes them from Mosaic Manager, and stops all syncing.
+                A church can also remove Mosaic Manager from inside QuickBooks or Stripe; the app
+                notices and shows the service as not connected. Records already brought into the
+                church's books stay there, as part of the church's own record-keeping, until the
+                church deletes them or asks us to.</p>
 
             <h2>Who can see what</h2>
             <p>Access is decided by your role, and it is enforced on the server, not just hidden in
@@ -57,7 +115,8 @@
                     edit their own contact details and birthday.</li>
                 <li><strong>Pastoral care records are restricted to elders and administrators.</strong>
                     They are not visible to the congregation at large.</li>
-                <li>Nobody outside the church has access.</li>
+                <li>Nobody outside the church can sign in to see its records. Each church's
+                    records are kept apart from every other church's.</li>
             </ul>
 
             <h2>What the app does not do</h2>
@@ -74,14 +133,24 @@
             </ul>
 
             <h2>Services we rely on</h2>
-            <p>Two outside companies process information on the church's behalf. They act only on
-                our instructions.</p>
+            <p>These outside companies process information on the church's behalf. They act only
+                on our instructions, or, for QuickBooks and Stripe, on the church's own account
+                with them.</p>
             <ul>
                 <li><strong>Google Firebase</strong> hosts the app and stores its accounts,
                     records and uploaded files.</li>
                 <li><strong>Textbelt</strong> delivers text messages. When the church sends an SMS
                     — for example, a prayer request notification — the recipient's phone number and
                     the message are passed to Textbelt so it can be sent.</li>
+                <li><strong>Stripe</strong> processes online gifts and registration payments on
+                    the church's own Stripe account, under
+                    <a href="https://stripe.com/privacy">Stripe's privacy policy</a>.</li>
+                <li><strong>Intuit QuickBooks</strong> holds the church's accounting books, under
+                    the church's own QuickBooks account.</li>
+                <li><strong>TypeSafe</strong> runs Jev, the assistant that suggests things in the
+                    app. For finance it sees only a charge's payee, description, amount and the
+                    church's budget lines, to suggest which line a charge belongs on. It is never
+                    sent givers' names or gifts.</li>
             </ul>
 
             <h2>How long information is kept</h2>
@@ -89,6 +158,17 @@
                 long afterwards as the church needs them for its own record-keeping. You can ask
                 for your record to be removed at the address above, and an administrator can close
                 your account at any time.</p>
+            <p>Giving records are financial records. A church normally keeps them for several
+                years, because tax rules and its own audits require it; your church decides how
+                long.</p>
+
+            <h2>Deleting a church's data</h2>
+            <p>A church that stops using Mosaic Manager, or wants its finance data gone, can ask
+                us at <strong>jono591737@gmail.com</strong>. Within 30 days of that request we
+                disconnect QuickBooks and Stripe, and delete the church's finance records, givers,
+                and connection keys from Mosaic Manager. Before we do, the church can ask for a
+                copy of its records. Data already in the church's own QuickBooks or Stripe account
+                stays there; it belongs to the church's account with that service, not to us.</p>
 
             <h2>Your choices</h2>
             <p>You can view and correct your own contact details and birthday from your profile
@@ -109,7 +189,8 @@
 
             <h2>Changes to this policy</h2>
             <p>If this policy changes, the date at the top of the page will change with it.</p>
-            <p>Questions about this policy? Write to jono591737@gmail.com.</p>
+            <p>Questions about this policy? Write to jono591737@gmail.com. See also our
+                <a href="terms.html">Terms of Use</a>.</p>
         </article>
     </main>
 
