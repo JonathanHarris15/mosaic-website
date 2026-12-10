@@ -543,5 +543,12 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
       allow delete: if editsWithAccount('services.builder.edit');
     }
+
+    // MOS-23, ADR 0087: finance files (receipts, statement PDFs) are behind
+    // the same closed door as the finance_* collections. finance.full alone;
+    // anyone narrower is handed a file by a Cloud Function.
+    match /finance/{financePath=**} {
+      allow read, write: if hasPermissionAccount('finance.full');
+    }
   }
 }

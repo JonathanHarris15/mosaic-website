@@ -119,3 +119,26 @@ test('a saved map with finance.full revoked is refused even on the super admin l
     };
     assert.equal(Access.financeFull(doc), false);
 });
+
+// The rules themselves are proved against the emulator in
+// test/emulator/finance-closed-door.test.js. Storage has no such suite, so
+// its door is pinned by shape, as the Resources rules are.
+test('the finance Storage folder opens with finance.full and nothing else', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const storage = fs.readFileSync(path.join(__dirname, '..', 'storage.rules'), 'utf8')
+        .replace(/\r\n/g, '\n');
+    const m = /match \/finance\/\{financePath=\*\*\}\s*\{([\s\S]*?)\n {4}\}/.exec(storage);
+    assert.ok(m, 'the finance Storage rule has moved or been renamed');
+    assert.equal(m[1].trim(),
+        "allow read, write: if hasPermissionAccount('finance.full');");
+});
+
+test('the finance_* Firestore match asks for finance.full and nothing else', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
+    assert.match(rules, /function financeFull\(\) \{\s*return hasPermission\('finance\.full'\);\s*\}/);
+    assert.match(rules,
+        /match \/\{financeCollection\}\/\{financePath=\*\*\} \{\s*allow read, write: if financeCollection\.matches\('finance_\.\*'\)\s*&& financeFull\(\);\s*\}/);
+});
