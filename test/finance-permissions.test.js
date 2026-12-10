@@ -130,8 +130,9 @@ test('the finance Storage folder opens with finance.full and nothing else', () =
         .replace(/\r\n/g, '\n');
     const m = /match \/finance\/\{financePath=\*\*\}\s*\{([\s\S]*?)\n {4}\}/.exec(storage);
     assert.ok(m, 'the finance Storage rule has moved or been renamed');
-    assert.equal(m[1].trim(),
-        "allow read, write: if hasPermissionAccount('finance.full');");
+    assert.equal(m[1].trim(), 'allow read, write: if financeFullAccount();');
+    assert.match(storage,
+        /function financeFullAccount\(\) \{\s*return hasPermissionAccount\('finance\.full'\);\s*\}/);
 });
 
 test('the finance_* Firestore match asks for finance.full and nothing else', () => {

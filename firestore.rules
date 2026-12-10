@@ -1633,6 +1633,10 @@ service cloud.firestore {
     // finance.full alone. A narrower reader goes through a Cloud Function.
     // A later ticket adds a match for its own collection only to say MORE
     // (shape checks); it must never allow a reader this one refuses.
+    // ⚠ Rules OR together: the collection-group matches above
+    // ({path=**}/roster, /involvement, /away, /pastoral_prayer_history,
+    // /shepherding_notes, /shepherding_activity) reach under ANY parent,
+    // finance_* included. Never name a finance subcollection after one.
     match /{financeCollection}/{financePath=**} {
       allow read, write: if financeCollection.matches('finance_.*')
         && financeFull();

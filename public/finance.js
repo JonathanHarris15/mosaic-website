@@ -1,24 +1,26 @@
 // Finance page (MOS-23). Who gets in, and which tabs they see. Each tab says
 // what will live there until its own ticket builds it.
 
-// What each tab will hold, in the words the person holding the key needs.
-// Reports reads differently for the three keys because it IS different: the
-// treasurer and an elder will see live totals, a member the published report.
-/** @type {Readonly<Record<string, string>>} */
+// What each tab will hold, keyed by tab id. Reports has two lines because it
+// IS two things: Live totals for finance.full and finance.reports, the
+// Published report for finance.member_report.
+/** @type {Readonly<Record<string, string | {live: string, published: string}>>} */
 const FINANCE_TAB_LINES = Object.freeze({
     ledger: 'Every dollar in and out, labelled by budget line and fund, will be kept here.',
     budget: 'Budget lines and this year’s budget will be set up here.',
     givers: 'Givers and what each has given will be listed here.',
     statements: 'Year-end giving statements will be made here, ready to download.',
-    reportsLive: 'Live totals by budget line and fund will show here. Never who gave.',
-    reportsPublished: 'Finance reports will show here once they are published to members.',
+    reports: {
+        live: 'Live totals by budget line and fund will show here. Never who gave.',
+        published: 'Finance reports will show here once they are published to members.',
+    },
 });
 
 function financePage() {
     return {
         loading: true,
         problem: '',
-        /** @type {Array<{id: string, label: string, symbol: string, needs: string}>} */
+        /** @type {Array<{id: string, label: string, symbol: string, needs: 'full'|'any'}>} FinanceTab shape (finance-tabs.js) */
         tabs: [],
         tab: '',
         seesLiveTotals: false,
@@ -31,12 +33,9 @@ function financePage() {
 
         get current() {
             const tab = this.tabs.find((t) => t.id === this.tab) || {symbol: '', id: ''};
-            let line = FINANCE_TAB_LINES[tab.id] || '';
-            if (tab.id === 'reports') {
-                line = this.seesLiveTotals
-                    ? FINANCE_TAB_LINES.reportsLive
-                    : FINANCE_TAB_LINES.reportsPublished;
-            }
+            const said = FINANCE_TAB_LINES[tab.id] || '';
+            const line = typeof said === 'string' ? said
+                : (this.seesLiveTotals ? said.live : said.published);
             return {symbol: tab.symbol, line};
         },
 
