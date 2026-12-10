@@ -77,6 +77,7 @@ service cloud.firestore {
         || key == 'hymns.edit' || key == 'printables.view'
         || key == 'printables.edit' || key == 'roles.manager.view'
         || key == 'roles.manager.edit' || key == 'resources.edit'
+        || key == 'finance.reports' || key == 'finance.member_report'
         || key == 'analytics.view' || key == 'admin.mcp.view';
     }
 
@@ -107,6 +108,7 @@ service cloud.firestore {
         || key == 'hymns.edit' || key == 'printables.view'
         || key == 'printables.edit' || key == 'roles.manager.view'
         || key == 'roles.manager.edit' || key == 'resources.edit'
+        || key == 'finance.reports' || key == 'finance.member_report'
         || key == 'analytics.view' || key == 'admin.mcp.view';
     }
 
@@ -122,6 +124,7 @@ service cloud.firestore {
         || key == 'hymns.view' || key == 'hymns.edit' || key == 'printables.view'
         || key == 'printables.edit' || key == 'roles.manager.view'
         || key == 'roles.manager.edit' || key == 'resources.edit'
+        || key == 'finance.member_report'
         || key == 'admin.mcp.view';
     }
 
@@ -137,6 +140,7 @@ service cloud.firestore {
         || key == 'hymns.view' || key == 'hymns.edit' || key == 'printables.view'
         || key == 'printables.edit' || key == 'roles.manager.view'
         || key == 'roles.manager.edit' || key == 'resources.edit'
+        || key == 'finance.member_report'
         || key == 'admin.dashboard.access' || key == 'admin.sms.manage'
         || key == 'admin.push.manage' || key == 'admin.accounts.view'
         || key == 'admin.accounts.provision'
@@ -146,7 +150,8 @@ service cloud.firestore {
 
     function grantsMember(key) {
       return key == 'core.sign_in' || key == 'visibility.rung.public'
-        || key == 'visibility.rung.member' || key == 'directory.view';
+        || key == 'visibility.rung.member' || key == 'directory.view'
+        || key == 'finance.member_report';
     }
 
     function grantsViewer(key) {
@@ -289,6 +294,15 @@ service cloud.firestore {
 
     function hasPermission(key) {
       return keyOn(key);
+    }
+
+    // MOS-23, ADR 0087. The one door to finance data. The saved map is the
+    // whole answer (else the builtin level's preset); no level name opens it,
+    // because finance is new and there is no ladder to stay compatible with.
+    // finance.reports and finance.member_report are NOT here on purpose: their
+    // holders are handed a slice by a Cloud Function, never the collections.
+    function financeFull() {
+      return hasPermission('finance.full');
     }
 
     // Presets that hold visibility.lift_hidden_tags are super admin, elder, and
@@ -1611,6 +1625,17 @@ service cloud.firestore {
     // Server-only: it says who is about to be told what.
     match /liturgy_notices/{personId} {
       allow read, write: if false;
+    }
+
+    // MOS-23, ADR 0087: finance data is behind a closed door. Every top-level
+    // collection whose name starts `finance_` (finance_lines, finance_ledger,
+    // finance_givers, ...) and everything under it is read and written by
+    // finance.full alone. A narrower reader goes through a Cloud Function.
+    // A later ticket adds a match for its own collection only to say MORE
+    // (shape checks); it must never allow a reader this one refuses.
+    match /{financeCollection}/{financePath=**} {
+      allow read, write: if financeCollection.matches('finance_.*')
+        && financeFull();
     }
   }
 }

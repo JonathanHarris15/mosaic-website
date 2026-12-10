@@ -222,6 +222,29 @@
         return writesWith(value, 'resources.edit');
     }
 
+    // MOS-23, ADR 0087. Each is the exact mirror of a rules clause: the
+    // saved map, else the builtin level's preset. No level-name fallback.
+    // financeFull is the only one the rules read; the other two decide what
+    // a Cloud Function hands back.
+    function financeFull(value) {
+        return keyOn(value, 'finance.full');
+    }
+
+    function financeReports(value) {
+        return keyOn(value, 'finance.reports');
+    }
+
+    function financeMemberReport(value) {
+        return keyOn(value, 'finance.member_report');
+    }
+
+    // Whether Finance shows up at all: the dashboard tile, the drawer entry,
+    // and the page itself.
+    function canSeeFinance(value) {
+        return financeFull(value) || financeReports(value)
+            || financeMemberReport(value);
+    }
+
     function pageFlags(userData) {
         const account = accountOf(userData);
         return {
@@ -265,6 +288,10 @@
         readsAsMember,
         readsDirectory,
         canEditResources,
+        financeFull,
+        financeReports,
+        financeMemberReport,
+        canSeeFinance,
         pageFlags,
     };
 

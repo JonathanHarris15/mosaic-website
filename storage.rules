@@ -100,6 +100,7 @@ service firebase.storage {
         || key == 'hymns.edit' || key == 'printables.view'
         || key == 'printables.edit' || key == 'roles.manager.view'
         || key == 'roles.manager.edit' || key == 'resources.edit'
+        || key == 'finance.reports' || key == 'finance.member_report'
         || key == 'analytics.view' || key == 'admin.mcp.view';
     }
 
@@ -130,6 +131,7 @@ service firebase.storage {
         || key == 'hymns.edit' || key == 'printables.view'
         || key == 'printables.edit' || key == 'roles.manager.view'
         || key == 'roles.manager.edit' || key == 'resources.edit'
+        || key == 'finance.reports' || key == 'finance.member_report'
         || key == 'analytics.view' || key == 'admin.mcp.view';
     }
 
@@ -145,6 +147,7 @@ service firebase.storage {
         || key == 'hymns.view' || key == 'hymns.edit' || key == 'printables.view'
         || key == 'printables.edit' || key == 'roles.manager.view'
         || key == 'roles.manager.edit' || key == 'resources.edit'
+        || key == 'finance.member_report'
         || key == 'admin.mcp.view';
     }
 
@@ -160,6 +163,7 @@ service firebase.storage {
         || key == 'hymns.view' || key == 'hymns.edit' || key == 'printables.view'
         || key == 'printables.edit' || key == 'roles.manager.view'
         || key == 'roles.manager.edit' || key == 'resources.edit'
+        || key == 'finance.member_report'
         || key == 'admin.dashboard.access' || key == 'admin.sms.manage'
         || key == 'admin.push.manage' || key == 'admin.accounts.view'
         || key == 'admin.accounts.provision'
@@ -169,7 +173,8 @@ service firebase.storage {
 
     function grantsMember(key) {
       return key == 'core.sign_in' || key == 'visibility.rung.public'
-        || key == 'visibility.rung.member' || key == 'directory.view';
+        || key == 'visibility.rung.member' || key == 'directory.view'
+        || key == 'finance.member_report';
     }
 
     function grantsViewer(key) {

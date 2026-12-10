@@ -100,6 +100,21 @@
         return map;
     }
 
+    // MOS-23. Every member reads the published finance report; elders and
+    // the Pastoral Assistant also see live totals. finance.full is on no
+    // preset but super admin (which is every key): the treasurer gets it
+    // on a level of their own.
+    function financeMember(map) {
+        map['finance.member_report'] = true;
+        return map;
+    }
+
+    function financeOversight(map) {
+        financeMember(map);
+        map['finance.reports'] = true;
+        return map;
+    }
+
     function buildPresetPermissions(presetKey) {
         const map = Catalog.emptyPermissions();
         map['core.sign_in'] = true;
@@ -118,12 +133,14 @@
         if (presetKey === PRESET_MEMBER) {
             visibilityRungs(map, ['public', 'member']);
             map['directory.view'] = true;
+            financeMember(map);
             return map;
         }
 
         if (presetKey === PRESET_EDITOR) {
             visibilityRungs(map, ['public', 'member', 'participant', 'editor']);
             editorOperationalBundle(map);
+            financeMember(map);
             return map;
         }
 
@@ -131,6 +148,7 @@
             visibilityRungs(map, ['public', 'member', 'participant', 'editor']);
             editorOperationalBundle(map);
             enable(map, Catalog.ADMIN_KEYS);
+            financeMember(map);
             return map;
         }
 
@@ -139,6 +157,7 @@
             map['visibility.lift_hidden_tags'] = true;
             editorOperationalBundle(map);
             shepElderSoftware(map, true);
+            financeOversight(map);
             return map;
         }
 
@@ -149,6 +168,7 @@
             shepElderSoftware(map, false);
             map['shep.count_as_elder'] = false;
             map['shep.elder_assignment.be_assignee'] = false;
+            financeOversight(map);
             return map;
         }
 
