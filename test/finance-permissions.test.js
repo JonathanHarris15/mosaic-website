@@ -39,7 +39,7 @@ test('the finance keys sit together under a Finance heading', () => {
 
 test('each finance key carries a plain description of what it grants', () => {
     for (const key of FINANCE_KEYS) {
-        const text = Catalog.DESCRIPTIONS && Catalog.DESCRIPTIONS[key];
+        const text = /** @type {Record<string, string>} */ (Catalog.DESCRIPTIONS)[key];
         assert.equal(typeof text, 'string', key + ' description');
         assert.ok(text.length > 20, key + ' description');
     }

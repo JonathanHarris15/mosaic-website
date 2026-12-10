@@ -15,11 +15,12 @@ const Levels = require("../../public/account-levels-core.js");
 // collection no later ticket has written a rule for yet.
 
 const suite = H.skipReason
-  ? (name) => test(name, {skip: H.skipReason}, () => {})
+  ? (/** @type {string} */ name) => test(name, {skip: H.skipReason}, () => {})
   : describe;
 
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const b64 = (/** @type {object} */ o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 
+/** @param {string} uid */
 function idToken(uid) {
   const now = Math.floor(Date.now() / 1000);
   return b64({alg: "none", typ: "JWT"}) + "." + b64({
@@ -31,18 +32,25 @@ function idToken(uid) {
   }) + ".";
 }
 
+/** @param {string} docPath */
 function docUrl(docPath) {
   return `http://${H.HOST}/v1/projects/${H.PROJECT_ID}` +
     `/databases/(default)/documents/${docPath}`;
 }
 
+/** @param {?string} uid */
 function headersFor(uid) {
+  /** @type {Record<string, string>} */
   const headers = {"Content-Type": "application/json"};
   if (uid) headers.Authorization = "Bearer " + idToken(uid);
   return headers;
 }
 
-/** Write one doc as `uid` (null = signed out); the HTTP status. */
+/**
+ * Write one doc as `uid` (null = signed out); the HTTP status.
+ * @param {?string} uid
+ * @param {string} docPath
+ */
 async function writeAs(uid, docPath) {
   const res = await fetch(docUrl(docPath), {
     method: "PATCH", headers: headersFor(uid),
@@ -52,7 +60,11 @@ async function writeAs(uid, docPath) {
   return res.status;
 }
 
-/** Read one doc as `uid`; the HTTP status. */
+/**
+ * Read one doc as `uid`; the HTTP status.
+ * @param {?string} uid
+ * @param {string} docPath
+ */
 async function readAs(uid, docPath) {
   const res = await fetch(docUrl(docPath), {headers: headersFor(uid)});
   await res.text();
@@ -63,6 +75,7 @@ const MEMBER = Levels.buildPresetPermissions(Levels.PRESET_MEMBER);
 
 // Preston's shape: a custom level saved from Admin → Accounts, Member plus
 // finance.full.
+/** @param {Record<string, boolean>} extra */
 function memberWith(extra) {
   return Levels.userWriteFromLevel("level_custom_treasurer", {
     custom: true, presetKey: "member",
@@ -70,9 +83,9 @@ function memberWith(extra) {
   });
 }
 
-const saved = (preset) => Levels.userWriteFromLevel(
+const saved = (/** @type {string} */ preset) => Levels.userWriteFromLevel(
     Levels.accountLevelIdForPreset(preset));
-const idOnly = (preset) => ({
+const idOnly = (/** @type {string} */ preset) => ({
   accountLevelId: Levels.accountLevelIdForPreset(preset),
 });
 
@@ -109,7 +122,7 @@ const PATHS = [
 
 suite("MOS-23: finance_* is finance.full only", () => {
   before(async () => {
-    const db = H.connect();
+    const db = /** @type {any} */ (H.connect());
     await H.wipe();
     const users = Object.assign({}, ALLOWED, REFUSED);
     await Promise.all(Object.entries(users).map(([uid, data]) =>

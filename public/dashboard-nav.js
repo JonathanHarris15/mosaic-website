@@ -50,6 +50,17 @@
             },
         },
         {
+            // MOS-23. Any finance key: the treasurer keeps the books here, an
+            // elder sees totals, a member reads the published report.
+            key: 'finance', domId: 'finance-card', href: 'finance.html', symbol: 'account_balance',
+            label: 'Finance', desc: 'Giving, the budget, and how the church is doing.',
+            insertAfter: 'resources',
+            visible: function (/** @type {object|null} */ account) {
+                const Access = accessCore();
+                return !!(Access && Access.canSeeFinance(account));
+            },
+        },
+        {
             key: 'mcp-manager', domId: 'mcp-manager-card', href: 'mcp-manager.html', symbol: 'smart_toy',
             label: 'MCP Manager', desc: 'Guide the assistant, and see what it can do.',
             visible: function (account) {
@@ -260,6 +271,7 @@
         'service-calendar': { icon: 'church', route: 'calendar' },
         directory: { icon: 'users', route: 'people' },
         resources: { icon: 'folder-open', route: 'resources' },
+        finance: { icon: 'landmark', route: 'finance' },
         shepherding: { icon: 'shield', route: 'shepherd' },
         'mcp-manager': { icon: 'bot', route: 'mcpManager' },
         'roles-manager': { icon: 'hand-heart', route: 'rolesManager' },
@@ -280,6 +292,7 @@
         shepherdTasks: 'shepherding-tasks.html',
         hymnDirectory: 'hymns.html',
         resources: 'resources.html',
+        finance: 'finance.html',
         printables: 'printables.html',
         mcpManager: 'mcp-manager.html',
     });

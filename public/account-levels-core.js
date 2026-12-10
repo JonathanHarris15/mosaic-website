@@ -104,11 +104,19 @@
     // the Pastoral Assistant also see live totals. finance.full is on no
     // preset but super admin (which is every key): the treasurer gets it
     // on a level of their own.
+    /**
+     * @param {Record<string, boolean>} map
+     * @return {Record<string, boolean>}
+     */
     function financeMember(map) {
         map['finance.member_report'] = true;
         return map;
     }
 
+    /**
+     * @param {Record<string, boolean>} map
+     * @return {Record<string, boolean>}
+     */
     function financeOversight(map) {
         financeMember(map);
         map['finance.reports'] = true;

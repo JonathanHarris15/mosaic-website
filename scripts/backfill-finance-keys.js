@@ -40,10 +40,15 @@ const KEYS = Object.freeze(['finance.reports', 'finance.member_report']);
 const FINANCE_KEYS = Object.freeze(
     Catalog.PERMISSION_KEYS.filter((k) => k.startsWith('finance.')));
 
+/** @param {string[]} argv */
 function committing(argv) {
     return argv.includes('--commit');
 }
 
+/**
+ * @param {string[]} argv
+ * @param {string} name
+ */
 function flagValue(argv, name) {
     const at = argv.indexOf(name);
     if (at < 0) return null;
@@ -52,16 +57,19 @@ function flagValue(argv, name) {
     return value;
 }
 
+/** @param {string[]} argv */
 function willWrite(argv) {
     return committing(argv) && argv.includes('--i-mean-prod');
 }
 
+/** @param {string[]} argv */
 function allowedProject(argv) {
     return require('./firebase-project').requireProject(argv, {
         hardcoded: 'mosaic-hymn-database',
     });
 }
 
+/** @param {any} user */
 function hasSavedMap(user) {
     return !!(user && user.permissions && typeof user.permissions === 'object'
         && !Array.isArray(user.permissions));
@@ -69,8 +77,8 @@ function hasSavedMap(user) {
 
 /**
  * True when `perms` matches `expected` on every catalog key but finance.*.
- * @param {object} perms the stored map
- * @param {object} expected the preset the account claims to be
+ * @param {Record<string, boolean>} perms the stored map
+ * @param {Record<string, boolean>} expected the preset the account claims to be
  * @return {boolean} whether the only differences are finance keys
  */
 function equalsPresetExceptFinance(perms, expected) {
@@ -84,8 +92,8 @@ function equalsPresetExceptFinance(perms, expected) {
 
 /**
  * The finance keys to switch on for one user, or null to leave them alone.
- * @param {object} user users/{uid} data
- * @param {Function} [presetFor] buildPresetPermissions (injected in tests)
+ * @param {any} user users/{uid} data
+ * @param {(preset: string) => Record<string, boolean>} [presetFor] buildPresetPermissions (injected in tests)
  * @return {?{preset: string, keys: string[]}}
  */
 function planForUser(user, presetFor) {
@@ -107,6 +115,10 @@ function planForUser(user, presetFor) {
     return {preset, keys};
 }
 
+/**
+ * @param {string|undefined} name
+ * @param {string|undefined} email
+ */
 function initials(name, email) {
     const src = (name || '').trim();
     if (src) return src.split(/\s+/).map((w) => w[0]).join('').toUpperCase().slice(0, 3);
@@ -130,12 +142,17 @@ function permissionFieldPath(firestore, key) {
     return new firestore.FieldPath('permissions', key);
 }
 
+/**
+ * @param {string} kind
+ * @param {string} at
+ */
 function snapshotPath(kind, at) {
     return path.join(
         __dirname, '..', 'docs', 'ops',
         `mos-23-finance-keys-${kind}-${at}.json`);
 }
 
+/** @param {string} file */
 function loadRevert(file) {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!data || !Array.isArray(data.accounts) || data.ticket !== 'MOS-23') {
@@ -173,6 +190,7 @@ if (require.main === module) {
         const db = admin.firestore();
 
         // Each row: one account, and for each key the value before and after.
+        /** @type {Array<{uid: string, initials: string, accountLevelId: ?string, changes: Array<{key: string, before: boolean, after: boolean}>}>} */
         const rows = [];
         if (revertFile) {
             const snap = loadRevert(revertFile);
@@ -187,7 +205,7 @@ if (require.main === module) {
                     uid: acct.uid,
                     initials: initials(data.name || data.displayName, data.email),
                     accountLevelId: data.accountLevelId || null,
-                    changes: acct.changes.map((c) => ({
+                    changes: acct.changes.map((/** @type {any} */ c) => ({
                         key: c.key, before: perms[c.key] === true, after: c.before,
                     })),
                 });
@@ -226,7 +244,7 @@ if (require.main === module) {
         const at = stamp();
         const beforePath = snapshotPath('before', at);
         const afterPath = snapshotPath('after', at);
-        const payload = (kind) => ({
+        const payload = (/** @type {string} */ kind) => ({
             ticket: 'MOS-23',
             project: projectId,
             at,
@@ -251,11 +269,13 @@ if (require.main === module) {
 
         const batch = db.batch();
         for (const row of rows) {
+            /** @type {any[]} */
             const args = [];
             for (const c of row.changes) {
                 args.push(permissionFieldPath(admin.firestore, c.key), c.after);
             }
-            batch.update(db.collection('users').doc(row.uid), ...args);
+            const update = /** @type {any} */ (batch.update).bind(batch);
+            update(db.collection('users').doc(row.uid), ...args);
         }
         await batch.commit();
         console.log(`Wrote ${rows.length} user(s).`);

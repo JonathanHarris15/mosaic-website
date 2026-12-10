@@ -218,20 +218,36 @@
     // saved map, else the builtin level's preset. No level-name fallback.
     // financeFull is the only one the rules read; the other two decide what
     // a Cloud Function hands back.
+    /**
+     * @param {object|string|null|undefined} value
+     * @return {boolean}
+     */
     function financeFull(value) {
         return keyOn(value, 'finance.full');
     }
 
+    /**
+     * @param {object|string|null|undefined} value
+     * @return {boolean}
+     */
     function financeReports(value) {
         return keyOn(value, 'finance.reports');
     }
 
+    /**
+     * @param {object|string|null|undefined} value
+     * @return {boolean}
+     */
     function financeMemberReport(value) {
         return keyOn(value, 'finance.member_report');
     }
 
     // Whether Finance shows up at all: the dashboard tile, the drawer entry,
     // and the page itself.
+    /**
+     * @param {object|string|null|undefined} value
+     * @return {boolean}
+     */
     function canSeeFinance(value) {
         return financeFull(value) || financeReports(value)
             || financeMemberReport(value);

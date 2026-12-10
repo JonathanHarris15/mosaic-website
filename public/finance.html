@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Finance · Mosaic</title>
+    <link rel="stylesheet" href="mosaic.css" />
+    <link rel="stylesheet" href="fonts.css" />
+
+    <script src="mobile-shell.js"></script>
+    <link rel="stylesheet" href="mobile-shell.css" />
+    <script src="permission-catalog.js"></script>
+    <script src="account-levels-core.js"></script>
+    <script src="access-core.js"></script>
+    <script src="dashboard-nav.js"></script>
+    <script src="mobile/destinations.js"></script>
+    <script>window.MOBILE_HEADER = { title: 'Finance', menu: true, route: 'finance' };</script>
+    <script src="person-photo-core.js"></script>
+    <script src="mobile-shell-header.js"></script>
+    <style>[x-cloak] { display: none !important; }</style>
+</head>
+
+<!-- MOS-23. The Finance page's door and its five tabs. Every tab is a stub
+     until its own ticket fills it; what this page decides is who gets in
+     (any finance key) and which tabs they see (finance-tabs.js). The data
+     behind them is guarded in firestore.rules, not here (ADR 0087). -->
+<body class="m-page" x-data="financePage()" x-init="init()" x-cloak>
+
+    <header class="m-header">
+        <div class="m-header__inner">
+            <div class="m-header__lead">
+                <div class="m-header__titles"><h1 class="m-header__title">Finance</h1></div>
+            </div>
+            <div class="m-header__rule"></div>
+            <div class="m-header__auth" id="auth-container"></div>
+        </div>
+    </header>
+
+    <main class="m-page__body">
+        <div class="m-loading" x-show="loading"><span class="m-spinner m-spinner--lg"></span></div>
+
+        <div class="m-notice m-notice--error" x-show="problem" role="alert">
+            <span class="material-symbols-outlined m-notice__icon">error</span>
+            <div class="m-notice__body"><p class="m-notice__text" x-text="problem"></p></div>
+        </div>
+
+        <template x-if="!loading && tabs.length">
+            <div>
+                <div class="m-tabs" role="tablist" aria-label="Finance sections" x-show="tabs.length > 1">
+                    <template x-for="t in tabs" :key="t.id">
+                        <button type="button" role="tab" class="m-tabs__tab"
+                                :id="'finance-tab-' + t.id"
+                                :aria-selected="tab === t.id"
+                                :class="tab === t.id && 'm-tabs__tab--current'"
+                                @click="open(t.id)" x-text="t.label"></button>
+                    </template>
+                </div>
+
+                <section class="m-section mt-gutter" role="tabpanel"
+                         :aria-labelledby="'finance-tab-' + tab">
+                    <div class="m-empty">
+                        <span class="material-symbols-outlined" x-text="current.symbol"></span>
+                        <p x-text="current.line"></p>
+                    </div>
+                </section>
+            </div>
+        </template>
+    </main>
+
+    <script src="vendor/firebase/firebase-app-compat.js"></script>
+    <script src="vendor/firebase/firebase-auth-compat.js"></script>
+    <script src="vendor/firebase/firebase-firestore-compat.js"></script>
+    <script src="local-cache.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="emulator-connect.js"></script>
+    <script src="auth.js"></script>
+    <script src="emulator-signin.js"></script>
+
+    <script src="drawer-who.js"></script>
+    <script src="desktop-drawer.js"></script>
+    <script src="desktop-header-lead.js"></script>
+    <script src="desktop-nav-boot.js"></script>
+    <script src="finance-tabs.js"></script>
+    <script src="finance.js"></script>
+    <script defer src="vendor/alpine-3.15.12.min.js"></script>
+</body>
+</html>

@@ -11,13 +11,13 @@ const assert = require('node:assert/strict');
 const Backfill = require('../scripts/backfill-finance-keys.js');
 const Levels = require('../public/account-levels-core.js');
 
-const presetMap = (preset) => Levels.buildPresetPermissions(preset);
-const beforeFinance = (preset) => {
+const presetMap = (/** @type {string} */ preset) => Levels.buildPresetPermissions(preset);
+const beforeFinance = (/** @type {string} */ preset) => {
     const map = presetMap(preset);
     for (const k of Backfill.FINANCE_KEYS) delete map[k];
     return map;
 };
-const saved = (preset, permissions) => ({
+const saved = (/** @type {string} */ preset, /** @type {any} */ permissions = undefined) => ({
     accountLevelId: Levels.accountLevelIdForPreset(preset),
     permissions: permissions || beforeFinance(preset),
 });
@@ -71,7 +71,7 @@ test('a map that already has the keys, a custom level, and no map are skips', ()
 
 test('each key is written as one field, not nested', () => {
     class FieldPath {
-        constructor(...segments) {
+        constructor(/** @type {string[]} */ ...segments) {
             this.segments = segments;
         }
     }
