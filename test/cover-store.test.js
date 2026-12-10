@@ -175,8 +175,9 @@ test('a row does not name who declined — the list does not need it', async () 
         { personId: 'carl', roleSlug: 'kids', slotId: 's1' },
         'Kids Ministry'
     );
-    assert.equal(built.personId, undefined);
-    assert.equal(built.declinedBy, undefined);
+    const fields = /** @type {Record<string, unknown>} */ (built);
+    assert.equal(fields.personId, undefined);
+    assert.equal(fields.declinedBy, undefined);
 });
 
 // ── Building an entry ────────────────────────────────────────────────────────

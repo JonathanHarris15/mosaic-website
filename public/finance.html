@@ -6,6 +6,7 @@
     <title>Finance · Mosaic</title>
     <link rel="stylesheet" href="mosaic.css" />
     <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="finance-budget.css" />
 
     <script src="mobile-shell.js"></script>
     <link rel="stylesheet" href="mobile-shell.css" />
@@ -56,8 +57,12 @@
                     </template>
                 </div>
 
+                <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-budget"
+                         x-show="tab === 'budget'">
+                    <div id="finance-budget-panel"></div>
+                </section>
                 <section class="m-section mt-gutter" role="tabpanel"
-                         :aria-labelledby="'finance-tab-' + tab">
+                         :aria-labelledby="'finance-tab-' + tab" x-show="tab !== 'budget'">
                     <div class="m-empty">
                         <span class="material-symbols-outlined" x-text="current.symbol"></span>
                         <p x-text="current.line"></p>
@@ -70,6 +75,7 @@
     <script src="vendor/firebase/firebase-app-compat.js"></script>
     <script src="vendor/firebase/firebase-auth-compat.js"></script>
     <script src="vendor/firebase/firebase-firestore-compat.js"></script>
+    <script src="vendor/firebase/firebase-functions-compat.js"></script>
     <script src="local-cache.js"></script>
     <script src="firebase-config.js"></script>
     <script src="emulator-connect.js"></script>
@@ -81,6 +87,9 @@
     <script src="desktop-header-lead.js"></script>
     <script src="desktop-nav-boot.js"></script>
     <script src="finance-tabs.js"></script>
+    <script src="budget-core.js"></script>
+    <script src="budget-store.js"></script>
+    <script src="finance-budget.js"></script>
     <script src="finance.js"></script>
     <script defer src="vendor/alpine-3.15.12.min.js"></script>
 </body>

@@ -1,0 +1,88 @@
+/* The Budget tab of the Finance page (MOS-24). Layout B from the approved
+   prototype (docs/design/prototypes/MOS-24-budget-tab.html): sections of
+   folding line trees, a side card that edits the picked line. Everything else
+   comes from mosaic.css (.m-row, .m-card, .m-btn, .m-field, .m-notice …). */
+
+.budget-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
+.budget-bar__span { font-size: 13px; color: var(--on-surface-variant); }
+.budget-bar__fill { flex: 1 1 auto; }
+.budget-years { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--surface-container); border: 1px solid var(--outline-variant); }
+.budget-years button { border: 0; background: transparent; padding: 6px 12px; border-radius: 999px; font: 600 13.5px var(--font-sans); color: var(--on-surface-variant); cursor: pointer; min-height: 34px; }
+.budget-years button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+
+.budget-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-md); align-items: start; }
+.budget-list { display: grid; gap: var(--space-md); min-width: 0; }
+.budget-sechead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.budget-sechead .m-section__title { font-size: 20px; }
+.budget-money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.budget-sectotal { font-family: var(--font-serif); font-size: 20px; font-weight: 600; }
+.budget-neg { color: var(--error); }
+
+.budget-row { padding: 8px 14px 8px calc(10px + var(--d, 0) * 24px); min-height: 50px; gap: 10px; }
+.budget-row:focus-visible { outline: 2px solid var(--tertiary); outline-offset: -2px; }
+.budget-twist, .budget-twist-sp { width: 24px; height: 24px; flex: 0 0 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; padding: 0; color: var(--on-surface-variant); cursor: pointer; border-radius: 4px; }
+.budget-twist:hover { background: var(--surface-container); }
+.budget-num { flex: 0 0 44px; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.budget-row .m-row__title { font-size: 16px; font-weight: 500; }
+.budget-row--parent .m-row__title { font-size: 17px; font-weight: 400; }
+.budget-row--parent .budget-amt { font-weight: 700; }
+.budget-amt { flex: 0 0 auto; font-size: 15px; }
+.budget-row--retired { color: var(--on-surface-variant); }
+.budget-row--retired .m-row__title { text-decoration: line-through; text-decoration-thickness: 1px; }
+.budget-qbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 22px; flex: 0 0 auto; }
+.budget-qbars span { width: 6px; border-radius: 2px; background: var(--outline-variant); }
+.budget-qbars--own span { background: var(--tertiary); }
+.budget-add { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--primary); font: 600 13px var(--font-sans); cursor: pointer; padding: 10px 14px; border-radius: 6px; }
+.budget-add:hover { background: var(--surface-container); }
+.budget-add .material-symbols-outlined { font-size: 18px; }
+.budget-none { padding: 14px 16px; color: var(--on-surface-variant); font-size: 14px; font-style: italic; }
+
+.budget-side { display: grid; gap: var(--space-sm); }
+.budget-panel { display: grid; gap: 14px; }
+.budget-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.budget-panel__kicker { font-size: 13px; color: var(--on-surface-variant); }
+.budget-panel__title { margin: 2px 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 600; line-height: 1.2; }
+.budget-fields { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
+.budget-panel .m-input { height: 42px; font-size: 15px; }
+.budget-computed { font-size: 14px; color: var(--on-surface-variant); padding: 10px 12px; border-radius: var(--radius); background: var(--surface-container-low); }
+.budget-computed b { color: var(--on-surface); font-variant-numeric: tabular-nums; }
+.budget-qread { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.budget-qread div { background: var(--surface-container-low); border-radius: var(--radius-sm); padding: 6px 8px; }
+.budget-qread span { display: block; font-size: 11.5px; color: var(--on-surface-variant); }
+.budget-qread b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.budget-acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--outline-variant); }
+.budget-err { display: block; font-size: 13px; color: var(--error); }
+.budget-hint { margin: 0; font-size: 13px; color: var(--on-surface-variant); }
+
+.budget-sum { display: grid; }
+.budget-sumrow { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--outline-variant); font-size: 15px; }
+.budget-sumrow--bal { border-bottom: 0; font-weight: 700; font-size: 16px; }
+
+.budget-money-in { display: flex; align-items: center; height: 42px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-container-lowest); padding: 0 10px; gap: 2px; }
+.budget-money-in:focus-within { border-color: var(--tertiary); box-shadow: 0 0 0 3px var(--m-focus-ring); }
+.budget-money-in > span { color: var(--on-surface-variant); font-size: 14px; }
+.budget-money-in input:focus { outline: none; box-shadow: none; border: 0; }
+.budget-money-in input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: 500 15px var(--font-sans); text-align: right; font-variant-numeric: tabular-nums; color: var(--on-surface); }
+
+.budget-split { border: 1px solid var(--outline-variant); border-radius: var(--radius-lg); background: var(--surface-container-lowest); padding: 12px; display: grid; gap: 10px; }
+.budget-split__title { font-weight: 600; font-size: 14px; }
+.budget-split__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.budget-split--bad .budget-money-in { border-color: var(--error); }
+.budget-split__status { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.budget-split__status--ok { color: var(--success); }
+.budget-split__status--bad { color: var(--error); font-weight: 600; }
+
+.budget-locked { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-container-low); font-size: 14px; font-weight: 600; white-space: nowrap; }
+
+@media (max-width: 1023px) {
+    .budget-layout { grid-template-columns: minmax(0, 1fr); }
+    .budget-side { order: -1; }
+}
+@media (min-width: 1024px) {
+    .budget-side { position: sticky; top: 16px; }
+}
+@media (max-width: 599px) {
+    .budget-qbars { display: none; }
+    .budget-row { padding-left: calc(6px + var(--d, 0) * 14px); }
+    .budget-num { flex-basis: 38px; }
+}

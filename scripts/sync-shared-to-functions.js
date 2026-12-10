@@ -96,6 +96,10 @@ const MODULES = [
     // page. A restated copy is how the screen comes to refuse what the server
     // accepts.
     'forms-core.js',
+    // MOS-24. The finance totals door sums the budget with the same tree,
+    // year and quarter rules as the Budget tab, so an elder's numbers and the
+    // treasurer's cannot differ.
+    'budget-core.js',
     // MS-278. The MCP writes on a Shepherding Profile — a note, a status, a
     // tag, a document — and the rule from MS-262 holds: every tool delegates,
     // and it delegates to THE SAME code the page calls. These four carry the

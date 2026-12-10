@@ -43,12 +43,11 @@ test('Finance is a drawer destination, so its page wears the hamburger', () => {
     assert.equal(DashboardNav.classifyPage('finance.html').mode, 'drawer');
 });
 
-test('five tabs in order, and only Reports is open below finance.full', () => {
+test('five tabs in order; Budget opens to finance.reports, Reports to any key', () => {
     assert.deepEqual(FinanceTabs.TABS.map((t) => t.id),
         ['ledger', 'budget', 'givers', 'statements', 'reports']);
-    for (const tab of FinanceTabs.TABS) {
-        assert.equal(tab.needs === 'full', tab.id !== 'reports', tab.id);
-    }
+    assert.deepEqual(FinanceTabs.TABS.map((t) => t.needs),
+        ['full', 'reports', 'full', 'full', 'any']);
 });
 
 test('the treasurer and a super admin get every tab', () => {
@@ -58,8 +57,15 @@ test('the treasurer and a super admin get every tab', () => {
     }
 });
 
-test('an elder and a member get Reports alone', () => {
-    for (const preset of ['elder', 'pastoral_assistant', 'admin', 'editor', 'member']) {
+test('an elder sees the Budget, read-only, beside Reports (MOS-24)', () => {
+    for (const preset of ['elder', 'pastoral_assistant']) {
+        assert.deepEqual(FinanceTabs.tabsFor(saved(preset)).map((t) => t.id),
+            ['budget', 'reports'], preset);
+    }
+});
+
+test('an admin, an editor and a member get Reports alone', () => {
+    for (const preset of ['admin', 'editor', 'member']) {
         assert.deepEqual(FinanceTabs.tabsFor(saved(preset)).map((t) => t.id),
             ['reports'], preset);
     }

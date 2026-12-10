@@ -4207,7 +4207,7 @@ exports.publicForm = onCall(
         // picker on a public one (MS-388), and whatToServe has already checked
         // the caller against the rung above.
         const wantsPeople = FormsCore.askedQuestions(form)
-            .some((q) => q.type === "person");
+            .some((/** @type {{type: string}} */ q) => q.type === "person");
         if (wantsPeople) {
           const peopleSnap = await db.collection("people")
               .orderBy("name", "asc").get();
@@ -4483,6 +4483,27 @@ exports.shepherdingTask = onCall(
             e && e.code === "shepherding-refused" ?
               "failed-precondition" : "internal",
             (e && e.message) || "That did not work.");
+      }
+    },
+);
+
+// MOS-24, ADR 0087. Finance totals for a caller holding `finance.reports`:
+// the budget tree and its sums, never a giver's name. Every finance_*
+// collection is closed to them, so this is their only way in.
+const {financeTotals: financeTotalsCore} = require("./finance-totals");
+
+exports.financeTotals = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await financeTotalsCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        if (err && ["unauthenticated", "permission-denied",
+          "invalid-argument"].includes(err.code)) {
+          throw new HttpsError(err.code, err.message);
+        }
+        throw err;
       }
     },
 );
