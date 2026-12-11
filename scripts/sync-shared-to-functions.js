@@ -115,6 +115,12 @@ const MODULES = [
     // change, and the actuals the totals door sums: the callable and the
     // Ledger tab must agree. Requires funds-core.js, so it comes after it.
     'ledger-core.js',
+    // MOS-36, MOS-34. When two vendor names are the same vendor: matching a
+    // charge to a Scheduled payment and the categorizer's history both ask here.
+    'vendor-core.js',
+    // MOS-32. The spending categorizer: history, Jev, the dollar limit; the
+    // sync files with it and Finance settings checks its settings with it.
+    'categorize-core.js',
     // MOS-37. Last year's actual and this year's projected full year: the
     // totals door computes them and the Budget tab words the hover with the
     // same module. It requires budget-core.js beside it, which is here too.

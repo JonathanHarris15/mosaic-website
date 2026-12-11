@@ -7,7 +7,8 @@
 //     and Disconnect;
 //   - QuickBooks ended the connection: Not connected, and Reconnect.
 // Under it, any charge whose new Budget line QuickBooks didn't take, with
-// Retry.
+// Retry, and the spending categorizer's three settings (MOS-32): the dollar
+// limit, how sure Jev must be, and how many past charges make a habit.
 //
 // The tokens live where no client can read them (finance_private). This tab
 // reads only finance_settings/quickbooks, which says what the server knows,
@@ -21,6 +22,7 @@
 
     const Q = /** @type {*} */ (global).QuickBooksCore;
     const Budget = /** @type {*} */ (global).BudgetCore;
+    const Cat = /** @type {*} */ (global).CategorizeCore;
 
     /** @param {*} s @return {string} */
     function esc(s) {
@@ -71,10 +73,13 @@
      */
     function mount(root, opts) {
         /** @type {{loading: boolean, status: *, startMonth: number, failed: Array<*>, lines: Record<string, *>,
-         *   busy: string, notice: ?{text: string, bad?: boolean}, confirming: boolean, since: string}} */
+         *   busy: string, notice: ?{text: string, bad?: boolean}, confirming: boolean, since: string,
+         *   auto: {limitDollars: string, confidencePercent: string, historyMin: string},
+         *   autoNotice: ?{text: string, bad?: boolean}}} */
         const s = {
             loading: true, status: null, startMonth: 1, failed: [], lines: {},
             busy: '', notice: null, confirming: false, since: '',
+            auto: {limitDollars: '', confidencePercent: '', historyMin: ''}, autoNotice: null,
         };
 
         const call = (/** @type {string} */ name, /** @type {*} */ data) =>
@@ -91,6 +96,7 @@
                 s.status = status.exists ? status.data() : null;
                 const sm = main.exists ? main.data().fyStartMonth : 1;
                 s.startMonth = Number.isInteger(sm) ? sm : 1;
+                s.auto = autoForm(Cat.settingsOf(main.exists ? main.data() : {}));
                 s.failed = failed.docs.map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()));
                 /** @type {Record<string, *>} */
                 const byId = {};
@@ -104,6 +110,40 @@
                 s.notice = {text: 'Could not load the settings. Refresh the page.', bad: true};
             }
             s.loading = false;
+            draw();
+        }
+
+        /**
+         * The settings as the form shows them.
+         * @param {{autoFileLimitCents: number, jevConfidence: number, historyMin: number}} c
+         */
+        function autoForm(c) {
+            const dollars = c.autoFileLimitCents / 100;
+            return {
+                limitDollars: Number.isInteger(dollars) ? String(dollars) : dollars.toFixed(2),
+                confidencePercent: String(Math.round(c.jevConfidence * 1000) / 10),
+                historyMin: String(c.historyMin),
+            };
+        }
+
+        async function saveAuto() {
+            const checked = Cat.settingsPatch(s.auto);
+            if (!checked.ok) {
+                s.autoNotice = {text: checked.error, bad: true};
+                draw();
+                return;
+            }
+            s.busy = 'auto';
+            s.autoNotice = null;
+            draw();
+            try {
+                await opts.db.collection('finance_settings').doc('main').set(checked.patch, {merge: true});
+                s.auto = autoForm(checked.patch);
+                s.autoNotice = {text: 'Saved. The next charges that come in follow these.'};
+            } catch (err) {
+                s.autoNotice = {text: 'Could not save. Try again.', bad: true};
+            }
+            s.busy = '';
             draw();
         }
 
@@ -180,7 +220,8 @@
             const st = s.status;
             const view = Q.connectionView(st);
             const result = st.lastSyncResult || null;
-            const look = result && result.needsLook ? ` · ${result.needsLook} need${result.needsLook === 1 ? 's' : ''} a look` : '';
+            const filed = result && result.autoFiled ? ` · ${result.autoFiled} filed by themselves` : '';
+            const look = filed + (result && result.needsLook ? ` · ${result.needsLook} need${result.needsLook === 1 ? 's' : ''} a look` : '');
             return `
                 <div class="qb-head">
                     <span class="qb-mark" aria-hidden="true">${icon('account_balance')}</span>
@@ -260,6 +301,43 @@
                 </section>`;
         }
 
+        /** @param {{text: string, bad?: boolean}} n */
+        function notice(n) {
+            return `<div class="m-notice${n.bad ? ' m-notice--error' : ' m-notice--info'}" role="status">${icon(n.bad ? 'error' : 'check_circle')}<div class="m-notice__body"><p class="m-notice__text">${esc(n.text)}</p></div></div>`;
+        }
+
+        function drawAuto() {
+            const a = s.auto;
+            const n = s.autoNotice;
+            return `
+                <section class="m-section qb-section">
+                    <h2 class="m-section__title">Filing charges by themselves</h2>
+                    <div class="m-card qb-card">
+                        <p class="qb-hint">A charge whose QuickBooks account matches no budget line is filed for you when
+                            the vendor's last charges all went to one line, or when Jev is sure enough. Anything over the
+                            limit always waits in <b>Needs a look</b> for you, with a pick ready to accept.</p>
+                        <div class="cat-fields">
+                            <label class="m-field">
+                                <span class="m-label">Never file by itself over</span>
+                                <span class="cat-affix"><span aria-hidden="true">$</span><input class="m-input" inputmode="decimal" data-auto="limitDollars" value="${esc(a.limitDollars)}" /></span>
+                            </label>
+                            <label class="m-field">
+                                <span class="m-label">Jev files when at least</span>
+                                <span class="cat-affix"><input class="m-input" inputmode="decimal" data-auto="confidencePercent" value="${esc(a.confidencePercent)}" /><span aria-hidden="true">% sure</span></span>
+                            </label>
+                            <label class="m-field">
+                                <span class="m-label">A habit is the vendor's last</span>
+                                <span class="cat-affix"><input class="m-input" inputmode="numeric" data-auto="historyMin" value="${esc(a.historyMin)}" /><span aria-hidden="true">charges</span></span>
+                            </label>
+                        </div>
+                        ${n ? notice(n) : ''}
+                        <div class="qb-acts">
+                            <button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="save-auto" ${s.busy ? 'disabled' : ''}>${s.busy === 'auto' ? '<span class="m-spinner"></span> Saving…' : 'Save'}</button>
+                        </div>
+                    </div>
+                </section>`;
+        }
+
         function draw() {
             if (s.loading) {
                 root.innerHTML = '<div class="m-loading"><span class="m-spinner m-spinner--lg"></span></div>';
@@ -268,12 +346,13 @@
             const connected = s.status && s.status.state === 'connected';
             root.innerHTML = `
                 <div class="qb-page">
-                    ${s.notice ? `<div class="m-notice${s.notice.bad ? ' m-notice--error' : ' m-notice--info'}" role="status">${icon(s.notice.bad ? 'error' : 'check_circle')}<div class="m-notice__body"><p class="m-notice__text">${esc(s.notice.text)}</p></div></div>` : ''}
+                    ${s.notice ? notice(s.notice) : ''}
                     <section class="m-section qb-section">
                         <h2 class="m-section__title">Connected accounts</h2>
                         <div class="m-card qb-card">${connected ? drawConnected() : drawNotConnected()}</div>
                     </section>
                     ${drawFailed()}
+                    ${drawAuto()}
                 </div>`;
         }
 
@@ -287,10 +366,13 @@
             else if (act === 'cancel') { s.confirming = false; draw(); }
             else if (act === 'disconnect') disconnect();
             else if (act === 'retry') retry(String(btn.getAttribute('data-row')));
+            else if (act === 'save-auto') saveAuto();
         });
         root.addEventListener('change', (ev) => {
             const input = /** @type {HTMLInputElement} */ (ev.target);
             if (input.getAttribute('data-field') === 'since') s.since = input.value;
+            const auto = /** @type {?('limitDollars' | 'confidencePercent' | 'historyMin')} */ (input.getAttribute('data-auto'));
+            if (auto) s.auto[auto] = input.value;
         });
 
         const params = new URLSearchParams(location.search);

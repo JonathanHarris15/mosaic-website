@@ -33,3 +33,12 @@
     .qb-card { padding: 16px; }
 }
 .qb-failed .m-row__sub, .qb-failed .m-row__title { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* Filing charges by themselves (MOS-32). */
+.cat-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); }
+.cat-affix { display: flex; align-items: center; gap: 6px; color: var(--on-surface-variant); }
+.cat-affix .m-input { width: 100%; min-width: 0; }
+.cat-affix > span { white-space: nowrap; }
+@media (max-width: 640px) {
+    .cat-fields { grid-template-columns: 1fr; }
+}
