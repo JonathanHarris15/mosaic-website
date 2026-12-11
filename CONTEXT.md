@@ -1407,7 +1407,7 @@ Money moved from one [[Fund]] to another on a date, with a note. Never a [[Ledge
 _Avoid_: allocation, designation, journal entry, schedule (that word is for a [[Scheduled payment]])
 
 **Ledger**:
-Every movement of money, one row each, in date order: gifts, registrations, spending, bank deposits and adjustments. Each row has a date, a who, a [[Budget line]], a [[Fund]], where it came from (check, cash, Stripe, QuickBooks) and gross, fee and net in whole cents. **Every report, total and statement is a filter and a sum over it**, leaving out rows marked [[Imported history]]; nothing keeps a running total beside it.
+Every movement of money, one row each, in date order: gifts, registrations, spending, bank deposits and adjustments. Each row has a date, a who, a [[Budget line]], a [[Fund]], where it came from (check, cash, Stripe, QuickBooks) and gross, fee and net in whole cents. **Every report, total and statement is a filter and a sum over it**, leaving out rows marked [[Imported history]]; nothing keeps a running total beside it. A line's sum is gross (what was given or spent); a fund's balance moves by net (what reached the bank). A line someone picked themselves is **changed by hand**: it is never [[Re-file]]d, and a QuickBooks row's new line is sent back to QuickBooks.
 _Avoid_: transactions, register, journal
 
 **Giver**:
@@ -1432,7 +1432,7 @@ _Avoid_: recategorize, reclassify
 Folding a duplicate [[Giver]] into the one that stays. Every gift moves and is [[Re-file]]d by its own date; the one that stays keeps its name and gains the other's People and any missing email or address. The merged Giver is kept, pointing at the one that stays, so a later email match still finds it.
 
 **Checks & cash**:
-The screen where gifts that came in by hand are entered: giver, amount, check number, check date, received date, fund. Cash may be anonymous; nothing else may.
+The screen where gifts that came in by hand are entered: giver, amount, check number, check date, received date, fund. Cash may be anonymous; nothing else may. A gift is dated, and its [[Member gift]] question asked, on the day it was **received**, not the date on the check. Anonymous cash lands on the line for Member gifts unless the treasurer picks another. An entry can be fixed or deleted until it is linked to a [[Bank deposit]]; after that only its line and fund change, until it is unlinked.
 
 **Undeposited**:
 Checks and cash entered but not yet linked to a [[Bank deposit]], grouped by received date. The treasurer's to-do list.
