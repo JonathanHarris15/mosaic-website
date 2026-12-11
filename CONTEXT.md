@@ -1469,7 +1469,7 @@ _Avoid_: bill, subscription, recurring expense
 A frozen copy of a budget report the treasurer publishes for members. Staff see [[Live totals]]; members see only published copies, which later changes never alter. Opened by `finance.member_report`.
 
 **Year-end statement**:
-The PDF letter for one [[Giver]] listing that year's gifts and total, for taxes. Downloaded, never sent by Mosaic Manager. Anonymous cash, registrations and imported history are not on it.
+The PDF letter for one [[Giver]] listing that **calendar** year's gifts and total, for taxes, even when the financial year starts in another month. Downloaded, never sent by Mosaic Manager. Anonymous cash, registrations and imported history are not on it. The amount is gross: what the giver gave. Its words are the church's own letter, kept once and filled in for each Giver. A statement **needs a correction** when a gift on it is added, removed, or changes date, amount or fund after it was made; making it again clears that.
 _Avoid_: receipt (Stripe sends a receipt per gift), tax letter
 
 ## Environments

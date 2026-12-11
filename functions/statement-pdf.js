@@ -30,13 +30,13 @@ const INK = rgb(0.1, 0.1, 0.12);
 
 /**
  * @param {*} font a pdf-lib font
- * @return {function(string): string} text the font can draw
+ * @return {Function} given text, the text the font can draw
  */
 function drawable(font) {
   const known = new Set(font.getCharacterSet());
-  return (text) => Array.from(String(text), (ch) => {
+  return (/** @type {string} */ text) => Array.from(String(text), (ch) => {
     if (known.has(/** @type {number} */ (ch.codePointAt(0)))) return ch;
-    const plain = ch.normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const plain = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     if (plain && Array.from(plain).every((c) =>
       known.has(/** @type {number} */ (c.codePointAt(0))))) return plain;
     if (/[‘’]/.test(ch)) return "'";

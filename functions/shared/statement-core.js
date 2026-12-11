@@ -103,8 +103,8 @@
     /**
      * One statement per Giver with a gift in the calendar year, by name.
      * @param {number} year
-     * @param {Giver[]} givers
-     * @param {Row[]} rows Ledger rows (any range; this keeps the year's)
+     * @param {Array<*>} givers Givers (Giver)
+     * @param {Array<*>} rows Ledger rows (Row; any range, this keeps the year's)
      * @return {Statement[]}
      */
     function statements(year, givers, rows) {
@@ -177,13 +177,14 @@
      * The Statements list for a year: each giver with gifts, and each giver a
      * statement was made for, with its state, by name.
      * @param {Statement[]} models
-     * @param {StatementRecord[]} records
+     * @param {Array<*>} records StatementRecords
      * @return {Array<{giverId: string, name: string, totalCents: number, gifts: number, state: State, statement: ?Statement, record: ?StatementRecord}>}
      */
     function yearList(models, records) {
         /** @type {Record<string, StatementRecord>} */
         const recs = {};
         for (const r of records) if (r.giverId) recs[r.giverId] = r;
+        /** @type {Array<{giverId: string, name: string, totalCents: number, gifts: number, state: State, statement: ?Statement, record: ?StatementRecord}>} */
         const out = models.map((m) => ({
             giverId: m.giverId, name: m.name, totalCents: m.totalCents, gifts: m.gifts.length,
             state: stateOf(recs[m.giverId] || null, m), statement: m, record: recs[m.giverId] || null,

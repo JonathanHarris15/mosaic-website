@@ -49,12 +49,12 @@ function fakeFiles() {
 
 const NOW = () => new Date('2028-01-12T15:00:00Z');
 /** @param {*} db @param {*} files @param {*} data @param {*} [uid] */
-const call = (db, files, data, uid) => financeStatements({db, files, now: NOW}, {uid: uid || 'u1'}, data);
+const call = (db, files, data, uid) => financeStatements(/** @type {*} */ ({db, files, now: NOW}), {uid: uid || 'u1'}, data);
 
 test('only finance.full may call it', async () => {
     const db = church();
     const files = fakeFiles();
-    await assert.rejects(financeStatements({db, files}, null, {action: 'generate', year: 2027}), {code: 'unauthenticated'});
+    await assert.rejects(financeStatements(/** @type {*} */ ({db, files}), null, {action: 'generate', year: 2027}), {code: 'unauthenticated'});
     await assert.rejects(call(db, files, {action: 'generate', year: 2027}, 'u2'), {code: 'permission-denied'});
     await assert.rejects(call(db, files, {action: 'post'}), {code: 'invalid-argument'});
     await assert.rejects(call(db, files, {action: 'generate', year: 'last'}), {code: 'invalid-argument'});
@@ -66,7 +66,7 @@ test('generate: one PDF for each giver with a gift that year, and none for anyon
     const reply = await call(db, files, {action: 'generate', year: 2027});
     assert.deepEqual(reply, {made: 2, removed: 0});
     assert.deepEqual([...files.kept.keys()].sort(), [pdfPath(2027, 'gAda'), pdfPath(2027, 'gReyes')]);
-    assert.equal(files.kept.get(pdfPath(2027, 'gAda')).type, 'application/pdf');
+    assert.equal(/** @type {*} */ (files.kept.get(pdfPath(2027, 'gAda'))).type, 'application/pdf');
     const rec = db.store.get('finance_statements/2027_gReyes');
     assert.equal(rec.year, 2027);
     assert.equal(rec.totalCents, 55000);
@@ -79,7 +79,7 @@ test('the PDF has every gift by date, the total, the IRS line and the letter\'s 
     const db = church();
     const files = fakeFiles();
     await call(db, files, {action: 'generate', year: 2027});
-    const text = pdfText(files.kept.get(pdfPath(2027, 'gReyes')).bytes);
+    const text = pdfText(/** @type {*} */ (files.kept.get(pdfPath(2027, 'gReyes'))).bytes);
     const all = text.join('\n');
     assert.equal(text[0], 'Tom & Mary Reyes');
     assert.equal(text[1], '14 Elm Court');
@@ -151,7 +151,7 @@ test('zip: every kept statement in one file, named for the giver', async () => {
     const reply = await call(db, files, {action: 'zip', year: 2027});
     assert.equal(reply.count, 2);
     assert.equal(reply.fileName, '2027 Giving Statements.zip');
-    const zip = Buffer.from(files.kept.get(reply.path).bytes);
+    const zip = Buffer.from(/** @type {*} */ (files.kept.get(reply.path)).bytes);
     // Read the central directory back: names, sizes and checksums.
     const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
     assert.equal(zip.readUInt16LE(end + 10), 2);

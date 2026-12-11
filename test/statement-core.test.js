@@ -6,6 +6,10 @@ const assert = require('node:assert/strict');
 
 const Statement = require('../public/statement-core.js');
 
+/** The letter's blocks, loosely typed for reading back. @return {Array<*>} */
+const letterOf = (/** @type {*} */ t, /** @type {*} */ s, /** @type {*} */ ctx) => Statement.letter(t, s, ctx);
+
+/** @type {Array<*>} */
 const GIVERS = [
     {id: 'gReyes', kind: 'couple', name: 'Tom & Mary Reyes', address: '14 Elm Court\nBryan, TX 77801', mergedInto: null},
     {id: 'gAda', kind: 'person', name: 'Ada Lindqvist', address: '', mergedInto: null},
@@ -16,6 +20,7 @@ const GIVERS = [
 /** @param {Partial<*>} r */
 const gift = (r) => Object.assign({direction: 'in', kind: 'gift', source: 'check', fundId: 'general', imported: false, feeCents: 0}, r);
 
+/** @type {Array<*>} */
 const ROWS = [
     gift({id: 'r1', giverId: 'gReyes', date: '2027-03-07', grossCents: 25000}),
     gift({id: 'r2', giverId: 'gReyes', date: '2027-01-10', grossCents: 25000}),
@@ -130,7 +135,7 @@ test('a template needs the gift list and the giver\'s name; anything else is a w
 
 test('the letter fills every placeholder and puts the gift list where {gifts} stands', () => {
     const [, reyes] = Statement.statements(2027, GIVERS, ROWS);
-    const blocks = Statement.letter(Statement.DEFAULT_TEMPLATE, reyes, CTX);
+    const blocks = letterOf(Statement.DEFAULT_TEMPLATE, reyes, CTX);
     const text = blocks.filter((b) => b.kind === 'text').map((b) => b.lines.join('\n')).join('\n\n');
     assert.match(text, /^Tom & Mary Reyes\n14 Elm Court\nBryan, TX 77801\nNotice: For Tax Purposes/);
     assert.match(text, /Your gifts to Grace Hill Church throughout 2027 are gratefully acknowledged\./);
@@ -150,19 +155,19 @@ test('the letter fills every placeholder and puts the gift list where {gifts} st
 
 test('with every gift in General the list is just date and amount, like the old letters', () => {
     const [ada] = Statement.statements(2027, GIVERS, ROWS);
-    const table = Statement.letter(Statement.DEFAULT_TEMPLATE, ada, CTX).find((b) => b.kind === 'gifts');
+    const table = letterOf(Statement.DEFAULT_TEMPLATE, ada, CTX).find((b) => b.kind === 'gifts');
     assert.equal(table.showFund, false);
 });
 
 test('a giver with no address: the address lines drop out instead of leaving a gap', () => {
     const [ada] = Statement.statements(2027, GIVERS, ROWS);
-    const first = Statement.letter(Statement.DEFAULT_TEMPLATE, ada, CTX)[0];
+    const first = letterOf(Statement.DEFAULT_TEMPLATE, ada, CTX)[0];
     assert.deepEqual(first.lines, ['Ada Lindqvist', 'Notice: For Tax Purposes']);
 });
 
 test('{date} is the day the letter is made, written out', () => {
     const [ada] = Statement.statements(2027, GIVERS, ROWS);
-    const blocks = Statement.letter({body: '{date}\n\n{name}\n\n{gifts}'}, ada, CTX);
+    const blocks = letterOf({body: '{date}\n\n{name}\n\n{gifts}'}, ada, CTX);
     assert.deepEqual(blocks[0].lines, ['January 12, 2028']);
 });
 

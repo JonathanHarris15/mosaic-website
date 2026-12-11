@@ -40,11 +40,11 @@ const LOGO_MAX_BYTES = 1024 * 1024;
 
 /**
  * @typedef {{
- *   save: function(string, Uint8Array, string): Promise<void>,
- *   read: function(string): Promise<?Uint8Array>,
- *   remove: function(string): Promise<void>,
+ *   save: (path: string, bytes: Uint8Array, type: string) => Promise<*>,
+ *   read: (path: string) => Promise<?Uint8Array>,
+ *   remove: (path: string) => Promise<*>,
  * }} Files
- * @typedef {{db: *, files: Files, now?: function(): Date}} Deps
+ * @typedef {{db: *, files: Files, now?: () => Date}} Deps
  */
 
 /**
@@ -181,7 +181,7 @@ function draftTemplate(t, saved) {
   return draft;
 }
 
-/** @type {Record<string, function(Deps, *, string): Promise<*>>} */
+/** @type {Record<string, (deps: Deps, data: *, uid: string) => Promise<*>>} */
 const ACTIONS = {
   async preview(deps, data) {
     const year = yearOf(data.year);
@@ -321,4 +321,4 @@ async function financeStatements(deps, authCtx, data) {
   return ACTIONS[name](deps, data || {}, authCtx.uid);
 }
 
-module.exports = {financeStatements, pdfPath, zipPath, LOGO_PATH};
+module.exports = {financeStatements, pdfPath};

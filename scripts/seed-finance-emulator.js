@@ -181,6 +181,56 @@ async function seedLedger(db) {
     }
 }
 
+/**
+ * Year-end statements (MOS-34), as they might stand in December: the letter
+ * saved, the year's statements made on Dec 10, then a check for Dov
+ * entered after (so his needs a corrected one), and Nell's never made. A
+ * registration and monthly gifts make the list look like a real year.
+ * @param {any} db
+ * @param {any} admin
+ */
+async function seedStatements(db, admin) {
+    const Statement = require('../public/statement-core.js');
+    const year = 2026;
+    const base = {direction: 'in', source: 'check', kind: 'gift', lineByHand: false, feeCents: 0,
+        depositId: 'seed-history', needsLook: false, imported: false};
+    for (let m = 2; m <= 11; m++) {
+        const date = `${year}-${String(m).padStart(2, '0')}-0${(m % 3) + 2}`;
+        if (m === 7) continue;
+        await db.collection('finance_ledger').doc(`seed-st-okafor-${m}`).set(Object.assign({}, base, {
+            date, giverId: 'g-okafor', who: 'Ben & Cleo Okafor', lineId: 'l6100', lineReason: 'Seed',
+            fundId: 'general', grossCents: 50000, netCents: 50000, receivedDate: date}));
+    }
+    await db.collection('finance_ledger').doc('seed-st-varga-online').set(Object.assign({}, base, {
+        date: `${year}-12-02`, source: 'stripe', giverId: 'g-varga', who: 'Ruth & Sol Varga', lineId: 'l6230',
+        lineReason: 'Seed', fundId: 'fund-benevolence', grossCents: 10000, feeCents: 320, netCents: 9680}));
+    await db.collection('finance_ledger').doc('seed-st-registration').set(Object.assign({}, base, {
+        date: `${year}-06-02`, source: 'stripe', kind: 'registration', giverId: 'g-varga', who: 'Ruth & Sol Varga',
+        lineId: 'l6500', lineReason: 'Retreat registration', fundId: 'general', grossCents: 8500, netCents: 8200}));
+    await db.collection('finance_settings').doc('statementTemplate').set({
+        body: Statement.DEFAULT_TEMPLATE.body,
+        church: 'Grace Hill Church',
+        churchAddress: '200 Main Street\nSpringfield, TX 77000',
+        logo: null,
+    });
+    // Made before Dov's check came in, so a second run of this seed still
+    // leaves his statement needing a correction.
+    await db.collection('finance_ledger').doc('seed-st-dov-late').delete();
+    const docs = async (/** @type {string} */ name) => (await db.collection(name).get()).docs
+        .map((/** @type {any} */ d) => Object.assign({id: d.id}, d.data()));
+    const models = Statement.statements(year, await docs('finance_givers'), await docs('finance_ledger'));
+    const made = admin.firestore.Timestamp.fromDate(new Date('2026-12-10T16:00:00Z'));
+    for (const s of models) {
+        if (s.giverId === 'g-nell') continue;
+        await db.collection('finance_statements').doc(`${year}_${s.giverId}`).set(Object.assign(Statement.record(s), {
+            year, path: `finance/statements/${year}/${s.giverId}.pdf`, fileName: Statement.fileName(s, year),
+            generatedAt: made, generatedBy: 'seed-finance-treasurer'}));
+    }
+    await db.collection('finance_ledger').doc('seed-st-dov-late').set(Object.assign({}, base, {
+        date: `${year}-12-06`, giverId: 'g-dov', who: 'Dov Marsh', lineId: 'l6290', lineReason: 'Seed',
+        fundId: 'general', grossCents: 25000, netCents: 25000, receivedDate: `${year}-12-06`}));
+}
+
 async function main() {
     if (!process.env.FIRESTORE_EMULATOR_HOST ||
         !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
@@ -209,6 +259,7 @@ async function main() {
     await seedGiving(db, admin);
     await seedBooks(db);
     await seedLedger(db);
+    await seedStatements(db, admin);
 
     console.log('Seeded Finance emulator accounts (password ' + PASSWORD + '):');
     ACCOUNTS.forEach((a) => console.log(`  ${a.who}@mosaic.emulator.test`));
