@@ -110,6 +110,8 @@ describe('one line', () => {
         const p = Core.projectLine(rows, { today: '2027-01-31', startMonth: JAN, historyStart: '2026-01-01' });
         assert.equal(p.method, 'seasonal');
         assert.equal(p.projectedFullYear, 5000 + 98000);
+        assert.equal(p.basis.added, true);
+        assert.match(Core.basisWords(p), /reached only 2% .* adds the \$980 that came later/);
     });
 
     test('a full prior year with nothing on the line projects straight-line', () => {
@@ -134,6 +136,20 @@ describe('one line', () => {
         assert.equal(p.method, null);
         assert.equal(p.projectedFullYear, null);
         assert.equal(p.lastYearActual, null);
+    });
+
+    test('a revenue line projects the same way: giving that comes heavy in December', () => {
+        const by = Core.lineAmounts(
+            [{ id: 'rv', number: 6100, name: 'Membership Giving', parentId: null, kind: 'revenue', retired: false }],
+            [
+                { id: 'a', lineId: 'rv', date: '2026-06-14', direction: 'in', grossCents: 300000, kind: 'gift' },
+                { id: 'b', lineId: 'rv', date: '2026-12-14', direction: 'in', grossCents: 700000, kind: 'gift' },
+                { id: 'c', lineId: 'rv', date: '2027-06-14', direction: 'in', grossCents: 360000, kind: 'gift' },
+            ]);
+        const p = Core.projectLine(by.rv, { today: '2027-06-30', startMonth: JAN, historyStart: '2026-01-01' });
+        assert.equal(p.method, 'seasonal');
+        assert.equal(p.lastYearActual, 1000000);
+        assert.equal(p.projectedFullYear, 1200000, '30% by June last year, $3,600 so far');
     });
 
     test('says when imported history fed it', () => {
@@ -211,9 +227,8 @@ describe('every line', () => {
         assert.equal(all.lastYear, 2026);
         assert.equal(all.historyStart, '2026-02-01');
         const p = all.lines;
-        // History starts Feb 1 2026, after FY2026 began: no full year, so
-        // straight-line and no actual for anyone.
-        assert.equal(all.lastYearFull, false);
+        // History starts Feb 1 2026, after FY2026's first month: no full
+        // year, so straight-line and no actual for anyone.
         assert.equal(p.venue.method, 'straight');
         assert.equal(p.venue.lastYearActual, null);
         assert.equal(p.fac.lastYearActual, null, 'a parent of lines with no actual has none');
@@ -224,7 +239,6 @@ describe('every line', () => {
             { id: 'old', lineId: 'give', date: '2025-12-01', direction: 'in', grossCents: 1 },
         ], { today: '2027-06-30', startMonth: JAN });
         const p = all.lines;
-        assert.equal(all.lastYearFull, true);
         assert.equal(p.venue.projectedFullYear, 220000);
         assert.equal(p.office.method, 'straight');
         assert.equal(p.quiet.projectedFullYear, null, 'nothing ever: no projection');
@@ -242,7 +256,7 @@ describe('every line', () => {
     test('the earliest date the books hold can be given, when only recent rows are passed', () => {
         const all = Core.projectAll(LINES, ROWS, [], { today: '2027-06-30', startMonth: JAN, historyStart: '2024-03-01' });
         assert.equal(all.historyStart, '2024-03-01');
-        assert.equal(all.lastYearFull, true);
+        assert.equal(all.lines.venue.method, 'seasonal');
     });
 
     test('never answers with a budget: the projection has no amounts or quarters', () => {

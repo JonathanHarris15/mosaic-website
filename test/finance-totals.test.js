@@ -201,7 +201,7 @@ test('an elder gets each line\'s projection, parents summed, under its own key',
     const p = reply.projections;
     assert.equal(p.thisYear, 2027);
     assert.equal(p.lastYear, 2026);
-    assert.equal(p.lastYearFull, true, 'the books go back to 2025');
+    assert.equal(p.historyStart, '2025-06-01', 'the books go back to 2025');
     assert.equal(p.lines.a2110.method, 'seasonal');
     assert.equal(p.lines.a2110.lastYearActual, 1000000);
     assert.equal(p.lines.a2110.projectedFullYear, 1200000);

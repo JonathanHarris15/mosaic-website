@@ -35,7 +35,7 @@
     /** @typedef {{parentId: ?string, kind: ?string}} Adding */
     /** @typedef {{id: string, draft: Array<?number>}} Split */
     /** @typedef {{thisYear: number, lastYearActual: ?number, projectedFullYear: ?number, method: ?string, basis: *}} LineProjection */
-    /** @typedef {{thisYear: number, lastYear: number, historyStart: ?string, lastYearFull: boolean, lines: Record<string, LineProjection>}} Projections */
+    /** @typedef {{thisYear: number, lastYear: number, historyStart: ?string, lines: Record<string, LineProjection>}} Projections */
 
     const SECTIONS = Core.KINDS.map((/** @type {string} */ kind) => ({ kind, title: Core.KIND_LABELS[kind] }));
     const sectionTitle = (/** @type {?string} */ kind) => (kind && Core.KIND_LABELS[kind]) || '';
@@ -129,10 +129,11 @@
                     // still comes from the server, and the tab works without it.
                     const [data, totals] = await Promise.all([
                         Store.loadAll(opts.db),
-                        call ? call({}).catch(() => null) : null,
+                        call ? call({}).catch((/** @type {*} */ err) => { console.warn(err); return null; }) : null,
                     ]);
                     s.data = data;
                     s.proj = totals ? totals.data.projections || null : null;
+                    if (!totals) console.warn('Budget projection unavailable: financeTotals failed.');
                 } else {
                     const res = await call(year != null ? { year } : {});
                     s.data = fromTotals(res.data);
@@ -266,7 +267,6 @@
         const dollars = (/** @type {number} */ cents) => Core.formatMoney(Math.round(cents / 100) * 100);
         /** @param {?number} cents */
         const projMoney = (cents) => (cents == null ? '<span class="budget-proj__none">—</span>' : esc(dollars(cents)));
-        const methodName = (/** @type {?string} */ m) => ({ straight: 'Straight-line', seasonal: 'Seasonal', sum: 'Sum of lines under it' })[m || ''] || 'No projection';
 
         function colHead() {
             const p = /** @type {Projections} */ (s.proj);
@@ -279,7 +279,7 @@
         function projCells(id) {
             const p = /** @type {Projections} */ (s.proj).lines[id];
             if (!p) return '<span class="budget-proj"></span><span class="budget-proj"></span>';
-            const hover = esc(`${methodName(p.method)}. ${Projection.basisWords(p)}`);
+            const hover = esc(Projection.basisWords(p));
             return `<span class="budget-proj" title="FY${p.thisYear - 1} actual">${projMoney(p.lastYearActual)}</span>
                 <span class="budget-proj" title="${hover}">${projMoney(p.projectedFullYear)}</span>`;
         }
@@ -291,13 +291,13 @@
             if (!p) return '';
             const actual = p.lastYearActual == null
                 ? `<span class="budget-guide__none">${all.historyStart ? `History starts ${shortDate(all.historyStart)}` : 'No history yet'}</span>`
-                : esc(Core.formatMoney(p.lastYearActual));
+                : esc(dollars(p.lastYearActual));
             return `<div class="budget-guide">
                 <div class="budget-guide__head">${icon('insights')}To help you decide<span>Advice only. It never fills in a budget.</span></div>
                 <div class="budget-guide__nums">
                     <div><span>FY${all.lastYear} actual</span><b>${actual}</b></div>
                     <div><span>FY${all.thisYear} projected</span><b>${p.projectedFullYear == null ? '<span class="budget-guide__none">—</span>' : esc(dollars(p.projectedFullYear))}</b>
-                        ${p.method ? `<small>${methodName(p.method)}</small>` : ''}</div></div>
+                        ${p.method ? `<small>${Projection.METHOD_LABELS[p.method]}</small>` : ''}</div></div>
                 <p class="budget-hint">${esc(Projection.basisWords(p))}</p></div>`;
         }
 
@@ -374,7 +374,7 @@
             } else {
                 html += `<div class="budget-computed">FY${s.year} budget <b>${Core.formatMoney(sums[l.id] || 0)}</b></div>`;
             }
-            if (s.proj) html += guide(l);
+            if (showProjections()) html += guide(l);
             if (s.year != null) html += s.split && s.split.id === l.id ? splitEditor(l) : quarters(l, bottom);
             if (canEdit) html += actions(l, bottom);
             return html;

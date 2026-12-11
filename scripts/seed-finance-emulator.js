@@ -246,18 +246,26 @@ async function seedBooks(db) {
  * @param {any} db
  */
 async function seedHistory(db) {
+    // Relative to today, so the projection has a "so far" whenever this runs:
+    // nothing dated after today, and the last two months come from the
+    // QuickBooks connection rather than the import.
+    const now = new Date();
+    const iso = (/** @type {Date} */ d) => d.toISOString().slice(0, 10);
+    const today = iso(now);
+    const importedBefore = iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)));
+    const thisYear = now.getUTCFullYear();
     /** @param {string} date @param {string} lineId @param {number} cents */
     const charge = (date, lineId, cents) => ({date, lineId, direction: 'out', kind: 'spending',
         source: 'quickbooks', who: 'Seed vendor', grossCents: cents, feeCents: 0, netCents: cents});
-    /** @type {Record<string, [string, number][]>} */
-    const monthly = {l1100: [['2025', 420000], ['2026', 435000]], l2110: [['2025', 110000], ['2026', 115000]]};
+    /** @type {Record<string, [number, number][]>} */
+    const monthly = {l1100: [[thisYear - 1, 420000], [thisYear, 435000]], l2110: [[thisYear - 1, 110000], [thisYear, 115000]]};
     let n = 0;
     for (const [lineId, years] of Object.entries(monthly)) {
         for (const [year, cents] of years) {
             for (let m = 1; m <= 12; m++) {
                 const date = `${year}-${String(m).padStart(2, '0')}-05`;
-                if (date > '2026-12-11') continue;
-                const imported = date < '2026-10-01';
+                if (date > today) continue;
+                const imported = date < importedBefore;
                 const id = `qb_Purchase_seed${++n}_1`;
                 await db.collection(imported ? 'finance_import_spending' : 'finance_ledger').doc(id)
                     .set(Object.assign(charge(date, lineId, cents), imported ? {imported: true} : {needsLook: false, lineByHand: false}));
@@ -266,21 +274,24 @@ async function seedHistory(db) {
     }
     // Uneven lines: hospitality spends at Christmas and Easter; supplies in August.
     const odd = [
-        ['2025-04-10', 'l3100', 60000], ['2025-12-12', 'l3100', 140000],
-        ['2026-04-02', 'l3100', 75000],
-        ['2025-08-20', 'l2120', 52000], ['2026-08-18', 'l2120', 61000], ['2026-11-03', 'l2120', 9000],
+        [thisYear - 1, '04-10', 'l3100', 60000], [thisYear - 1, '12-12', 'l3100', 140000],
+        [thisYear, '04-02', 'l3100', 75000],
+        [thisYear - 1, '08-20', 'l2120', 52000], [thisYear, '08-18', 'l2120', 61000], [thisYear, '11-03', 'l2120', 9000],
     ];
-    for (const [date, lineId, cents] of /** @type {Array<[string, string, number]>} */ (odd)) {
-        const imported = date < '2026-10-01';
+    for (const [year, day, lineId, cents] of /** @type {Array<[number, string, string, number]>} */ (odd)) {
+        const date = `${year}-${day}`;
+        if (date > today) continue;
+        const imported = date < importedBefore;
         await db.collection(imported ? 'finance_import_spending' : 'finance_ledger').doc(`qb_Purchase_seed${++n}_1`)
             .set(Object.assign(charge(date, lineId, cents), imported ? {imported: true} : {needsLook: false, lineByHand: false}));
     }
     // Planning Center gift history, imported (read-only, never in reports):
-    // FY2025, and FY2026 through November, with December the big month.
-    for (const year of [2025, 2026]) {
-        for (let m = 1; m <= (year === 2026 ? 11 : 12); m++) {
+    // last year and this year so far, with December the big month.
+    for (const year of [thisYear - 1, thisYear]) {
+        for (let m = 1; m <= 12; m++) {
             const date = `${year}-${String(m).padStart(2, '0')}-14`;
-            const cents = (m === 12 ? 1100000 : 560000) + (year === 2026 ? 40000 : 0);
+            if (date > today) continue;
+            const cents = (m === 12 ? 1100000 : 560000) + (year === thisYear ? 40000 : 0);
             await db.collection('finance_ledger').doc(`pc_seed_${year}_${m}`).set({
                 date, direction: 'in', source: 'planning_center', kind: 'gift', imported: true,
                 giverId: null, who: 'Imported giving', lineId: 'l6100', fundId: 'general',

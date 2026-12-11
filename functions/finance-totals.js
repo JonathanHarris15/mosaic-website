@@ -48,7 +48,7 @@ const IMPORTED_SPENDING = "finance_import_spending";
 
 /**
  * @typedef {{thisYear: number, lastYear: number, historyStart: ?string,
- *   lastYearFull: boolean, lines: Record<string, *>}} Projections
+ *   lines: Record<string, *>}} Projections
  */
 
 /**
