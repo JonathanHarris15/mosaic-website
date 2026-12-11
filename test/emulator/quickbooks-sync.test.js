@@ -240,6 +240,19 @@ suite('MOS-28: QuickBooks connection', () => {
         assert.equal((await status()).lastSyncError, null);
     });
 
+    test('a charge from a Scheduled payment\'s vendor marks its date paid (MOS-36)', async () => {
+        await db.doc('finance_scheduled/s-paper').set({
+            payee: 'Paper Planet', vendorKey: 'paper planet', cents: 5000, lineId: 'l1100',
+            rule: {day: 1}, method: 'autopay', payLink: '', note: '', start: '2027-01-01', end: null,
+        });
+        await connect();
+        const result = await QB.sync(deps, {});
+        assert.equal(result.scheduledPaid, 1);
+        const mark = (await db.doc('finance_scheduled_marks/s-paper_2027-02-01').get()).data();
+        assert.deepEqual(mark, {scheduledId: 's-paper', date: '2027-02-01', state: 'paid', by: 'quickbooks', rowId: 'qb_Purchase_101_1'});
+        assert.equal((await QB.sync(deps, {})).scheduledPaid, 0, 'a second sync marks nothing twice');
+    });
+
     test('Disconnect revokes at Intuit, stops syncs and keeps the rows; Connect works again', async () => {
         await connect();
         await QB.sync(deps, {});
