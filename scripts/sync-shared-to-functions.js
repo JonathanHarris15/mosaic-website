@@ -107,6 +107,10 @@ const MODULES = [
     // the daily job and the totals door must agree with the Budget tab to the
     // cent and to the day.
     'funds-core.js',
+    // MOS-27. What a check or cash entry needs and the row it makes, what may
+    // change, and the actuals the totals door sums: the callable and the
+    // Ledger tab must agree. Requires funds-core.js, so it comes after it.
+    'ledger-core.js',
     // MS-278. The MCP writes on a Shepherding Profile — a note, a status, a
     // tag, a document — and the rule from MS-262 holds: every tool delegates,
     // and it delegates to THE SAME code the page calls. These four carry the
