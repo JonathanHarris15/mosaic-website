@@ -64,6 +64,8 @@
     const MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
     const isDate = (/** @type {*} */ d) => typeof d === 'string' && DATE_RE.test(d);
+    /** A Bank deposit row: the bank's own line, never revenue or a fund's money. */
+    const isDeposit = (/** @type {{kind?: string}} */ r) => r.kind === 'deposit';
     const filled = (/** @type {*} */ s) => String(s == null ? '' : s).trim() !== '';
 
     /** @param {string} day @return {string} "Jan 10" */
@@ -154,7 +156,7 @@
      * @param {Row} row
      */
     function mayRelabel(row) {
-        return row.kind !== 'deposit';
+        return !isDeposit(row);
     }
 
     /**
@@ -204,7 +206,7 @@
         /** @type {Map<string, Row[]>} */
         const byDay = new Map();
         for (const r of rows) {
-            if (!mayChange(r) || r.kind === 'deposit') continue;
+            if (!mayChange(r)) continue;
             const day = r.receivedDate || r.date;
             if (!byDay.has(day)) byDay.set(day, []);
             /** @type {Row[]} */ (byDay.get(day)).push(r);
@@ -233,7 +235,7 @@
             if (show === 'in' && r.direction !== 'in') return false;
             if (show === 'out' && r.direction !== 'out') return false;
             if (show === 'look' && !r.needsLook) return false;
-            if (f.fundId && (r.kind === 'deposit' || (r.fundId || Funds.GENERAL) !== f.fundId)) return false;
+            if (f.fundId && (isDeposit(r) || (r.fundId || Funds.GENERAL) !== f.fundId)) return false;
             if (f.from && r.date < f.from) return false;
             if (f.to && r.date > f.to) return false;
             return true;
@@ -249,7 +251,7 @@
      * @return {Array<{row: Row, children: Row[]}>}
      */
     function nest(rows) {
-        const deposits = new Set(rows.filter((r) => r.kind === 'deposit').map((r) => r.id));
+        const deposits = new Set(rows.filter(isDeposit).map((r) => r.id));
         /** @type {Map<string, Row[]>} */
         const under = new Map();
         for (const r of rows) {
@@ -277,16 +279,26 @@
     // ── Headline figures ─────────────────────────────────────────────────────
 
     /**
+     * What a row moves its fund by: net in (what reached the bank), the full
+     * amount out. Fund balances and fund actuals both read it.
+     * @param {Row} r
+     * @return {number} signed cents
+     */
+    function fundCents(r) {
+        return r.direction === 'out' ? -(r.netCents || r.grossCents || 0) : (r.netCents || 0);
+    }
+
+    /**
      * Ledger rows as fund movements for FundsCore: net in, gross out, and a
      * deposit never (its gifts already counted).
      * @param {Row[]} rows
      * @return {Array<{fundId: string, date: string, cents: number}>}
      */
     function fundRows(rows) {
-        return rows.filter((r) => r.kind !== 'deposit').map((r) => ({
+        return rows.filter((r) => !isDeposit(r)).map((r) => ({
             fundId: r.fundId || Funds.GENERAL,
             date: r.date,
-            cents: r.direction === 'out' ? -(r.netCents || r.grossCents || 0) : (r.netCents || 0),
+            cents: fundCents(r),
         }));
     }
 
@@ -316,8 +328,9 @@
     /**
      * What each line and fund took in or spent from `range.start` through
      * `range.end`. A line reads by its kind: revenue is money in less money
-     * out (a refund), spending and savings the other way round. A fund is
-     * money in less money out. Deposits are never counted.
+     * out (a refund), spending and savings the other way round, at the gross
+     * amount. A fund moves by fundCents (net in), as its balance does.
+     * Deposits are never counted.
      * @param {Row[]} rows
      * @param {Line[]} lines
      * @param {{start: string, end: string}} range
@@ -330,10 +343,10 @@
         /** @type {Record<string, number>} */
         const byFund = {};
         for (const r of rows) {
-            if (r.kind === 'deposit' || r.date < range.start || r.date > range.end) continue;
+            if (isDeposit(r) || r.date < range.start || r.date > range.end) continue;
             const signed = (r.direction === 'out' ? -1 : 1) * (r.grossCents || 0);
             const fund = r.fundId || Funds.GENERAL;
-            byFund[fund] = (byFund[fund] || 0) + signed;
+            byFund[fund] = (byFund[fund] || 0) + fundCents(r);
             if (r.lineId) byLine[r.lineId] = (byLine[r.lineId] || 0) + (kind.get(r.lineId) === 'revenue' ? signed : -signed);
         }
         return { lines: byLine, funds: byFund };
@@ -362,7 +375,7 @@
 
     const LedgerCore = {
         SOURCES, ENTRY_SOURCES, SOURCE_LABELS, ANONYMOUS,
-        shortDay,
+        shortDay, isDate,
         entryErrors, entryRow,
         mayChange, mayRelabel, labelErrors, relabel,
         undeposited,

@@ -15,12 +15,18 @@ const Core = require('../public/ledger-core.js');
 const Funds = require('../public/funds-core.js');
 
 /** @param {object} r */
-const row = (r) => Object.assign({
-    id: 'r' + Math.random(), date: '2027-01-10', direction: 'in', source: 'check', kind: 'gift',
-    giverId: 'g1', who: 'Ada Lindqvist', lineId: 'l6100', fundId: Funds.GENERAL,
-    grossCents: 10000, feeCents: 0, netCents: 10000, depositId: null, needsLook: false,
-    check: { number: '101', date: '2027-01-08' }, receivedDate: '2027-01-10',
-}, r);
+const row = (r) => {
+    /** @type {*} */
+    const out = Object.assign({
+        id: 'r' + Math.random(), date: '2027-01-10', direction: 'in', source: 'check', kind: 'gift',
+        giverId: 'g1', who: 'Ada Lindqvist', lineId: 'l6100', fundId: Funds.GENERAL,
+        grossCents: 10000, feeCents: 0, depositId: null, needsLook: false,
+        check: { number: '101', date: '2027-01-08' }, receivedDate: '2027-01-10',
+    }, r);
+    // Net is the gift less its fee, unless a test says otherwise.
+    if (!('netCents' in r)) out.netCents = out.grossCents - out.feeCents;
+    return out;
+};
 
 const LINES = [
     { id: 'l3000', number: 3000, name: 'Ministry', parentId: null, kind: 'spending', retired: false },
@@ -280,5 +286,12 @@ describe('actuals for the totals door', () => {
         const a = Core.actuals(rows, LINES, { start: '2027-01-01', end: '2027-12-31' });
         assert.deepStrictEqual(a.lines, { l6100: 25000, l3100: 3218 });
         assert.deepStrictEqual(a.funds, { general: 20000 - 4218 + 1000, 'fund-benev': 5000 });
+    });
+
+    test('a gift with a fee: its line counts the full gift, its fund what reached the bank', () => {
+        const a = Core.actuals([row({ source: 'stripe', lineId: 'l6100', grossCents: 10000, feeCents: 320, netCents: 9680, date: '2027-01-10' })],
+            LINES, { start: '2027-01-01', end: '2027-12-31' });
+        assert.deepStrictEqual(a.lines, { l6100: 10000 });
+        assert.deepStrictEqual(a.funds, { general: 9680 });
     });
 });

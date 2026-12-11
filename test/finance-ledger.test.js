@@ -89,6 +89,23 @@ test('add: a check without a giver, a check number or dates is refused in plain 
     assert.equal(db.writes.length, 0);
 });
 
+test('preview: a check with no giver is refused, not filed as anonymous cash', async () => {
+    const db = church();
+    await assert.rejects(call(db, {action: 'preview', entry: {source: 'check', giverId: null, receivedDate: '2027-01-10'}}),
+        {code: 'invalid-argument'});
+});
+
+test('edit: a line changed by hand is kept when the fix names no line', async () => {
+    const db = church();
+    const {id} = await call(db, {action: 'add', entry: CHECK});
+    await call(db, {action: 'label', id, lineId: 'l6290'});
+    const reply = await call(db, {action: 'edit', id, entry: Object.assign({}, CHECK, {grossCents: 21000})});
+    const row = db.store.get('finance_ledger/' + id);
+    assert.equal(reply.lineId, 'l6290');
+    assert.equal(row.lineByHand, true);
+    assert.equal(row.grossCents, 21000);
+});
+
 test('add: a closed fund or a heading line is refused', async () => {
     const db = church();
     await assert.rejects(call(db, {action: 'add', entry: Object.assign({}, CHECK, {fundId: 'fund-roof'})}), {message: /closed/});

@@ -145,7 +145,7 @@
         async function askPreview() {
             const f = s.form;
             const turn = ++previewTurn;
-            if (f.lineId || (f.source === 'check' && !f.giverId) || !/^\d{4}-\d{2}-\d{2}$/.test(f.receivedDate)) {
+            if (f.lineId || (f.source === 'check' && !f.giverId) || !Core.isDate(f.receivedDate)) {
                 s.preview = null;
                 drawSide();
                 return;
@@ -607,7 +607,7 @@
             const v = el.value;
             if (field === 'fundId') { s.filter.fundId = v; draw(); return; }
             if (field === 'from' || field === 'to') {
-                if (ev.type !== 'change' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+                if (ev.type !== 'change' || !Core.isDate(v)) return;
                 s.filter[/** @type {'from'|'to'} */ (field)] = v;
                 if (s.filter.from > s.filter.to) s.filter[field === 'from' ? 'to' : 'from'] = v;
                 reloadRange();

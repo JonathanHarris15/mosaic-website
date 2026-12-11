@@ -46,7 +46,7 @@
             db.collection('finance_bank_balances').get(),
             db.collection('finance_givers').get(),
             db.collection('finance_settings').doc('main').get(),
-            L.where('depositId', '==', null).get(),
+            L.where('source', 'in', ['check', 'cash']).where('depositId', '==', null).get(),
             L.where('fundId', '!=', 'general').get(),
             L.where('needsLook', '==', true).get(),
         ]);
@@ -62,7 +62,7 @@
             givers: givers.docs.map(withId).filter((/** @type {*} */ g) => !g.mergedInto)
                 .sort((/** @type {*} */ a, /** @type {*} */ b) => String(a.name).localeCompare(String(b.name))),
             memberLineId: s.memberLineId || null,
-            waiting: waiting.docs.map(withId).filter((/** @type {*} */ r) => r.source === 'check' || r.source === 'cash'),
+            waiting: waiting.docs.map(withId),
             marked: [...rows.values()],
         };
     }

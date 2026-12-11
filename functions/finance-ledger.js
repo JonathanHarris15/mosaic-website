@@ -124,10 +124,10 @@ async function rowOf(db, tx, id) {
 }
 
 /**
- * Refuse a change to a row that may not change here.
+ * Refuse a change to a row that may not change here (see mayChange).
  * @param {*} row the stored row
  */
-function mustChange(row) {
+function assertMayChange(row) {
   if (Ledger.mayChange(row)) return;
   throw refuse("failed-precondition", row.depositId ?
     Ledger.errorWords("deposited") :
@@ -144,6 +144,9 @@ function mustChange(row) {
 async function preview(db, data) {
   const entry = cleanEntry(data.entry);
   if (!entry.receivedDate) entry.receivedDate = data.today;
+  if (entry.source === "check" && !entry.giverId) {
+    throw refuse("invalid-argument", Ledger.errorWords("giver-missing"));
+  }
   const row = Ledger.entryRow(entry, await whereItLands(db, entry));
   return {lineId: row.lineId, lineReason: /** @type {string} */ (row.lineReason)};
 }
@@ -170,11 +173,18 @@ async function add(db, data, uid) {
  * @return {Promise<{id: string, lineId: ?string, lineReason: string}>}
  */
 async function edit(db, data, uid) {
-  const row = await decide(db, cleanEntry(data.entry), data.today);
+  const entry = cleanEntry(data.entry);
   const ref = db.collection(LEDGER).doc(String(data.id || ""));
+  const stored = await ref.get();
+  // A line changed by hand is never re-filed: a fix that names no line
+  // keeps it.
+  if (!entry.lineId && stored.exists && stored.data().lineByHand) {
+    entry.lineId = stored.data().lineId || null;
+  }
+  const row = await decide(db, entry, data.today);
   return db.runTransaction(async (/** @type {*} */ tx) => {
     const before = await rowOf(db, tx, data.id);
-    mustChange(before);
+    assertMayChange(before);
     // A set, not an update: an entry is its fields, and one that a fix
     // empties (a check turned to cash) must not linger.
     tx.set(ref, Object.assign(row, {
@@ -193,7 +203,7 @@ async function edit(db, data, uid) {
 async function remove(db, data) {
   const ref = db.collection(LEDGER).doc(String(data.id || ""));
   return db.runTransaction(async (/** @type {*} */ tx) => {
-    mustChange(await rowOf(db, tx, data.id));
+    assertMayChange(await rowOf(db, tx, data.id));
     tx.delete(ref);
     return {id: ref.id};
   });

@@ -132,9 +132,9 @@ async function financeTotals(db, authCtx, data, today) {
   const quarterSums = [1, 2, 3, 4].map((quarter) =>
     Budget.rollupFor(lines, budget, {quarter}));
   const range = year == null ? null : Budget.fyRange(year, startMonth);
-  const done = range ? Ledger.actuals(rows, lines, range) :
+  const actual = range ? Ledger.actuals(rows, lines, range) :
     {lines: {}, funds: {}};
-  const actualSums = Budget.rollup(lines, done.lines);
+  const actualSums = Budget.rollup(lines, actual.lines);
 
   return {
     startMonth,
@@ -150,7 +150,7 @@ async function financeTotals(db, authCtx, data, today) {
         })),
     budgetTotals,
     fundBalances: fundBalances(fundsSnap, transfersSnap, bankSnap, rows, day),
-    actuals: range ? {range, funds: done.funds} : null,
+    actuals: range ? {range, funds: actual.funds} : null,
   };
 }
 
