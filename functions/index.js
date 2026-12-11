@@ -4681,6 +4681,29 @@ exports.financeEntry = onCall(
     },
 );
 
+// MOS-29, ADR 0087. Deposit matching: link checks and cash to a Bank
+// deposit, unlink them, add an Adjustment. Each settles the deposit in the
+// same transaction, so an item can't land on two deposits.
+const {financeLinkDeposit: financeLinkDepositCore} =
+  require("./finance-deposits");
+
+exports.financeLinkDeposit = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await financeLinkDepositCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        const e = /** @type {*} */ (err);
+        if (e && ["unauthenticated", "permission-denied", "invalid-argument",
+          "not-found", "failed-precondition"].includes(e.code)) {
+          throw new HttpsError(e.code, e.message);
+        }
+        throw err;
+      }
+    },
+);
+
 // MOS-25. Each morning, write the repeating transfers between Funds that
 // fell due (finance_repeating_transfers → finance_transfers). Ids are
 // repeatingId_date, so a second run writes nothing new.
