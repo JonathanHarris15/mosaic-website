@@ -159,13 +159,14 @@
      * @param {BudgetLine[]} lines
      * @param {LedgerRow[]} ledger
      * @param {LedgerRow[]} imported
-     * @param {{today: string, startMonth: number}} opts
+     * @param {{today: string, startMonth: number, historyStart?: ?string}} opts `historyStart`
+     *   is the earliest date the books hold, when the rows passed are only the recent ones
      * @return {{thisYear: number, lastYear: number, historyStart: ?string, lastYearFull: boolean, lines: Record<string, Projection>}}
      */
     function projectAll(lines, ledger, imported, opts) {
         const amounts = lineAmounts(lines, ledger, imported);
         /** @type {?string} */
-        let historyStart = null;
+        let historyStart = opts.historyStart || null;
         for (const list of Object.values(amounts)) {
             for (const a of list) if (!historyStart || a.date < historyStart) historyStart = a.date;
         }

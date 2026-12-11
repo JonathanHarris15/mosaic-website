@@ -13,16 +13,33 @@ function snap(id, data) {
     return {id, exists: data !== undefined, data: () => data};
 }
 
+/**
+ * A query over fake rows: where (>= only), orderBy (ascending) and limit, the
+ * three the totals door asks for.
+ * @param {Record<string, *>} rows @param {string[]} ids @return {*}
+ */
+function query(rows, ids) {
+    return {
+        where: (/** @type {string} */ f, /** @type {string} */ op, /** @type {*} */ v) => {
+            assert.equal(op, '>=');
+            return query(rows, ids.filter((id) => rows[id][f] >= v));
+        },
+        orderBy: (/** @type {string} */ f) =>
+            query(rows, ids.slice().sort((a, b) => (rows[a][f] < rows[b][f] ? -1 : rows[a][f] > rows[b][f] ? 1 : 0))),
+        limit: (/** @type {number} */ n) => query(rows, ids.slice(0, n)),
+        get: async () => ({docs: ids.map((id) => snap(id, rows[id]))}),
+    };
+}
+
 /** @param {Record<string, Record<string, *>>} docs @return {*} a fake Firestore */
 function fakeDb(docs) {
     return {
         /** @param {string} name */
         collection(name) {
             const rows = docs[name] || {};
-            return {
+            return Object.assign(query(rows, Object.keys(rows)), {
                 doc: (/** @type {string} */ id) => ({get: async () => snap(id, rows[id])}),
-                get: async () => ({docs: Object.keys(rows).map((id) => snap(id, rows[id]))}),
-            };
+            });
         },
     };
 }
@@ -155,4 +172,68 @@ test('with no bank balance typed in, General is unknown', async () => {
 test('the reply carries no who-entered-it', async () => {
     const reply = await financeTotals(church(withKeys(['finance.reports']), FUNDS), {uid: 'u1'}, {}, '2027-05-01');
     assert.ok(!JSON.stringify(reply.fundBalances).includes('u9'));
+});
+
+// MOS-37 — the budget projection joins the reply under its own key,
+// `projections`: last year's actual and this year's projected full year for
+// every line, parents summed. Imported QuickBooks spending (MOS-38) counts.
+
+/** @param {string} date @param {string} lineId @param {number} cents @param {string} [direction] */
+const row = (date, lineId, cents, direction) =>
+    ({date, lineId, grossCents: cents, direction: direction || 'out', kind: 'spending', who: 'A vendor', giverId: null});
+
+const BOOKS = {
+    finance_ledger: {
+        r1: row('2027-03-01', 'a2110', 600000),
+        r2: row('2027-04-01', 'a2120', 100000),
+        r3: {date: '2027-02-01', lineId: 'a6100', grossCents: 900000, direction: 'in', kind: 'gift', giverId: 'g1', who: 'A giver'},
+        old: row('2025-06-01', 'a2110', 1),
+    },
+    finance_import_spending: {
+        // Imported QuickBooks history: FY2026 venue lease, half by June 30.
+        q1: row('2026-03-01', 'a2110', 500000),
+        q2: row('2026-09-01', 'a2110', 500000),
+    },
+};
+
+test('an elder gets each line\'s projection, parents summed, under its own key', async () => {
+    const reply = await financeTotals(church(withKeys(['finance.reports']), BOOKS), {uid: 'u1'}, {}, '2027-06-30');
+    const p = reply.projections;
+    assert.equal(p.thisYear, 2027);
+    assert.equal(p.lastYear, 2026);
+    assert.equal(p.lastYearFull, true, 'the books go back to 2025');
+    assert.equal(p.lines.a2110.method, 'seasonal');
+    assert.equal(p.lines.a2110.lastYearActual, 1000000);
+    assert.equal(p.lines.a2110.projectedFullYear, 1200000);
+    assert.equal(p.lines.a2110.basis.imported, true);
+    assert.equal(p.lines.a2120.method, 'straight');
+    assert.equal(p.lines.a2000.projectedFullYear,
+        p.lines.a2110.projectedFullYear + p.lines.a2120.projectedFullYear);
+    assert.equal(p.lines.a6100.lastYearActual, 0);
+    assert.equal(p.lines.a6100.method, 'straight');
+});
+
+test('the projection never touches the budget', async () => {
+    const without = await financeTotals(church(withKeys(['finance.reports'])), {uid: 'u1'}, {}, '2027-06-30');
+    const withBooks = await financeTotals(church(withKeys(['finance.reports']), BOOKS), {uid: 'u1'}, {}, '2027-06-30');
+    assert.deepEqual(withBooks.lines, without.lines);
+    assert.deepEqual(withBooks.budgetTotals, without.budgetTotals);
+});
+
+test('the projection carries no giver and no vendor', async () => {
+    const reply = await financeTotals(church(withKeys(['finance.reports']), BOOKS), {uid: 'u1'}, {}, '2027-06-30');
+    const text = JSON.stringify(reply.projections);
+    assert.ok(!text.includes('A giver') && !text.includes('A vendor') && !text.includes('g1'));
+});
+
+test('projections follow today, not the year asked for', async () => {
+    const reply = await financeTotals(church(withKeys(['finance.full']), BOOKS), {uid: 'u1'}, {year: 2026}, '2027-06-30');
+    assert.equal(reply.year, 2026);
+    assert.equal(reply.projections.thisYear, 2027);
+});
+
+test('with no books yet, every line has no projection', async () => {
+    const reply = await financeTotals(church(withKeys(['finance.reports'])), {uid: 'u1'}, {}, '2027-06-30');
+    assert.equal(reply.projections.historyStart, null);
+    assert.equal(reply.projections.lines.a2110.projectedFullYear, null);
 });

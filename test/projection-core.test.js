@@ -229,6 +229,12 @@ describe('every line', () => {
         assert.equal(p.give.lastYearActual, 300000);
     });
 
+    test('the earliest date the books hold can be given, when only recent rows are passed', () => {
+        const all = Core.projectAll(LINES, ROWS, [], { today: '2027-06-30', startMonth: JAN, historyStart: '2024-03-01' });
+        assert.equal(all.historyStart, '2024-03-01');
+        assert.equal(all.lastYearFull, true);
+    });
+
     test('never answers with a budget: the projection has no amounts or quarters', () => {
         const all = Core.projectAll(LINES, ROWS, [], { today: '2027-06-30', startMonth: JAN });
         for (const p of Object.values(all.lines)) {
