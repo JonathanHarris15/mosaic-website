@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 
 // MOS-33 — the report door and publishing. Staff (finance.reports and up)
-// build the live report for any range through `financeReport`; the treasurer
+// build the Budget report as Live totals for any range through `financeReport`; the treasurer
 // publishes a frozen copy; members read published copies only, through
 // `publishedReports`. Firestore is faked; the report is the real ReportCore
 // over invented books (test/fixtures/report-books.js).
@@ -56,7 +56,7 @@ const report = (db, uid, data) => financeReport(db, {uid}, data, TODAY, NOW);
 /** @param {*} db @param {string} uid @param {*} [data] */
 const published = (db, uid, data) => publishedReports(db, {uid}, data || {});
 
-test('the live report: finance.reports and up, never a member', async () => {
+test('Live totals: finance.reports and up, never a member', async () => {
     const db = church();
     await assert.rejects(financeReport(db, null, {range: Q3}, TODAY, NOW), {code: 'unauthenticated'});
     await assert.rejects(report(db, 'member', {range: Q3}), {code: 'permission-denied'});

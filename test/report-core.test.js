@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-// MOS-33 — the quarterly budget report's model. Revenue and spending by line
+// MOS-33 — the Budget report's model. Revenue and spending by line
 // for a range and its year to date, actual against planned; net; money set
 // aside from General; cash in bank by fund. The books are invented
 // (test/fixtures/report-books.js), shaped like the church's real report.

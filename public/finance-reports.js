@@ -1,6 +1,6 @@
 // The Reports tab of the Finance page (MOS-33). Mockup 02.
 //
-// The quarterly budget report: revenue and expenses, actual against planned
+// The Budget report: revenue and expenses, actual against planned
 // for the range and the year to date, then where things stand. Laid out to
 // print on one letter page (finance-reports.css), so Print / PDF is the
 // browser's own print-to-PDF.

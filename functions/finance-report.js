@@ -1,7 +1,7 @@
 /**
  * The report door and publishing (MOS-33, ADR 0087).
  *
- * `financeReport` builds the quarterly budget report (ReportCore) for any
+ * `financeReport` builds the Budget report (ReportCore) for any
  * range from the Ledger and the Budget, for `finance.reports` and up. It
  * carries totals by line and fund, never a giver's name. With action
  * `publish`, the treasurer (`finance.full`) freezes a copy in
@@ -142,7 +142,8 @@ function current(all) {
 }
 
 /**
- * The live report for a range, or (action `publish`) freeze it for members.
+ * The Budget report for a range, as Live totals; or (action `publish`)
+ * freeze it for members.
  * @param {*} db Firestore
  * @param {*} authCtx request.auth
  * @param {*} data {action?: 'build'|'publish', range?: {start, end}}, no

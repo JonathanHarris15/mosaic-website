@@ -6,7 +6,7 @@
 //
 // test/functions-shared-sync.test.js fails if this copy is stale.
 
-// Report Core — the pure model for the quarterly budget report (MOS-33).
+// Report Core — the pure model for the Budget report (MOS-33).
 //
 // The report the treasurer hands out at members meetings, built from the
 // Ledger and the Budget for any range: a quarter, a month, the year, or any
