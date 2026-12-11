@@ -236,6 +236,58 @@ async function seedBooks(db) {
     await db.collection('finance_bank_balances').doc('seed-b1').set({cents: 4710000, asOf: '2026-11-30', enteredBy: 'seed-finance-treasurer', enteredAt: 1});
     await db.collection('finance_bank_balances').doc('seed-b2').set(bank);
     await db.collection('finance_settings').doc('main').set({fyStartMonth: 1}, {merge: true});
+    await seedHistory(db);
+}
+
+/**
+ * Spending and gift history for the budget projection (MOS-37): FY2025 and
+ * the first part of FY2026 as imported history (MOS-38's shape), the last
+ * weeks as QuickBooks Ledger rows. Invented amounts, as everywhere here.
+ * @param {any} db
+ */
+async function seedHistory(db) {
+    /** @param {string} date @param {string} lineId @param {number} cents */
+    const charge = (date, lineId, cents) => ({date, lineId, direction: 'out', kind: 'spending',
+        source: 'quickbooks', who: 'Seed vendor', grossCents: cents, feeCents: 0, netCents: cents});
+    /** @type {Record<string, [string, number][]>} */
+    const monthly = {l1100: [['2025', 420000], ['2026', 435000]], l2110: [['2025', 110000], ['2026', 115000]]};
+    let n = 0;
+    for (const [lineId, years] of Object.entries(monthly)) {
+        for (const [year, cents] of years) {
+            for (let m = 1; m <= 12; m++) {
+                const date = `${year}-${String(m).padStart(2, '0')}-05`;
+                if (date > '2026-12-11') continue;
+                const imported = date < '2026-10-01';
+                const id = `qb_Purchase_seed${++n}_1`;
+                await db.collection(imported ? 'finance_import_spending' : 'finance_ledger').doc(id)
+                    .set(Object.assign(charge(date, lineId, cents), imported ? {imported: true} : {needsLook: false, lineByHand: false}));
+            }
+        }
+    }
+    // Uneven lines: hospitality spends at Christmas and Easter; supplies in August.
+    const odd = [
+        ['2025-04-10', 'l3100', 60000], ['2025-12-12', 'l3100', 140000],
+        ['2026-04-02', 'l3100', 75000],
+        ['2025-08-20', 'l2120', 52000], ['2026-08-18', 'l2120', 61000], ['2026-11-03', 'l2120', 9000],
+    ];
+    for (const [date, lineId, cents] of /** @type {Array<[string, string, number]>} */ (odd)) {
+        const imported = date < '2026-10-01';
+        await db.collection(imported ? 'finance_import_spending' : 'finance_ledger').doc(`qb_Purchase_seed${++n}_1`)
+            .set(Object.assign(charge(date, lineId, cents), imported ? {imported: true} : {needsLook: false, lineByHand: false}));
+    }
+    // Planning Center gift history, imported (read-only, never in reports):
+    // FY2025, and FY2026 through November, with December the big month.
+    for (const year of [2025, 2026]) {
+        for (let m = 1; m <= (year === 2026 ? 11 : 12); m++) {
+            const date = `${year}-${String(m).padStart(2, '0')}-14`;
+            const cents = (m === 12 ? 1100000 : 560000) + (year === 2026 ? 40000 : 0);
+            await db.collection('finance_ledger').doc(`pc_seed_${year}_${m}`).set({
+                date, direction: 'in', source: 'planning_center', kind: 'gift', imported: true,
+                giverId: null, who: 'Imported giving', lineId: 'l6100', fundId: 'general',
+                grossCents: cents, feeCents: 0, netCents: cents,
+            });
+        }
+    }
 }
 
 main().catch((e) => {

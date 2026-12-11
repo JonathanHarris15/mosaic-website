@@ -27,9 +27,10 @@
 //     Center gifts are Ledger rows marked `imported`, past QuickBooks spending
 //     lives in its own collection with the same row shape. Imported history
 //     feeds projections and nothing else; the basis says when it was used.
-//   - A full prior year means the history starts on or before last year's
-//     first day. Without one there is no "last year's actual", because a
-//     partial year would be read as a whole one.
+//   - A full prior year means the history starts in last year's first month
+//     or earlier (books rarely open with a charge on the 1st). Without one
+//     there is no "last year's actual", because a partial year would be read
+//     as a whole one.
 //   - Parents show the sum of their children, as everywhere in the tree.
 //
 // Loaded as a classic <script> (window.ProjectionCore) and exported for Node;
@@ -79,6 +80,21 @@
     }
 
     /**
+     * Whether history starting on a date covers a whole financial year: it
+     * starts in that year's first month or earlier.
+     * @param {?string} historyStart
+     * @param {number} year
+     * @param {number} startMonth
+     */
+    function coversYear(historyStart, year, startMonth) {
+        if (!historyStart) return false;
+        const first = Budget.fyRange(year, startMonth).start;
+        const [y, m] = first.split('-').map(Number);
+        const end = `${y}-${String(m).padStart(2, '0')}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+        return historyStart <= end;
+    }
+
+    /**
      * @param {Amount[]} amounts
      * @param {string} from inclusive
      * @param {string} to inclusive
@@ -102,7 +118,7 @@
         const daysSoFar = dayNumber(opts.today) - dayNumber(now.start) + 1;
         const daysInYear = dayNumber(now.end) - dayNumber(now.start) + 1;
         const soFar = sumBetween(amounts, now.start, opts.today);
-        const full = !!opts.historyStart && opts.historyStart <= last.start;
+        const full = coversYear(opts.historyStart, thisYear - 1, opts.startMonth);
         const lastYearActual = full ? sumBetween(amounts, last.start, last.end) : null;
         const used = amounts.filter((a) => a.date >= (full ? last.start : now.start) && a.date <= opts.today);
 
@@ -214,8 +230,7 @@
             return out[id];
         };
         for (const root of Budget.buildTree(lines).roots) walk(root);
-        const lastStart = Budget.fyRange(thisYear - 1, opts.startMonth).start;
-        return { thisYear, lastYear: thisYear - 1, historyStart, lastYearFull: !!historyStart && historyStart <= lastStart, lines: out };
+        return { thisYear, lastYear: thisYear - 1, historyStart, lastYearFull: coversYear(historyStart, thisYear - 1, opts.startMonth), lines: out };
     }
 
     /**

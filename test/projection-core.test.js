@@ -119,6 +119,16 @@ describe('one line', () => {
         assert.equal(p.method, 'straight');
     });
 
+    test('history that starts in last year\'s first month counts as a full year', () => {
+        const rows = [amt('2026-01-05', 100), amt('2026-07-01', 100), amt('2027-03-01', 100)];
+        const inJan = Core.projectLine(rows, { today: '2027-06-30', startMonth: JAN, historyStart: '2026-01-31' });
+        assert.equal(inJan.lastYearActual, 200);
+        assert.equal(inJan.method, 'seasonal');
+        const inFeb = Core.projectLine(rows, { today: '2027-06-30', startMonth: JAN, historyStart: '2026-02-01' });
+        assert.equal(inFeb.lastYearActual, null);
+        assert.equal(inFeb.method, 'straight');
+    });
+
     test('no data, no projection', () => {
         const p = Core.projectLine([], { today: '2027-06-30', startMonth: JAN, historyStart: null });
         assert.equal(p.method, null);
