@@ -270,10 +270,8 @@
             return lineLabel(r.lineId) + (r.lineByHand ? ' <span class="ledger-hand" title="Changed by hand">· by hand</span>' : '');
         }
 
-        /** Where a deposit stands: as stored, or worked out from what is loaded. @param {*} r */
-        function depositState(r) {
-            return r.status ? r : Deposit.settle(r, s.linked.get(r.id) || []);
-        }
+        /** Where a deposit stands, as linking last settled it. @param {*} r */
+        const depositState = (r) => r;
 
         /** @param {*} r */
         function depositWords(r) {
@@ -293,7 +291,7 @@
             const kids = o.children || [];
             const open = deposit && kids.length && !s.folded.has(r.id);
             const fold = deposit && kids.length
-                ? `<button type="button" class="ledger-fold" data-act="fold" data-id="${esc(r.id)}" aria-expanded="${!!open}" aria-label="${open ? 'Hide' : 'Show'} its gifts">${icon(open ? 'expand_more' : 'chevron_right')}</button>`
+                ? `<button type="button" class="m-icon-btn m-icon-btn--ghost ledger-fold" data-act="fold" data-id="${esc(r.id)}" aria-expanded="${!!open}" aria-label="${open ? 'Hide' : 'Show'} its gifts">${icon(open ? 'expand_more' : 'chevron_right')}</button>`
                 : '';
             const fund = deposit || (r.fundId || Funds.GENERAL) === Funds.GENERAL ? '' : `<span class="ledger-fundtag">${esc(fundName(r.fundId))}</span>`;
             const amount = `<span class="ledger-money${deposit ? ' ledger-in' : ''}">${out ? '−' : deposit ? '+' : ''}${dollars(r.grossCents || 0)}</span>`;
@@ -384,6 +382,7 @@
         function quickBooksWords(r, st) {
             if (r.source !== 'quickbooks') return '';
             const wb = r.writeBack;
+            if (wb && wb.state === 'kept') return `<p class="ledger-hint">${icon('info')} ${esc(wb.message || '')}</p>`;
             if (wb && wb.state === 'failed') {
                 return `<div class="m-notice m-notice--error ledger-qb"><span>QuickBooks didn't take ${st.split ? 'its split by budget line' : 'its old lines back'}. ${esc(wb.message || '')}</span>
                     <button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="qbretry"${s.busy ? ' disabled' : ''}>Retry</button></div>`;

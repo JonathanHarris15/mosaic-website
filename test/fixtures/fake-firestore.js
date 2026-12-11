@@ -3,8 +3,8 @@
 // collection get, where('==' | '>=' | '<=' | '!=') get, transactions and
 // batches. A transaction is retried, as Firestore's is, when a document it
 // read (or the answer to a query it ran) changed before it committed, so two
-// callers racing for the same row can be tested. Every write is kept in `writes` as [kind, path], so a test can say
-// nothing was written. Not a test file: it has no tests of its own.
+// callers racing for the same row can be tested. Every write is kept in
+// `writes` as [kind, path], so a test can say nothing was written. Not a test file: it has no tests of its own.
 
 const OPS = {
     '==': (/** @type {*} */ a, /** @type {*} */ b) => a === b,

@@ -102,7 +102,8 @@ describe('what may be linked', () => {
         assert.strictEqual(Core.canLink(gift({})), true);
         assert.strictEqual(Core.canLink(gift({ source: 'cash' })), true);
     });
-    test('not one already in a deposit, imported, money out, or from QuickBooks', () => {
+    test('not one already in a deposit, imported, money out, from QuickBooks, or a Stripe gift (its payout links itself)', () => {
+        assert.strictEqual(Core.canLink(gift({ source: 'stripe' })), false);
         assert.strictEqual(Core.canLink(gift({ depositId: 'qb_Deposit_9' })), false);
         assert.strictEqual(Core.canLink(gift({ imported: true })), false);
         assert.strictEqual(Core.canLink(gift({ direction: 'out' })), false);
@@ -209,10 +210,6 @@ describe('matches for the Undeposited list', () => {
         assert.deepStrictEqual(Core.matches([part, done, over], [g]).map((m) => m.depositId), ['d1']);
     });
 
-    test('a deposit never settled waits for its whole amount', () => {
-        const g = gift({ grossCents: 5000 });
-        assert.deepStrictEqual(Core.matches([deposit({ id: 'd9', grossCents: 5000 })], [g]).map((m) => m.ids), [[g.id]]);
-    });
 });
 
 describe('an Adjustment', () => {

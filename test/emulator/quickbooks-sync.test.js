@@ -381,7 +381,7 @@ suite('MOS-28: QuickBooks connection', () => {
         const before = (await ref.get()).data();
         await financeLinkDeposit(db, TREASURER, {action: 'link', depositId: 'qb_Deposit_301', itemIds: ['gift']});
         const out = await QB.onLedgerChange(deps, 'qb_Deposit_301', before, (await ref.get()).data());
-        assert.equal(out && out.state, 'failed');
+        assert.equal(out && out.state, 'kept', 'said, with no Retry that could never work');
         assert.match(out.message, /tied to payments/);
         assert.equal(qb.books.Deposit.get('301').Line.length, 2, 'untouched');
     });

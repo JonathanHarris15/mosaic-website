@@ -61,8 +61,8 @@
     /** Suggestions shown. */
     const MAX_SUGGESTIONS = 3;
 
-    /** Sources a person links by hand. Stripe payouts link themselves (MOS-30). */
-    const LINKABLE = Object.freeze(['check', 'cash', 'stripe']);
+    /** Sources a person links by hand. A Stripe payout links itself (MOS-30). */
+    const LINKABLE = Object.freeze(['check', 'cash']);
 
     const NOTE_MAX = 300;
 
@@ -90,7 +90,7 @@
      */
     function contribution(item) {
         const net = Number.isInteger(item.netCents) ? /** @type {number} */ (item.netCents) : (item.grossCents || 0);
-        return item.direction === 'out' ? -(net || item.grossCents || 0) : net;
+        return item.direction === 'out' ? -net : net;
     }
 
     /**
@@ -149,14 +149,12 @@
     }
 
     /**
-     * What a deposit still lacks: nothing once explained; its whole amount
-     * when nothing has been worked out for it yet.
-     * @param {Deposit} deposit
+     * What a deposit still lacks: nothing once explained.
+     * @param {Deposit} deposit as settled
      * @return {number}
      */
     function openCents(deposit) {
-        if (deposit.status === 'explained') return 0;
-        return Number.isInteger(deposit.differenceCents) ? /** @type {number} */ (deposit.differenceCents) : (deposit.grossCents || 0);
+        return deposit.status === 'explained' ? 0 : (deposit.differenceCents || 0);
     }
 
     /**
@@ -179,8 +177,8 @@
     // ── What may be linked ───────────────────────────────────────────────────
 
     /**
-     * A gift that came in by hand (or a Stripe payout's gift) and isn't in a
-     * deposit yet. Imported history never is.
+     * A check or cash gift that isn't in a deposit yet: what the Undeposited
+     * list holds. Imported history never is.
      * @param {Item} item
      */
     function canLink(item) {

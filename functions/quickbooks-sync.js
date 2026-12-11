@@ -695,8 +695,8 @@ async function writeBack(deps, rowId) {
  * first time it is split, and dropped once they are put back.
  * @param {QbDeps} deps
  * @param {string} rowId
- * @return {Promise<*>} {state: saved | failed, message}, or null when
- *   there is nothing to put back
+ * @return {Promise<*>} {state: saved | failed | kept, message}, {state:
+ *   gone} when the row is gone, or null when there is nothing to put back
  */
 async function writeBackDeposit(deps, rowId) {
   const ref = ledger(deps).doc(rowId);
@@ -741,7 +741,9 @@ async function writeBackDeposit(deps, rowId) {
     });
     outcome = {state: "saved"};
   } catch (err) {
-    outcome = {state: "failed",
+    // Lines QuickBooks keeps for good are said, not offered a Retry.
+    const kept = /** @type {*} */ (err).code === "quickbooks-kept";
+    outcome = {state: kept ? "kept" : "failed",
       message: /** @type {*} */ (err).message ||
         "QuickBooks did not answer."};
   }

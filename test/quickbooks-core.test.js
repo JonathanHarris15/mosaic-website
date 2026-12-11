@@ -389,4 +389,12 @@ test('a new deposit row starts Not explained; a sync keeps what matching wrote o
     assert.equal(merged.row.status, 'explained');
     assert.deepEqual(merged.row.writeBack, {state: 'saved'});
     assert.deepEqual(merged.row.split, [{lineId: 'l6100', cents: 25000}]);
+    // One stored before matching existed starts Not explained.
+    /** @type {*} */
+    const old = Object.assign({}, fresh);
+    for (const f of ['status', 'differenceCents', 'giftCount', 'adjustmentCount', 'split']) delete old[f];
+    const filled = Q.mergeRow(old, again);
+    assert.equal(filled.changed, true);
+    assert.equal(filled.row.status, 'unexplained');
+    assert.equal(filled.row.differenceCents, 25000);
 });

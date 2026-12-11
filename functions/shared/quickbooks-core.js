@@ -56,6 +56,9 @@
     const QB_FIELDS = Object.freeze(['date', 'direction', 'source', 'kind', 'giverId', 'who', 'memo',
         'grossCents', 'feeCents', 'netCents', 'qbTxn', 'quickbooks']);
     const LINE_FIELDS = Object.freeze(['lineId', 'needsLook', 'lineReason', 'lineByHand']);
+    // Deposit matching's (MOS-29): set when a deposit is first read, then
+    // only by linking.
+    const DEPOSIT_FIELDS = Object.freeze(['status', 'differenceCents', 'giftCount', 'adjustmentCount', 'split']);
 
     /**
      * Dollars as QuickBooks sends them to whole cents.
@@ -344,7 +347,11 @@
             // sync never changes.
             if ('writeBack' in existing && existing.kind !== 'deposit') row.writeBack = null;
         }
-        const changed = [...QB_FIELDS, ...LINE_FIELDS, 'writeBack'].some((f) => !same(row[f], existing[f]));
+        // A deposit stored before Deposit matching (MOS-29) starts Not explained.
+        if (existing.kind === 'deposit' && existing.status === undefined) {
+            for (const f of DEPOSIT_FIELDS) row[f] = incoming[f];
+        }
+        const changed = [...QB_FIELDS, ...LINE_FIELDS, 'writeBack', ...DEPOSIT_FIELDS].some((f) => !same(row[f], existing[f]));
         return {row, changed};
     }
 
@@ -430,10 +437,15 @@
         return {mode: 'changes', changedSince: new Date(at - OVERLAP_MS).toISOString()};
     }
 
-    /** @param {string} message @return {Error} */
-    function refusal(message) {
+    /**
+     * @param {string} message
+     * @param {string} [code] 'quickbooks-kept' when QuickBooks' own lines
+     *   stand for good and Retry could never change that
+     * @return {Error}
+     */
+    function refusal(message, code) {
         const err = /** @type {Error & {code?: string}} */ (new Error(message));
-        err.code = 'quickbooks-refused';
+        err.code = code || 'quickbooks-refused';
         return err;
     }
 
@@ -496,7 +508,7 @@
      */
     function depositSplitBody(entity, split, accounts, numbers) {
         if ((entity.Line || []).some((/** @type {*} */ l) => (l.LinkedTxn || []).length)) {
-            throw refusal('This deposit is tied to payments recorded in QuickBooks, so its lines stay as QuickBooks has them.');
+            throw refusal('This deposit is tied to payments recorded in QuickBooks, so its lines stay as QuickBooks has them.', 'quickbooks-kept');
         }
         if (split.reduce((t, s) => t + s.cents, 0) !== cents(entity.TotalAmt)) {
             throw refusal('The deposit changed in QuickBooks. Refresh, then check its links.');

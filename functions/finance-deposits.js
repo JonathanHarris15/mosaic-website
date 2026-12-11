@@ -87,6 +87,27 @@ function settlePatch(deposit, items, uid) {
 }
 
 /**
+ * Refuse a deposit deleted in QuickBooks: it takes nothing more.
+ * @param {*} deposit
+ */
+function assertStanding(deposit) {
+  if (deposit.quickbooks && deposit.quickbooks.deleted) {
+    throw refuse("failed-precondition",
+        Deposit.errorWords("deposit-deleted"));
+  }
+}
+
+/**
+ * What every action answers: the deposit as settled.
+ * @param {string} id the deposit
+ * @param {*} patch settlePatch's
+ * @return {{id: string, status: string, differenceCents: number}}
+ */
+function answer(id, patch) {
+  return {id, status: patch.status, differenceCents: patch.differenceCents};
+}
+
+/**
  * The ids a request names, cleaned and without repeats.
  * @param {*} ids
  * @return {string[]}
@@ -112,10 +133,7 @@ async function link(db, data, uid) {
   }
   return db.runTransaction(async (/** @type {*} */ tx) => {
     const deposit = await depositIn(db, tx, data.depositId);
-    if (deposit.quickbooks && deposit.quickbooks.deleted) {
-      throw refuse("failed-precondition",
-          Deposit.errorWords("deposit-deleted"));
-    }
+    assertStanding(deposit);
     /** @type {Array<*>} */
     const items = [];
     for (const id of ids) {
@@ -145,8 +163,7 @@ async function link(db, data, uid) {
       Object.assign({}, i, {depositId: deposit.id})));
     const patch = settlePatch(deposit, all, uid);
     tx.update(db.collection(LEDGER).doc(deposit.id), patch);
-    return {id: deposit.id, status: patch.status,
-      differenceCents: patch.differenceCents};
+    return answer(deposit.id, patch);
   });
 }
 
@@ -172,8 +189,7 @@ async function unlink(db, data, uid) {
     const left = linked.filter((i) => going.indexOf(i) === -1);
     const patch = settlePatch(deposit, left, uid);
     tx.update(db.collection(LEDGER).doc(deposit.id), patch);
-    return {id: deposit.id, status: patch.status,
-      differenceCents: patch.differenceCents};
+    return answer(deposit.id, patch);
   });
 }
 
@@ -198,10 +214,7 @@ async function adjust(db, data, uid) {
   const ref = db.collection(LEDGER).doc();
   return db.runTransaction(async (/** @type {*} */ tx) => {
     const deposit = await depositIn(db, tx, data.depositId);
-    if (deposit.quickbooks && deposit.quickbooks.deleted) {
-      throw refuse("failed-precondition",
-          Deposit.errorWords("deposit-deleted"));
-    }
+    assertStanding(deposit);
     const linked = await readLinked(db, tx, deposit.id);
     const now = new Date();
     const row = Object.assign(Deposit.adjustmentRow(deposit,
@@ -211,8 +224,7 @@ async function adjust(db, data, uid) {
     const patch = settlePatch(deposit,
         linked.concat([Object.assign({id: ref.id}, row)]), uid);
     tx.update(db.collection(LEDGER).doc(deposit.id), patch);
-    return {id: ref.id, status: patch.status,
-      differenceCents: patch.differenceCents};
+    return Object.assign(answer(deposit.id, patch), {id: ref.id});
   });
 }
 
