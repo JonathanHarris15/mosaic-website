@@ -26,7 +26,8 @@ const Access = require("./shared/access-core.js");
 const Giver = require("./shared/giver-core.js");
 const Ledger = require("./shared/ledger-core.js");
 const Funds = require("./shared/funds-core.js");
-const Givers = require("./finance-givers.js");
+const {historiesFor, settingsOf, standingGiver, linesOf} =
+  require("./finance-givers.js");
 
 const LEDGER = "finance_ledger";
 
@@ -86,7 +87,7 @@ async function decide(db, entry, today) {
   }
   const label = {fundId: entry.fundId};
   if (entry.lineId) Object.assign(label, {lineId: entry.lineId});
-  const [lines, funds] = await Promise.all([Givers.linesOf(db), fundsOf(db)]);
+  const [lines, funds] = await Promise.all([linesOf(db), fundsOf(db)]);
   const bad = Ledger.labelErrors(label, lines, funds);
   if (bad.length) throw refuse("invalid-argument", Ledger.errorWords(bad[0]));
   return Ledger.entryRow(entry, await whereItLands(db, entry));
@@ -100,10 +101,10 @@ async function decide(db, entry, today) {
  * @return {Promise<*>} context for LedgerCore.entryRow
  */
 async function whereItLands(db, entry) {
-  const settings = await Givers.settingsOf(db);
+  const settings = await settingsOf(db);
   if (!entry.giverId) return {memberLineId: settings.memberLineId};
-  const giver = await Givers.standingGiver(db, null, entry.giverId);
-  const histories = await Givers.historiesFor(db, giver.personIds || []);
+  const giver = await standingGiver(db, null, entry.giverId);
+  const histories = await historiesFor(db, giver.personIds || []);
   return {
     giver: {id: giver.id, name: giver.name},
     answer: Giver.lineForGift(giver, entry.receivedDate, histories, settings),
@@ -209,7 +210,7 @@ async function label(db, data, uid) {
   const asked = {};
   if (data.lineId) asked.lineId = String(data.lineId);
   if (data.fundId) asked.fundId = String(data.fundId);
-  const [lines, funds] = await Promise.all([Givers.linesOf(db), fundsOf(db)]);
+  const [lines, funds] = await Promise.all([linesOf(db), fundsOf(db)]);
   const bad = Ledger.labelErrors(asked, lines, funds);
   if (bad.length) throw refuse("invalid-argument", Ledger.errorWords(bad[0]));
   const ref = db.collection(LEDGER).doc(String(data.id || ""));

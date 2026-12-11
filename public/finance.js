@@ -6,7 +6,6 @@
 // Published report for finance.member_report.
 /** @type {Readonly<Record<string, string | {live: string, published: string}>>} */
 const FINANCE_TAB_LINES = Object.freeze({
-    ledger: 'Every dollar in and out, labelled by budget line and fund, will be kept here.',
     statements: 'Year-end giving statements will be made here, ready to download.',
     reports: {
         live: 'Live totals by budget line and fund will show here. Never who gave.',
@@ -20,6 +19,7 @@ const FINANCE_TAB_MOUNTS = Object.freeze({
     budget: 'FinanceBudgetTab',
     funds: 'FinanceFundsSection',
     givers: 'FinanceGiversTab',
+    ledger: 'FinanceLedgerTab',
 });
 
 function financePage() {
@@ -59,7 +59,8 @@ function financePage() {
         // first time it opens. Budget (MOS-24) and Funds (MOS-25): the
         // treasurer edits through the collections, an elder reads through
         // financeTotals. Givers (MOS-26): finance.full only, writes through
-        // financeGiver.
+        // financeGiver. Ledger (MOS-27): finance.full only, writes through
+        // financeEntry.
         mountTab() {
             const id = this.tab;
             if (!FINANCE_TAB_MOUNTS[id] || this.mounted[id]) return;
