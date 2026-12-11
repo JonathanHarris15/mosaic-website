@@ -8,7 +8,8 @@ const assert = require('node:assert/strict');
 const H = require('./harness.js');
 /** @type {*} */
 const QB = require('../../functions/quickbooks-sync.js');
-const Cat = require('../../functions/categorize.js');
+// The address functions/categorize.js puts Jev's questions to.
+const JEV_ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
 const Intuit = require('../../functions/quickbooks-client.js');
 const {fakeQuickBooks} = require('../fixtures/fake-quickbooks.js');
 const F = require('../fixtures/quickbooks-company.js');
@@ -37,7 +38,7 @@ suite('MOS-32: spending categorizer', () => {
         jevCalls = [];
         jevAnswers = () => ({answers: {}});
         const fetch = async (/** @type {string} */ url, /** @type {*} */ init) => {
-            if (url !== Cat.JEV_ENDPOINT) return qb.fetch(url, init);
+            if (url !== JEV_ENDPOINT) return qb.fetch(url, init);
             const body = JSON.parse(init.body);
             jevCalls.push(body);
             const answer = jevAnswers(body);

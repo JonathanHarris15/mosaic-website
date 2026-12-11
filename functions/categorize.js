@@ -76,7 +76,8 @@ async function askJev(deps, built) {
     const answers = data && data.answers;
     return answers && typeof answers === "object" ? answers : null;
   } catch (err) {
-    console.warn("categorize: " + ((err && err.message) || err));
+    const e = /** @type {*} */ (err);
+    console.warn("categorize: " + ((e && e.message) || e));
     return null;
   }
 }
@@ -206,4 +207,4 @@ async function recordPick(deps, rowId, before, after) {
   return true;
 }
 
-module.exports = {afterSync, recordPick, askJev, JEV_ENDPOINT};
+module.exports = {afterSync, recordPick};

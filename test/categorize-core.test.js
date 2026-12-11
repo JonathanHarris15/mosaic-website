@@ -18,7 +18,7 @@ const LINES = [
 const SETTINGS = C.settingsOf({});
 
 /** A charge from QuickBooks that matched no line. */
-function charge(/** @type {*} */ extra) {
+function charge(/** @type {*} */ extra = {}) {
     return Object.assign({
         kind: 'spending', source: 'quickbooks', direction: 'out', who: 'Cluck House',
         memo: 'Lunch with visitors', date: '2027-01-08', grossCents: 4218,
@@ -120,7 +120,7 @@ test('the limit beats Jev however sure it is', () => {
     const v = C.decide(charge({grossCents: 15001}),
         {filings: [], lines: LINES, settings: SETTINGS, jev: {lineId: 'l3120', confidence: 1}});
     assert.equal(v.needsLook, true);
-    assert.equal(v.suggestion.lineId, 'l3120');
+    assert.equal(v.suggestion && v.suggestion.lineId, 'l3120');
 });
 
 test('a raised limit changes the next decision', () => {
@@ -194,6 +194,7 @@ test('a filing joins its vendor history once, newest first, and the oldest fall 
     // The same row again replaces itself: a re-run or a fix never double counts.
     h = C.addFiling(h, {rowId: 'a', lineId: 'l3120', date: '2027-01-01', source: 'person'});
     assert.deepEqual(h.map((f) => [f.rowId, f.lineId]), [['b', 'l3200'], ['a', 'l3120']]);
+    /** @type {Array<*>} */
     let many = [];
     for (let i = 0; i < 60; i++) many = C.addFiling(many, {rowId: `r${i}`, lineId: 'l3200', date: `2027-01-${String(1 + (i % 28)).padStart(2, '0')}`, source: 'account'});
     assert.equal(many.length, C.HISTORY_KEEP);
@@ -202,7 +203,7 @@ test('a filing joins its vendor history once, newest first, and the oldest fall 
 test('a filing counts only when a person placed the line, here or in QuickBooks', () => {
     assert.deepEqual(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineSource: 'account'})),
         {rowId: 'r1', lineId: 'l3200', date: '2027-01-08', source: 'account'});
-    assert.equal(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineByHand: true})).source, 'person');
+    assert.equal(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineByHand: true}))?.source, 'person');
     assert.equal(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineSource: 'history'})), null);
     assert.equal(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineSource: 'jev'})), null);
     assert.equal(C.filingOf('r1', charge()), null);
@@ -218,7 +219,8 @@ test('labels: only lines filed by themselves carry one', () => {
 test('settings typed in Finance settings: dollars and percent, checked', () => {
     assert.deepEqual(C.settingsPatch({limitDollars: '200', confidencePercent: '85', historyMin: '4'}),
         {ok: true, patch: {autoFileLimitCents: 20000, jevConfidence: 0.85, historyMin: 4}});
-    assert.deepEqual(C.settingsPatch({limitDollars: '$1,250.50', confidencePercent: '90', historyMin: '3'}).patch.autoFileLimitCents, 125050);
+    assert.deepEqual(C.settingsPatch({limitDollars: '$1,250.50', confidencePercent: '90', historyMin: '3'}),
+        {ok: true, patch: {autoFileLimitCents: 125050, jevConfidence: 0.9, historyMin: 3}});
     assert.equal(C.settingsPatch({limitDollars: '-5', confidencePercent: '90', historyMin: '3'}).ok, false);
     assert.equal(C.settingsPatch({limitDollars: '150', confidencePercent: '40', historyMin: '3'}).ok, false);
     assert.equal(C.settingsPatch({limitDollars: '150', confidencePercent: '90', historyMin: '1'}).ok, false);

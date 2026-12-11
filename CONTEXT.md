@@ -1438,14 +1438,21 @@ _Avoid_: batch (Planning Center's word for a set of entries)
 The link between one church's QuickBooks company and Mosaic Manager, made by the treasurer's **Connect to QuickBooks** button in Finance → Settings and undone by **Disconnect** ([ADR 0088](docs/adr/0088-a-church-connects-its-own-accounts-with-a-button.md)). It brings every posted charge in as spending, one [[Ledger]] row per charge line, and every [[Bank deposit]] in as one row, each night and on **Refresh**. A charge lands on the [[Budget line]] whose number matches its QuickBooks account. When Intuit stops accepting the connection it shows **Reconnect** instead of failing quietly.
 
 **Needs a look**:
-A [[Ledger]] row nobody can place yet: a charge whose QuickBooks account has no number, or whose number matches no active bottom [[Budget line]]. The row carries the reason in plain words and waits for a person to pick its line.
+A [[Ledger]] row nobody can place yet: a charge whose QuickBooks account has no number, or whose number matches no active bottom [[Budget line]], and that the [[Spending categorizer]] didn't file. The row carries the reason in plain words and, when there is one, a **pick** (a line and why) to accept in one click.
 _Avoid_: unmatched, uncategorized
+
+**Spending categorizer**:
+What files a charge that would Need a look before a person sees it, in two steps, both only at or under the **auto-file limit** (a finance setting, \$150 to start): the vendor's [[Vendor history]] shows a habit (its last few filings, 3 to start, all on one line), or Jev picks a line and is sure enough (90% to start). Anything over the limit, and anything neither step is sure of, Needs a look with the best pick ready. A filed row says how: "auto · 17 past", "auto · Jev 92%". A line it files is written back to QuickBooks like a person's.
+_Avoid_: classifier, auto-categorize
+
+**Vendor history**:
+Where each vendor's charges were filed by a person: a line picked on the [[Ledger]], or an account chosen in QuickBooks. A line the [[Spending categorizer]] chose never counts, so it can't teach itself. Two spellings of one vendor ("Adobe Inc.", "ADOBE") are one vendor.
 
 **Spending posted through**:
 The latest charge date the [[QuickBooks connection]] has brought in (never a future date). Whoever posts charges in QuickBooks should be caught up past a quarter's end before that quarter is published.
 
 **Write-back**:
-A person moving a QuickBooks charge to another [[Budget line]] here, sent back to QuickBooks as that line's account, so the two books agree. One that QuickBooks refuses is listed as **Not saved to QuickBooks** with Retry. A line the sync placed is never written back. A code and planning word; the screen says "Not saved to QuickBooks".
+A person or the [[Spending categorizer]] moving a QuickBooks charge to another [[Budget line]] here, sent back to QuickBooks as that line's account, so the two books agree. One that QuickBooks refuses is listed as **Not saved to QuickBooks** with Retry. A line the sync placed by account number is never written back. A code and planning word; the screen says "Not saved to QuickBooks".
 
 **Payment portal**:
 A public page people give through, with its own link, title and short text, set to one [[Fund]] (no picker) or several (the giver picks). The church's main Give link is a portal set to General. Served to signed-out visitors through one closed door, like a public form ([ADR 0051](docs/adr/0051-a-public-form-is-served-and-answered-through-one-closed-door.md)).

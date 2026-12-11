@@ -41,7 +41,7 @@ const crypto = require("crypto");
 const Access = require("./shared/access-core.js");
 const Budget = require("./shared/budget-core.js");
 const Q = require("./shared/quickbooks-core.js");
-const Categorize = require("./categorize.js");
+const {afterSync, recordPick} = require("./categorize.js");
 const {CHURCH_TIMEZONE} = require("./notification-core");
 const {
   authorizeUrl, exchangeCode, refresh, revoke, api,
@@ -613,7 +613,7 @@ async function readAndApply(deps, client, status, startedAt) {
   // Its trouble never fails a sync: the rows simply wait for a person.
   let autoFiled = 0;
   try {
-    autoFiled = (await Categorize.afterSync(deps, rows, ctx.lines)).filed;
+    autoFiled = (await afterSync(deps, rows, ctx.lines)).filed;
   } catch (err) {
     console.warn("categorize: " + ((err && /** @type {*} */ (err).message) ||
       err));
@@ -690,7 +690,7 @@ async function writeBack(deps, rowId) {
  * @return {Promise<*>}
  */
 async function onLedgerChange(deps, rowId, before, after) {
-  await Categorize.recordPick(deps, rowId, before, after).catch((err) => {
+  await recordPick(deps, rowId, before, after).catch((err) => {
     console.warn("categorize: " + ((err && err.message) || err));
   });
   if (!Q.needsWriteBack(before, after)) return null;
