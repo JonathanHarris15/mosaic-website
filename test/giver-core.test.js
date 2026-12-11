@@ -11,7 +11,7 @@ const assert = require('node:assert');
 
 const Core = require('../public/giver-core.js');
 
-const SETTINGS = { memberLineId: 'l6100', externalLineId: 'l6290' };
+const SETTINGS = { memberLineId: 'l6100', outsideLineId: 'l6290' };
 
 /**
  * A Person's membership history as the server hands it to the core.
@@ -39,9 +39,9 @@ const ADA = history('Ada Lindqvist', MEMBER, [change('2027-03-01', PROSPECT, MEM
 // Ben has always been a visitor; no change on file.
 const BEN = history('Ben Okafor', VISITOR);
 
-const ADA_GIVER = { id: 'g1', kind: 'person', name: 'Ada Lindqvist', email: 'ada@example.org', personIds: ['pAda'], externalLineId: 'l6230', needsLook: false, mergedInto: null };
-const COUPLE = { id: 'g2', kind: 'couple', name: 'Ben & Ada Okafor', email: '', personIds: ['pBen', 'pAda'], externalLineId: null, needsLook: false, mergedInto: null };
-const HARBOR = { id: 'g3', kind: 'organization', name: 'Harbor Fellowship', email: 'office@harbor.example', personIds: [], externalLineId: 'l6210', needsLook: false, mergedInto: null };
+const ADA_GIVER = { id: 'g1', kind: 'person', name: 'Ada Lindqvist', email: 'ada@example.org', personIds: ['pAda'], outsideLineId: 'l6230', needsLook: false, mergedInto: null };
+const COUPLE = { id: 'g2', kind: 'couple', name: 'Ben & Ada Okafor', email: '', personIds: ['pBen', 'pAda'], outsideLineId: null, needsLook: false, mergedInto: null };
+const HARBOR = { id: 'g3', kind: 'organization', name: 'Harbor Fellowship', email: 'office@harbor.example', personIds: [], outsideLineId: 'l6210', needsLook: false, mergedInto: null };
 
 const HISTORIES = { pAda: ADA, pBen: BEN };
 
@@ -87,7 +87,7 @@ test('memberOn: no history at all is not a member', () => {
 
 // ── The line a gift lands on ──────────────────────────────────────────────
 
-test('lineForGift: a gift dated before joining is outside giving, on the day of joining it is member giving', () => {
+test('lineForGift: a gift dated before joining lands on the outside line, on the day of joining it is a Member gift', () => {
     const before = Core.lineForGift(ADA_GIVER, '2027-02-28', HISTORIES, SETTINGS);
     assert.deepEqual([before.lineId, before.member], ['l6230', false]);
     assert.match(before.reason, /No one linked was a Member on Feb 28, 2027/);
@@ -96,7 +96,7 @@ test('lineForGift: a gift dated before joining is outside giving, on the day of 
     assert.equal(on.reason, 'Ada Lindqvist was a Member on Mar 1, 2027');
 });
 
-test('lineForGift: a couple where one Person is a Member is member giving', () => {
+test('lineForGift: a couple where one Person is a Member gives Member gifts', () => {
     const r = Core.lineForGift(COUPLE, '2027-03-15', HISTORIES, SETTINGS);
     assert.equal(r.lineId, 'l6100');
     assert.equal(r.reason, 'Ada Lindqvist was a Member on Mar 15, 2027');
@@ -122,8 +122,8 @@ test('lineForGift: a giver that needs a look counts as outside giving even when 
 test('lineForGift: with no line chosen for it, the answer is no line and says where to choose one', () => {
     const r = Core.lineForGift(COUPLE, '2027-01-15', HISTORIES, { memberLineId: 'l6100' });
     assert.equal(r.lineId, null);
-    assert.match(r.reason, /Givers settings/);
-    const m = Core.lineForGift(ADA_GIVER, '2027-06-01', HISTORIES, { externalLineId: 'l6290' });
+    assert.match(r.reason, /Givers tab/);
+    const m = Core.lineForGift(ADA_GIVER, '2027-06-01', HISTORIES, { outsideLineId: 'l6290' });
     assert.equal(m.lineId, null);
 });
 
@@ -151,7 +151,7 @@ test('matchGiver: a signed-in Person with a giver is that giver', () => {
 test('matchGiver: a signed-in Person with no giver gets a new one linked to them, not flagged', () => {
     const r = /** @type {*} */ (Core.matchGiver)({ signedInPersonId: 'pGus', email: 'gus@example.org', name: 'G. Mendel' }, GIVERS, PEOPLE);
     assert.equal(r.giverId, undefined);
-    assert.deepEqual(r.create, { kind: 'person', name: 'Gus Mendel', email: 'gus@example.org', address: '', personIds: ['pGus'], externalLineId: null, needsLook: false, mergedInto: null });
+    assert.deepEqual(r.create, { kind: 'person', name: 'Gus Mendel', email: 'gus@example.org', address: '', personIds: ['pGus'], outsideLineId: null, needsLook: false, mergedInto: null });
 });
 
 test('matchGiver: an email that matches a Giver is that giver, whatever its case and spaces', () => {
@@ -178,12 +178,22 @@ test('matchGiver: an email two People share, neither on a giver, makes a giver t
 
 test('matchGiver: an unknown email makes a giver that needs a look, with the name it came with', () => {
     const r = /** @type {*} */ (Core.matchGiver)({ email: 'new@example.org', name: 'Nell Ware' }, GIVERS, PEOPLE);
-    assert.deepEqual(r.create, { kind: 'person', name: 'Nell Ware', email: 'new@example.org', address: '', personIds: [], externalLineId: null, needsLook: true, mergedInto: null });
+    assert.deepEqual(r.create, { kind: 'person', name: 'Nell Ware', email: 'new@example.org', address: '', personIds: [], outsideLineId: null, needsLook: true, mergedInto: null });
     assert.match(r.reason, /No giver or person/);
 });
 
+test('matchGiver: when more than one giver fits, the first is taken and the answer says so', () => {
+    const twin = Object.assign({}, HARBOR, { id: 'g7', name: 'Harbor Fellowship (old)' });
+    const r = /** @type {*} */ (Core.matchGiver)({ email: 'office@harbor.example' }, GIVERS.concat([twin]), PEOPLE);
+    assert.deepEqual([r.giverId, r.ambiguous], ['g3', true]);
+    const solo = Object.assign({}, ADA_GIVER, { id: 'g6', personIds: ['pBen'] });
+    const s = /** @type {*} */ (Core.matchGiver)({ signedInPersonId: 'pBen' }, GIVERS.concat([solo]), PEOPLE);
+    assert.equal(s.ambiguous, true);
+    assert.equal(/** @type {*} */ (Core.matchGiver({ email: 'office@harbor.example' }, GIVERS, PEOPLE)).ambiguous, undefined);
+});
+
 test('matchGiver: a merged giver is never matched; its survivor is', () => {
-    const merged = { id: 'g9', kind: 'person', name: 'Old', email: 'old@example.org', personIds: [], externalLineId: null, needsLook: false, mergedInto: 'g3' };
+    const merged = { id: 'g9', kind: 'person', name: 'Old', email: 'old@example.org', personIds: [], outsideLineId: null, needsLook: false, mergedInto: 'g3' };
     assert.equal(Core.matchGiver({ email: 'old@example.org' }, /** @type {Array<*>} */ (GIVERS).concat([merged]), PEOPLE).giverId, 'g3');
 });
 
@@ -257,7 +267,7 @@ test('planRefile: confirming a giver or changing its People re-files its gifts; 
 });
 
 test('refilesOnSave: changing only the name, email, address or outside line never re-files', () => {
-    const after = Object.assign({}, ADA_GIVER, { name: 'A. Lindqvist', email: 'a@x.org', address: 'Here', externalLineId: 'l6290' });
+    const after = Object.assign({}, ADA_GIVER, { name: 'A. Lindqvist', email: 'a@x.org', address: 'Here', outsideLineId: 'l6290' });
     assert.equal(Core.refilesOnSave(ADA_GIVER, after), false);
     assert.equal(Core.refilesOnSave(ADA_GIVER, Object.assign({}, ADA_GIVER, { personIds: ['pAda', 'pBen'] })), true);
     assert.equal(Core.refilesOnSave(ADA_GIVER, Object.assign({}, ADA_GIVER, { personIds: ['pAda'] })), false);
@@ -274,19 +284,19 @@ const LINES = [
 
 test('validateGiver: a person, couple or organization with a name and zero, one or several People saves', () => {
     for (const g of [ADA_GIVER, COUPLE, HARBOR]) {
-        assert.deepEqual(Core.validateGiver(Object.assign({}, g, { externalLineId: null }), LINES), []);
+        assert.deepEqual(Core.validateGiver(Object.assign({}, g, { outsideLineId: null }), LINES), []);
     }
 });
 
 test('validateGiver: each refusal is a code with plain words', () => {
-    const codes = (/** @type {object} */ g) => Core.validateGiver(Object.assign({}, ADA_GIVER, { externalLineId: null }, g), LINES);
+    const codes = (/** @type {object} */ g) => Core.validateGiver(Object.assign({}, ADA_GIVER, { outsideLineId: null }, g), LINES);
     assert.deepEqual(codes({ name: '  ' }), ['name']);
     assert.deepEqual(codes({ kind: 'family' }), ['kind']);
     assert.deepEqual(codes({ email: 'not an email' }), ['email']);
     assert.deepEqual(codes({ personIds: ['pAda', 'pAda'] }), ['people']);
-    assert.deepEqual(codes({ externalLineId: 'l2110' }), ['line']);
-    assert.deepEqual(codes({ externalLineId: 'l6200' }), ['line']);
-    assert.deepEqual(codes({ externalLineId: 'l6210' }), []);
+    assert.deepEqual(codes({ outsideLineId: 'l2110' }), ['line']);
+    assert.deepEqual(codes({ outsideLineId: 'l6200' }), ['line']);
+    assert.deepEqual(codes({ outsideLineId: 'l6210' }), []);
     for (const code of ['name', 'kind', 'email', 'people', 'line']) assert.ok(Core.errorWords(code).length > 10);
 });
 

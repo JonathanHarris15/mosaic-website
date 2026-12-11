@@ -115,7 +115,7 @@ async function historiesFor(db, personIds) {
 
 /**
  * @param {*} db Firestore
- * @return {Promise<{memberLineId: ?string, externalLineId: ?string}>} the
+ * @return {Promise<{memberLineId: ?string, outsideLineId: ?string}>} the
  *   two church lines from finance settings
  */
 async function settingsOf(db) {
@@ -123,17 +123,28 @@ async function settingsOf(db) {
   const s = snap.exists ? snap.data() : {};
   return {
     memberLineId: s.memberLineId || null,
-    externalLineId: s.externalLineId || null,
+    outsideLineId: s.outsideLineId || null,
   };
 }
 
 /**
+ * Read a document or a query, inside the transaction when there is one.
+ * @param {*} tx a transaction, or null
+ * @param {*} refOrQuery what to read
+ * @return {Promise<*>} the snapshot
+ */
+function read(tx, refOrQuery) {
+  return tx ? tx.get(refOrQuery) : refOrQuery.get();
+}
+
+/**
  * @param {*} db Firestore
+ * @param {*} tx a transaction, or null
  * @param {string} id a giver id
  * @return {Promise<*>} the giver with its id
  */
-async function giverOf(db, id) {
-  const snap = await db.collection(GIVERS).doc(String(id || "")).get();
+async function giverOf(db, tx, id) {
+  const snap = await read(tx, db.collection(GIVERS).doc(String(id || "")));
   if (!snap.exists) throw refuse("not-found", "That giver is gone.");
   return Object.assign({id: snap.id}, snap.data());
 }
@@ -141,15 +152,16 @@ async function giverOf(db, id) {
 /**
  * The giver standing at the end of a chain of merges.
  * @param {*} db Firestore
+ * @param {*} tx a transaction, or null
  * @param {string} id a giver id
  * @return {Promise<*>} the survivor
  */
-async function standingGiver(db, id) {
-  let giver = await giverOf(db, id);
+async function standingGiver(db, tx, id) {
+  let giver = await giverOf(db, tx, id);
   const seen = new Set();
   while (giver.mergedInto && !seen.has(giver.id)) {
     seen.add(giver.id);
-    giver = await giverOf(db, giver.mergedInto);
+    giver = await giverOf(db, tx, giver.mergedInto);
   }
   return giver;
 }
@@ -157,12 +169,13 @@ async function standingGiver(db, id) {
 /**
  * Every ledger row of these givers.
  * @param {*} db Firestore
+ * @param {*} tx a transaction, or null
  * @param {string[]} giverIds the givers
  * @return {Promise<Array<*>>} rows with ids
  */
-async function rowsOf(db, giverIds) {
+async function rowsOf(db, tx, giverIds) {
   const snaps = await Promise.all(giverIds.map((id) =>
-    db.collection(LEDGER).where("giverId", "==", id).get()));
+    read(tx, db.collection(LEDGER).where("giverId", "==", id))));
   return snaps.flatMap((s) => s.docs.map((/** @type {*} */ d) =>
     Object.assign({id: d.id}, d.data())));
 }
@@ -198,12 +211,31 @@ function cleanGiver(input) {
     email: Giver.normalEmail(g.email),
     address: String(g.address || "").trim(),
     personIds: Array.isArray(g.personIds) ? g.personIds.map(String) : [],
-    externalLineId: g.externalLineId ? String(g.externalLineId) : null,
+    outsideLineId: g.outsideLineId ? String(g.outsideLineId) : null,
     needsLook: g.needsLook === true,
   };
 }
 
 /**
+ * Refuse a link to someone who is not in People: the id is drawn into the
+ * Givers tab, and a made-up one must never reach it.
+ * @param {*} db Firestore
+ * @param {string[]} personIds the People to link
+ */
+async function checkPeople(db, personIds) {
+  if (personIds.some((id) => !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+    throw refuse("invalid-argument", Giver.errorWords("people"));
+  }
+  const snaps = await Promise.all(personIds.map((id) =>
+    db.collection("people").doc(id).get()));
+  if (snaps.some((/** @type {*} */ snap) => !snap.exists)) {
+    throw refuse("invalid-argument", Giver.errorWords("people"));
+  }
+}
+
+/**
+ * Create or edit a giver. The gifts are read and re-filed in the same
+ * transaction, so a gift that lands meanwhile is not left behind.
  * @param {*} db Firestore
  * @param {*} data {giver}
  * @param {string} uid who saves
@@ -218,32 +250,30 @@ async function save(db, data, uid) {
   if (errors.length) {
     throw refuse("invalid-argument", Giver.errorWords(errors[0]));
   }
-
-  const before = id ? await giverOf(db, id) : null;
-  if (before && before.mergedInto) {
-    throw refuse("failed-precondition",
-        "This giver was merged into another. Edit that one instead.");
-  }
+  await checkPeople(db, giver.personIds);
+  const [histories, settings] = await Promise.all([
+    historiesFor(db, giver.personIds), settingsOf(db),
+  ]);
   const ref = id ? db.collection(GIVERS).doc(id) : db.collection(GIVERS).doc();
   const after = Object.assign({id: ref.id, mergedInto: null}, giver);
-  const batch = db.batch();
   const stamp = {updatedAt: new Date(), updatedBy: uid};
-  if (before) batch.update(ref, Object.assign({}, giver, stamp));
-  else batch.set(ref, Object.assign({mergedInto: null}, giver, stamp));
 
-  let refiled = 0;
-  if (before && Giver.refilesOnSave(before, after)) {
-    const [rows, histories, settings] = await Promise.all([
-      rowsOf(db, [ref.id]), historiesFor(db, after.personIds), settingsOf(db),
-    ]);
-    for (const {id: rowId, patch} of
-      Giver.planRefile(after, rows, histories, settings)) {
-      batch.update(db.collection(LEDGER).doc(rowId), patch);
-      refiled += 1;
+  return db.runTransaction(async (/** @type {*} */ tx) => {
+    const before = id ? await giverOf(db, tx, id) : null;
+    if (before && before.mergedInto) {
+      throw refuse("failed-precondition",
+          "This giver was merged into another. Edit that one instead.");
     }
-  }
-  await batch.commit();
-  return {id: ref.id, refiled};
+    const refile = before && Giver.refilesOnSave(before, after) ?
+      Giver.planRefile(after, await rowsOf(db, tx, [ref.id]), histories,
+          settings) : [];
+    if (before) tx.update(ref, Object.assign({}, giver, stamp));
+    else tx.set(ref, Object.assign({mergedInto: null}, giver, stamp));
+    for (const {id: rowId, patch} of refile) {
+      tx.update(db.collection(LEDGER).doc(rowId), patch);
+    }
+    return {id: ref.id, refiled: refile.length};
+  });
 }
 
 /**
@@ -254,22 +284,27 @@ async function save(db, data, uid) {
  */
 async function moveGift(db, data) {
   const rowRef = db.collection(LEDGER).doc(String(data.giftId || ""));
-  const rowSnap = await rowRef.get();
-  if (!rowSnap.exists) throw refuse("not-found", "That gift is gone.");
-  const row = Object.assign({id: rowSnap.id}, rowSnap.data());
-  const to = await standingGiver(db, data.toGiverId);
+  const target = await standingGiver(db, null, data.toGiverId);
   const [histories, settings] = await Promise.all([
-    historiesFor(db, to.personIds || []), settingsOf(db),
+    historiesFor(db, target.personIds || []), settingsOf(db),
   ]);
-  const patch = Giver.planMove(row, to, histories, settings);
-  const batch = db.batch();
-  batch.update(rowRef, patch);
-  await batch.commit();
-  return {
-    giverId: to.id,
-    lineId: "lineId" in patch ? patch.lineId : row.lineId,
-    lineReason: "lineReason" in patch ? patch.lineReason : row.lineReason,
-  };
+  return db.runTransaction(async (/** @type {*} */ tx) => {
+    const rowSnap = await tx.get(rowRef);
+    if (!rowSnap.exists) throw refuse("not-found", "That gift is gone.");
+    const row = Object.assign({id: rowSnap.id}, rowSnap.data());
+    const to = await standingGiver(db, tx, target.id);
+    if (to.id !== target.id) {
+      throw refuse("failed-precondition",
+          "That giver was just merged. Try again.");
+    }
+    const patch = Giver.planMove(row, to, histories, settings);
+    tx.update(rowRef, patch);
+    return {
+      giverId: to.id,
+      lineId: "lineId" in patch ? patch.lineId : row.lineId,
+      lineReason: "lineReason" in patch ? patch.lineReason : row.lineReason,
+    };
+  });
 }
 
 /**
@@ -279,30 +314,43 @@ async function moveGift(db, data) {
  *   many rows changed in all
  */
 async function merge(db, data) {
-  const [from, into] = await Promise.all([
-    giverOf(db, data.fromId), giverOf(db, data.intoId),
+  const [fromNow, intoNow] = await Promise.all([
+    giverOf(db, null, data.fromId), giverOf(db, null, data.intoId),
   ]);
-  const people = (into.personIds || []).concat(from.personIds || []);
-  const [rows, histories, settings] = await Promise.all([
-    rowsOf(db, [from.id, into.id]), historiesFor(db, people), settingsOf(db),
+  const people = (intoNow.personIds || []).concat(fromNow.personIds || []);
+  const [histories, settings] = await Promise.all([
+    historiesFor(db, people), settingsOf(db),
   ]);
-  let plan;
-  try {
-    plan = Giver.planMerge(from, into, rows, histories, settings);
-  } catch (e) {
-    throw refuse("failed-precondition", /** @type {Error} */ (e).message);
-  }
-  const batch = db.batch();
-  batch.update(db.collection(GIVERS).doc(from.id), plan.from);
-  batch.update(db.collection(GIVERS).doc(into.id), plan.into);
-  for (const {id, patch} of plan.gifts) {
-    batch.update(db.collection(LEDGER).doc(id), patch);
-  }
-  await batch.commit();
-  return {
-    moved: rows.filter((r) => r.giverId === from.id).length,
-    refiled: plan.gifts.length,
-  };
+  return db.runTransaction(async (/** @type {*} */ tx) => {
+    // Read again inside: a merge or a link change that landed meanwhile
+    // either shows here or makes the transaction start over.
+    const [from, into] = await Promise.all([
+      giverOf(db, tx, fromNow.id), giverOf(db, tx, intoNow.id),
+    ]);
+    const added = (from.personIds || []).concat(into.personIds || [])
+        .some((/** @type {string} */ id) => people.indexOf(id) === -1);
+    if (added) {
+      throw refuse("failed-precondition",
+          "One of these givers just changed. Try again.");
+    }
+    const rows = await rowsOf(db, tx, [from.id, into.id]);
+    let plan;
+    try {
+      plan = Giver.planMerge(from, into, rows, histories, settings);
+    } catch (e) {
+      throw refuse("failed-precondition", /** @type {Error} */ (e).message);
+    }
+    tx.update(db.collection(GIVERS).doc(from.id), plan.from);
+    tx.update(db.collection(GIVERS).doc(into.id), plan.into);
+    for (const {id, patch} of plan.gifts) {
+      tx.update(db.collection(LEDGER).doc(id), patch);
+    }
+    return {
+      moved: rows.filter((r) => r.giverId === from.id &&
+        Giver.isGiverRow(r)).length,
+      refiled: plan.gifts.length,
+    };
+  });
 }
 
 const ACTIONS = {save, moveGift, merge};

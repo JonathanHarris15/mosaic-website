@@ -42,8 +42,8 @@
     /** @typedef {{stage: ?string, inactive: boolean}} Membership */
     /** @typedef {{day: string, at: number, previous: Membership, next: Membership}} MembershipStep */
     /** @typedef {{name: string, current: Membership, changes: MembershipStep[]}} MembershipHistory */
-    /** @typedef {{id?: string, kind: string, name: string, email?: string, address?: string, personIds: string[], externalLineId: ?string, needsLook: boolean, mergedInto: ?string}} Giver */
-    /** @typedef {{memberLineId?: ?string, externalLineId?: ?string}} GiverSettings */
+    /** @typedef {{id?: string, kind: string, name: string, email?: string, address?: string, personIds: string[], outsideLineId: ?string, needsLook: boolean, mergedInto: ?string}} Giver */
+    /** @typedef {{memberLineId?: ?string, outsideLineId?: ?string}} GiverSettings */
     /** @typedef {{lineId: ?string, member: boolean, reason: string}} LineAnswer */
     /** @typedef {{id: string, giverId: ?string, kind: string, date: string, lineId: ?string, lineReason?: string, lineByHand?: boolean}} GiftRow */
     /** @typedef {{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}} BudgetLine */
@@ -106,19 +106,19 @@
      */
     function lineForGift(giver, day, histories, settings) {
         const s = settings || {};
-        const outside = giver.externalLineId || s.externalLineId || null;
+        const outside = giver.outsideLineId || s.outsideLineId || null;
         /** @param {string} reason @return {LineAnswer} */
-        const external = (reason) => (outside
+        const outsideGift = (reason) => (outside
             ? { lineId: outside, member: false, reason }
-            : { lineId: null, member: false, reason: 'No outside giving line chosen yet. Choose one in Givers settings.' });
+            : { lineId: null, member: false, reason: 'No default outside line chosen yet. Choose one on the Givers tab.' });
 
-        if (giver.needsLook) return external('Needs a look: counted as outside giving until confirmed');
+        if (giver.needsLook) return outsideGift('Needs a look: on the outside line until confirmed');
         const ids = giver.personIds || [];
-        if (!ids.length) return external('Not linked to anyone in People');
+        if (!ids.length) return outsideGift('Not linked to anyone in People');
         const member = ids.find((id) => memberOn((histories || {})[id], day));
-        if (!member) return external(`No one linked was a Member on ${formatDay(day)}`);
+        if (!member) return outsideGift(`No one linked was a Member on ${formatDay(day)}`);
         if (!s.memberLineId) {
-            return { lineId: null, member: true, reason: 'No member giving line chosen yet. Choose one in Givers settings.' };
+            return { lineId: null, member: true, reason: 'No line for Member gifts chosen yet. Choose one on the Givers tab.' };
         }
         return { lineId: s.memberLineId, member: true, reason: `${histories[member].name} was a Member on ${formatDay(day)}` };
     }
@@ -152,7 +152,7 @@
      * @param {{signedInPersonId?: ?string, email?: ?string, name?: ?string}} input
      * @param {Giver[]} givers
      * @param {Array<{id: string, name: string, email?: string}>} people
-     * @return {{giverId: string, reason: string, create?: undefined} | {create: Giver, reason: string, giverId?: undefined}}
+     * @return {{giverId: string, reason: string, ambiguous?: boolean, create?: undefined} | {create: Giver, reason: string, giverId?: undefined}}
      */
     function matchGiver(input, givers, people) {
         const email = normalEmail(input.email);
@@ -162,30 +162,33 @@
         /** @param {{id: string, name: string}} person @return {Giver} */
         const linkedTo = (person) => ({
             kind: 'person', name: person.name, email, address: '',
-            personIds: [person.id], externalLineId: null, needsLook: false, mergedInto: null,
+            personIds: [person.id], outsideLineId: null, needsLook: false, mergedInto: null,
         });
 
         if (input.signedInPersonId) {
             const own = giverOf([input.signedInPersonId]);
+            if (own.length > 1) return { giverId: /** @type {string} */ (own[0].id), ambiguous: true, reason: 'Signed in, but on more than one giver' };
             if (own.length) return { giverId: /** @type {string} */ (own[0].id), reason: 'Signed in' };
             const person = people.find((p) => p.id === input.signedInPersonId)
                 || { id: input.signedInPersonId, name: String(input.name || '').trim() };
             return { create: linkedTo(person), reason: 'Signed in; first gift' };
         }
         if (email) {
-            const byEmail = givers.find((g) => normalEmail(g.email) === email);
-            const standing = byEmail && survivor(givers, /** @type {string} */ (byEmail.id));
-            if (standing) return { giverId: /** @type {string} */ (standing.id), reason: 'Email matches a giver' };
+            const standing = [...new Set(givers.filter((g) => normalEmail(g.email) === email)
+                .map((g) => survivor(givers, /** @type {string} */ (g.id))).filter(Boolean))];
+            if (standing.length > 1) return { giverId: /** @type {string} */ (/** @type {Giver} */ (standing[0]).id), ambiguous: true, reason: 'Email is on more than one giver' };
+            if (standing.length) return { giverId: /** @type {string} */ (/** @type {Giver} */ (standing[0]).id), reason: 'Email matches a giver' };
 
             const matches = people.filter((p) => normalEmail(p.email) === email);
             const theirs = giverOf(matches.map((p) => p.id));
+            if (theirs.length > 1) return { giverId: /** @type {string} */ (theirs[0].id), ambiguous: true, reason: 'Email matches people on more than one giver' };
             if (theirs.length === 1) return { giverId: /** @type {string} */ (theirs[0].id), reason: 'Email matches someone on this giver' };
             if (matches.length === 1 && !theirs.length) return { create: linkedTo(matches[0]), reason: 'Email matches someone in People' };
         }
         return {
             create: {
                 kind: 'person', name: String(input.name || '').trim() || email, email, address: '',
-                personIds: [], externalLineId: null, needsLook: true, mergedInto: null,
+                personIds: [], outsideLineId: null, needsLook: true, mergedInto: null,
             },
             reason: email ? 'No giver or person has this email' : 'No email to match',
         };
@@ -205,6 +208,14 @@
         if (gift.kind !== 'gift') return null;
         const answer = lineForGift(giver, gift.date, histories, settings);
         return { lineId: answer.lineId, lineReason: answer.reason, lineByHand: false };
+    }
+
+    /**
+     * Whether a ledger row belongs to a giver's list: a gift or a registration.
+     * @param {{kind: string}} row
+     */
+    function isGiverRow(row) {
+        return row.kind === 'gift' || row.kind === 'registration';
     }
 
     /**
@@ -276,7 +287,7 @@
         for (const id of from.personIds || []) if (personIds.indexOf(id) === -1) personIds.push(id);
         const after = Object.assign({}, into, { personIds });
         /** @type {Array<{id: string, patch: object}>} */
-        const moved = gifts.filter((g) => g.giverId === from.id)
+        const moved = gifts.filter((g) => g.giverId === from.id && isGiverRow(g))
             .map((g) => ({ id: g.id, patch: planMove(g, after, histories, settings) }));
         const own = sameSet(into.personIds, personIds) ? [] : planRefile(after, gifts, histories, settings);
         return {
@@ -292,8 +303,8 @@
         name: 'A giver needs a name, the way it should read on a statement.',
         kind: 'A giver is a person, a couple or an organization.',
         email: 'That email address does not look right.',
-        people: 'The same person is linked twice.',
-        line: 'The outside giving line must be a revenue line with nothing under it.',
+        people: 'The same person is linked twice, or someone linked is no longer in People.',
+        line: 'A gift can only land on a revenue line with nothing under it.',
     });
 
     /** @param {string} code */
@@ -314,7 +325,7 @@
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('email');
         const ids = giver.personIds || [];
         if (new Set(ids).size !== ids.length) errors.push('people');
-        if (giver.externalLineId && !isGiftLine(lines, giver.externalLineId)) errors.push('line');
+        if (giver.outsideLineId && !isGiftLine(lines, giver.outsideLineId)) errors.push('line');
         return errors;
     }
 
@@ -367,7 +378,7 @@
         KINDS, KIND_LABELS, MEMBER_STAGES,
         formatDay, memberOn, lineForGift,
         normalEmail, survivor, matchGiver,
-        planMove, planRefile, refilesOnSave, planMerge,
+        isGiverRow, planMove, planRefile, refilesOnSave, planMerge,
         validateGiver, errorWords, isGiftLine, giftLines, listGivers,
     };
 

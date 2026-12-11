@@ -22,8 +22,8 @@ const ACCOUNTS = {
 };
 
 const DOCS = {
-    'finance_givers/g1': { kind: 'couple', name: 'Ben & Ada Okafor', email: '', address: '', personIds: ['p4', 'p5'], externalLineId: null, needsLook: false, mergedInto: null },
-    'finance_givers/g2': { kind: 'organization', name: 'Harbor Fellowship', email: 'office@harbor.example', address: '', personIds: [], externalLineId: null, needsLook: true, mergedInto: null },
+    'finance_givers/g1': { kind: 'couple', name: 'Ben & Ada Okafor', email: '', address: '', personIds: ['p4', 'p5'], outsideLineId: null, needsLook: false, mergedInto: null },
+    'finance_givers/g2': { kind: 'organization', name: 'Harbor Fellowship', email: 'office@harbor.example', address: '', personIds: [], outsideLineId: null, needsLook: true, mergedInto: null },
 };
 
 suite('Givers: only finance.full opens the door', () => {

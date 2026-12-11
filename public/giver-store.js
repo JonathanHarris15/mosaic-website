@@ -1,8 +1,8 @@
 // Giver Store — the Givers tab's reads and writes (MOS-26).
 //
-// finance_givers/{id}     kind, name, email, address, personIds, externalLineId,
+// finance_givers/{id}     kind, name, email, address, personIds, outsideLineId,
 //                         needsLook, mergedInto
-// finance_settings/main   memberLineId, externalLineId (the two church lines a
+// finance_settings/main   memberLineId, outsideLineId (the two church lines a
 //                         gift lands on; fyStartMonth belongs to the Budget)
 // finance_ledger/{id}     read only here: a giver's gifts and this year's sums
 //
@@ -20,7 +20,7 @@
         ? require('./giver-core.js')
         : /** @type {*} */ (global).GiverCore;
 
-    /** @typedef {{id: string, kind: string, name: string, email: string, address: string, personIds: string[], externalLineId: ?string, needsLook: boolean, mergedInto: ?string}} Giver */
+    /** @typedef {{id: string, kind: string, name: string, email: string, address: string, personIds: string[], outsideLineId: ?string, needsLook: boolean, mergedInto: ?string}} Giver */
     /** @typedef {{id: string, name: string, email: string}} PersonPick */
 
     /** @param {*} d a document snapshot @return {Giver} */
@@ -33,7 +33,7 @@
             email: g.email || '',
             address: g.address || '',
             personIds: Array.isArray(g.personIds) ? g.personIds : [],
-            externalLineId: g.externalLineId || null,
+            outsideLineId: g.outsideLineId || null,
             needsLook: g.needsLook === true,
             mergedInto: g.mergedInto || null,
         };
@@ -74,7 +74,7 @@
                 retired: d.data().retired === true,
             })),
             memberLineId: settings.memberLineId || null,
-            externalLineId: settings.externalLineId || null,
+            outsideLineId: settings.outsideLineId || null,
             totals,
         };
     }
@@ -91,13 +91,13 @@
     }
 
     /**
-     * Save the church's two gift lines. Each must be a line a gift may land on.
+     * Save the church's line for Member gifts and its default outside line. Each must be a line a gift may land on.
      * @param {*} db
      * @param {Array<*>} lines
-     * @param {{memberLineId?: ?string, externalLineId?: ?string}} patch
+     * @param {{memberLineId?: ?string, outsideLineId?: ?string}} patch
      */
-    async function saveGiftLines(db, lines, patch) {
-        for (const id of [patch.memberLineId, patch.externalLineId]) {
+    async function saveChurchLines(db, lines, patch) {
+        for (const id of [patch.memberLineId, patch.outsideLineId]) {
             if (id && !Core.isGiftLine(lines, id)) throw new Error(Core.errorWords('line'));
         }
         await db.collection('finance_settings').doc('main').set(patch, { merge: true });
@@ -121,7 +121,7 @@
         }
     }
 
-    const GiverStore = { loadAll, giftsOf, saveGiftLines, call };
+    const GiverStore = { loadAll, giftsOf, saveChurchLines, call };
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = GiverStore;

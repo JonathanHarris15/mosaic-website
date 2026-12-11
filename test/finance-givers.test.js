@@ -67,6 +67,22 @@ function fakeDb(docs) {
         store,
         writes,
         collection: colRef,
+        /** @param {Function} fn */
+        async runTransaction(fn) {
+            /** @type {Array<*>} */
+            const ops = [];
+            const tx = {
+                get: (/** @type {*} */ x) => x.get(),
+                set: (/** @type {*} */ ref, /** @type {*} */ data) => ops.push(['set', ref.path, data]),
+                update: (/** @type {*} */ ref, /** @type {*} */ data) => ops.push(['update', ref.path, data]),
+            };
+            const out = await fn(tx);
+            for (const [kind, path, data] of ops) {
+                writes.push([kind, path]);
+                store.set(path, kind === 'set' ? Object.assign({}, data) : Object.assign({}, store.get(path), data));
+            }
+            return out;
+        },
         batch() {
             /** @type {Array<*>} */
             const ops = [];
@@ -100,7 +116,7 @@ function church(extra) {
     return fakeDb(Object.assign({
         'users/u1': TREASURER,
         'users/u2': ELDER,
-        'finance_settings/main': {fyStartMonth: 1, memberLineId: 'l6100', externalLineId: 'l6290'},
+        'finance_settings/main': {fyStartMonth: 1, memberLineId: 'l6100', outsideLineId: 'l6290'},
         // Ada became a Member on Mar 1, 2027 (church time).
         'people/pAda': {name: 'Ada Lindqvist', membership: {stage: 'member', inactive: false}, contact: {email: 'ada@example.org'}},
         'people/pAda/shepherding_activity/a1': {kind: 'membership_change', previousStage: 'prospective_member', newStage: 'member', previousInactive: false, newInactive: false, createdAt: stamp('2027-03-01T16:00:00Z')},
@@ -111,10 +127,11 @@ function church(extra) {
         'people/pCy/shepherding_activity/c2': {kind: 'membership_change', previousStage: 'moving_membership', newStage: 'moving_membership', previousInactive: false, newInactive: true, createdAt: stamp('2027-06-01T16:00:00Z')},
         // Dee has no change on file and is a Member now.
         'people/pDee': {name: 'Dee Varga', membership: {stage: 'member', inactive: false}},
-        'finance_givers/g1': {kind: 'person', name: 'Ada Lindqvist', email: 'ada@example.org', address: '', personIds: [], externalLineId: 'l6210', needsLook: true, mergedInto: null},
-        'finance_givers/g2': {kind: 'organization', name: 'Harbor Fellowship', email: '', address: '9 Pier Rd', personIds: [], externalLineId: 'l6210', needsLook: false, mergedInto: null},
+        'finance_givers/g1': {kind: 'person', name: 'Ada Lindqvist', email: 'ada@example.org', address: '', personIds: [], outsideLineId: 'l6210', needsLook: true, mergedInto: null},
+        'finance_givers/g2': {kind: 'organization', name: 'Harbor Fellowship', email: '', address: '9 Pier Rd', personIds: [], outsideLineId: 'l6210', needsLook: false, mergedInto: null},
         'finance_ledger/x1': {giverId: 'g1', who: 'Ada Lindqvist', kind: 'gift', date: '2027-02-20', lineId: 'l6210', lineReason: 'Needs a look'},
         'finance_ledger/x2': {giverId: 'g1', who: 'Ada Lindqvist', kind: 'gift', date: '2027-03-20', lineId: 'l6210', lineReason: 'Needs a look'},
+        'finance_ledger/x9': {giverId: 'g1', who: 'Ada Lindqvist', kind: 'adjustment', date: '2027-03-21', lineId: null, lineReason: ''},
         'finance_ledger/x3': {giverId: 'g2', who: 'Harbor Fellowship', kind: 'gift', date: '2027-04-01', lineId: 'l6210', lineReason: 'Not linked to anyone in People'},
     }, LINES, extra || {}));
 }
@@ -162,7 +179,7 @@ test('only finance.full may call it', async () => {
 
 test('save: a new couple linked to two People is created', async () => {
     const db = church();
-    const reply = await financeGiver(db, AUTH, {action: 'save', giver: {kind: 'couple', name: 'Dee & Cy Varga', email: '', address: '', personIds: ['pDee', 'pCy'], externalLineId: null}});
+    const reply = await financeGiver(db, AUTH, {action: 'save', giver: {kind: 'couple', name: 'Dee & Cy Varga', email: '', address: '', personIds: ['pDee', 'pCy'], outsideLineId: null}});
     const saved = db.store.get('finance_givers/' + reply.id);
     assert.deepEqual(saved.personIds, ['pDee', 'pCy']);
     assert.equal(saved.needsLook, false);
@@ -173,21 +190,28 @@ test('save: a new couple linked to two People is created', async () => {
 test('save: a refusal comes back in plain words', async () => {
     const db = church();
     await assert.rejects(financeGiver(db, AUTH, {action: 'save', giver: {kind: 'person', name: ' ', personIds: []}}), {code: 'invalid-argument', message: /needs a name/});
-    await assert.rejects(financeGiver(db, AUTH, {action: 'save', giver: {kind: 'person', name: 'X', personIds: [], externalLineId: 'l6200'}}), {message: /revenue line with nothing under it/});
+    await assert.rejects(financeGiver(db, AUTH, {action: 'save', giver: {kind: 'person', name: 'X', personIds: [], outsideLineId: 'l6200'}}), {message: /revenue line with nothing under it/});
 });
 
 test('save: confirming a giver and linking it to Ada re-files its gifts by each one\'s date', async () => {
     const db = church();
-    const reply = await financeGiver(db, AUTH, {action: 'save', giver: {id: 'g1', kind: 'person', name: 'Ada Lindqvist', email: 'ada@example.org', address: '', personIds: ['pAda'], externalLineId: 'l6210', needsLook: false}});
+    const reply = await financeGiver(db, AUTH, {action: 'save', giver: {id: 'g1', kind: 'person', name: 'Ada Lindqvist', email: 'ada@example.org', address: '', personIds: ['pAda'], outsideLineId: 'l6210', needsLook: false}});
     assert.equal(reply.refiled, 2);
     assert.equal(db.store.get('finance_ledger/x1').lineId, 'l6210');
     assert.equal(db.store.get('finance_ledger/x2').lineId, 'l6100');
     assert.equal(db.store.get('finance_ledger/x2').lineReason, 'Ada Lindqvist was a Member on Mar 20, 2027');
 });
 
+test('save: a link to someone not in People is refused, a made-up id most of all', async () => {
+    const db = church();
+    for (const id of ['nobody', '"><img src=x>']) {
+        await assert.rejects(financeGiver(db, AUTH, {action: 'save', giver: {kind: 'person', name: 'X', personIds: [id]}}), {code: 'invalid-argument', message: /no longer in People/});
+    }
+});
+
 test('save: changing only a name re-files nothing', async () => {
     const db = church();
-    const reply = await financeGiver(db, AUTH, {action: 'save', giver: {id: 'g2', kind: 'organization', name: 'Harbor Fellowship Church', email: '', address: '9 Pier Rd', personIds: [], externalLineId: 'l6210', needsLook: false}});
+    const reply = await financeGiver(db, AUTH, {action: 'save', giver: {id: 'g2', kind: 'organization', name: 'Harbor Fellowship Church', email: '', address: '9 Pier Rd', personIds: [], outsideLineId: 'l6210', needsLook: false}});
     assert.equal(reply.refiled, 0);
     assert.equal(db.store.get('finance_givers/g2').name, 'Harbor Fellowship Church');
 });
@@ -199,7 +223,7 @@ test('save: a merged giver cannot be edited', async () => {
 
 test('a membership change on its own changes no gift', async () => {
     const db = church();
-    await financeGiver(db, AUTH, {action: 'save', giver: {id: 'g1', kind: 'person', name: 'Ada Lindqvist', email: 'ada@example.org', address: '', personIds: ['pAda'], externalLineId: 'l6210', needsLook: false}});
+    await financeGiver(db, AUTH, {action: 'save', giver: {id: 'g1', kind: 'person', name: 'Ada Lindqvist', email: 'ada@example.org', address: '', personIds: ['pAda'], outsideLineId: 'l6210', needsLook: false}});
     const before = JSON.stringify([...db.store.entries()].filter(([k]) => k.startsWith('finance_ledger/')));
     db.store.set('people/pAda', {name: 'Ada Lindqvist', membership: {stage: 'previous_member', inactive: false}});
     db.store.set('people/pAda/shepherding_activity/a3', {kind: 'membership_change', previousStage: 'member', newStage: 'previous_member', createdAt: stamp('2027-03-10T16:00:00Z')});
@@ -209,7 +233,7 @@ test('a membership change on its own changes no gift', async () => {
 // ── Moving and merging ────────────────────────────────────────────────────
 
 test('moveGift: the gift goes to the other giver and its line is decided again', async () => {
-    const db = church({'finance_givers/g4': {kind: 'person', name: 'Dee Varga', email: '', address: '', personIds: ['pDee'], externalLineId: null, needsLook: false, mergedInto: null}});
+    const db = church({'finance_givers/g4': {kind: 'person', name: 'Dee Varga', email: '', address: '', personIds: ['pDee'], outsideLineId: null, needsLook: false, mergedInto: null}});
     const reply = await financeGiver(db, AUTH, {action: 'moveGift', giftId: 'x3', toGiverId: 'g4'});
     const row = db.store.get('finance_ledger/x3');
     assert.deepEqual([row.giverId, row.who, row.lineId], ['g4', 'Dee Varga', 'l6100']);
@@ -224,7 +248,7 @@ test('moveGift: to a merged giver lands on its survivor; a missing gift is refus
 });
 
 test('merge: every gift moves to the survivor, re-filed, and the merged giver points at it', async () => {
-    const db = church({'finance_givers/g4': {kind: 'person', name: 'Ada L.', email: '', address: '', personIds: ['pAda'], externalLineId: null, needsLook: false, mergedInto: null}});
+    const db = church({'finance_givers/g4': {kind: 'person', name: 'Ada L.', email: '', address: '', personIds: ['pAda'], outsideLineId: null, needsLook: false, mergedInto: null}});
     const reply = await financeGiver(db, AUTH, {action: 'merge', fromId: 'g1', intoId: 'g4'});
     assert.equal(reply.moved, 2);
     assert.equal(db.store.get('finance_givers/g1').mergedInto, 'g4');

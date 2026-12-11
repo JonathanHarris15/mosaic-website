@@ -109,7 +109,7 @@ const GIFTS = [
     ['s7', 'g-dov', '2026-05-03', 10000, 'l6100', 'Dov Marsh was a Member on May 3, 2026'],
     ['s8', 'g-dov', '2026-11-01', 10000, 'l6290', 'No one linked was a Member on Nov 1, 2026'],
     ['s9', 'g-varga', '2026-06-21', 30000, 'l6230', 'Not linked to anyone in People'],
-    ['s10', 'g-nell', '2026-11-29', 7500, 'l6290', 'Needs a look: counted as outside giving until confirmed'],
+    ['s10', 'g-nell', '2026-11-29', 7500, 'l6290', 'Needs a look: on the outside line until confirmed'],
 ];
 
 /** @param {any} db @param {any} admin */
@@ -118,7 +118,7 @@ async function seedGiving(db, admin) {
         await db.collection('finance_lines').doc(id).set({number, name, parentId, kind: 'revenue', retired: false});
     }
     await db.collection('finance_settings').doc('main').set(
-        {fyStartMonth: 1, memberLineId: 'l6100', externalLineId: 'l6290'}, {merge: true});
+        {fyStartMonth: 1, memberLineId: 'l6100', outsideLineId: 'l6290'}, {merge: true});
     for (const [id, name, email, stage, changes] of PEOPLE) {
         const ref = db.collection('people').doc(id);
         await ref.set({name, contact: {email, phone: '', address: ''},
@@ -133,9 +133,9 @@ async function seedGiving(db, admin) {
             });
         }
     }
-    for (const [id, kind, name, email, address, personIds, externalLineId, needsLook] of GIVERS) {
+    for (const [id, kind, name, email, address, personIds, outsideLineId, needsLook] of GIVERS) {
         await db.collection('finance_givers').doc(id).set(
-            {kind, name, email, address, personIds, externalLineId, needsLook, mergedInto: null});
+            {kind, name, email, address, personIds, outsideLineId, needsLook, mergedInto: null});
     }
     const giverName = Object.fromEntries(GIVERS.map((g) => [g[0], g[2]]));
     for (const [id, giverId, date, cents, lineId, lineReason] of GIFTS) {
