@@ -50,11 +50,6 @@
         return `${MONTHS[m - 1]} ${d}${year ? ', ' + y : ''}`;
     }
 
-    /** @param {string} from @param {string} to @return {number} */
-    function daysFrom(from, to) {
-        return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000);
-    }
-
     /**
      * @param {HTMLElement} root
      * @param {{db?: *, functions?: *, canEdit?: boolean, uid?: string}} opts
@@ -142,7 +137,7 @@
             if (status === 'skipped') return 'Not paid this time';
             if (status === 'missed') return `No charge in the ${Core.MATCH_DAYS} days after`;
             if (status === 'due') return date === s.day ? 'Today' : 'Waiting for the charge';
-            const n = daysFrom(s.day, date);
+            const n = Core.daysBetween(s.day, date);
             return n === 1 ? 'Tomorrow' : `In ${n} days`;
         }
 
@@ -258,8 +253,9 @@
             }
             const lineOpts = `<option value="">Pick a line</option>` + pickable.map((/** @type {Line} */ l) => `<option value="${l.id}" ${l.id === v.lineId ? 'selected' : ''}>${l.number} ${esc(l.name)}</option>`).join('');
             const every = !v.rule.months;
-            const days = Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${v.rule.day === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')
-                + `<option value="31" ${v.rule.day >= 29 ? 'selected' : ''}>Last day</option>`;
+            // 29th and 30th fall on a short month's last day (FundsCore.ruleDates).
+            const days = Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}" ${v.rule.day === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')
+                + `<option value="31" ${v.rule.day >= 31 ? 'selected' : ''}>Last day</option>`;
             const months = MONTHS.map((m, i) => `<label class="m-check"><input type="checkbox" name="month" value="${i + 1}" ${!every && v.rule.months.includes(i + 1) ? 'checked' : ''}/> ${m}</label>`).join('');
             const methods = Core.METHODS.map((/** @type {string} */ m) => `<option value="${m}" ${v.method === m ? 'selected' : ''}>${Core.METHOD_WORDS[m]}</option>`).join('');
             const marked = x ? data().marks.filter((mk) => mk.scheduledId === x.id).length : 0;
@@ -327,7 +323,7 @@
                     s.side = null;
                 }, 'Stopped. Its past dates stay.'); return;
                 case 'remove': run(async () => {
-                    await Store.removeScheduled(opts.db, id, data().marks);
+                    await Store.removeScheduled(opts.db, id);
                     s.side = null;
                 }, 'Deleted.'); return;
                 case 'track': {

@@ -83,6 +83,9 @@
         return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY_MS);
     }
 
+    /** @param {{date: string}} a @param {{date: string}} b @return {number} earliest first */
+    const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+
     /** @param {number} cents @return {number} how far an amount may be off */
     function tolerance(cents) {
         return Math.max(Math.round(Math.abs(cents) * MATCH_SHARE), MATCH_CENTS);
@@ -162,7 +165,7 @@
                 }
             }
         }
-        pairs.sort((a, b) => a.days - b.days || a.off - b.off || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+        pairs.sort((a, b) => a.days - b.days || a.off - b.off || byDate(a, b));
 
         /** @type {Mark[]} */
         const out = [];
@@ -175,7 +178,7 @@
             usedDates.add(id);
             out.push({ id, scheduledId: p.s.id, date: p.date, state: 'paid', by: 'quickbooks', rowId: p.row.id });
         }
-        return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+        return out.sort(byDate);
     }
 
     // ── State ────────────────────────────────────────────────────────────────
@@ -216,7 +219,7 @@
                 out.push({ scheduled: s, date, status: st, mark });
             }
         }
-        return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.scheduled.payee.localeCompare(b.scheduled.payee));
+        return out.sort((a, b) => byDate(a, b) || a.scheduled.payee.localeCompare(b.scheduled.payee));
     }
 
     // ── Spotting repeating charges ───────────────────────────────────────────
@@ -256,7 +259,7 @@
         const out = [];
         for (const [key, list] of byVendor) {
             if (list.length < REPEAT_MIN) continue;
-            const newest = list.slice().sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0));
+            const newest = list.slice().sort((a, b) => byDate(b, a));
             const head = newest[0];
             const gap = daysBetween(newest[1].date, head.date);
             const cadence = CADENCES.find((c) => gap >= c.min && gap <= c.max);
@@ -286,7 +289,7 @@
     }
 
     /**
-     * The Scheduled payment accepting a suggestion makes: an autopay from today.
+     * The Scheduled payment tracking a Repeating charge makes: an autopay from today.
      * @param {RepeatingCharge} sug
      * @param {string} today
      * @return {Omit<Scheduled, 'id'|'vendorKey'>}
@@ -383,6 +386,7 @@
         METHOD_WORDS,
         MATCH_DAYS,
         markId,
+        daysBetween,
         occurrences,
         matches,
         matchMarks,

@@ -20,7 +20,14 @@ function fakeDb() {
                 update: async (/** @type {*} */ v) => { Object.assign(data[name + '/' + id], v); },
                 delete: async () => { delete data[name + '/' + id]; },
             });
-            return { doc: (/** @type {string} */ id) => doc(id || 'new' + (++n)) };
+            return {
+                doc: (/** @type {string} */ id) => doc(id || 'new' + (++n)),
+                where: (/** @type {string} */ field, /** @type {string} */ _op, /** @type {*} */ value) => ({
+                    limit: () => ({
+                        get: async () => ({ empty: !Object.keys(data).some((k) => k.startsWith(name + '/') && data[k][field] === value) }),
+                    }),
+                }),
+            };
         },
     };
 }
@@ -58,8 +65,10 @@ test('stopping gives it a last date of today, never before it started', async ()
 test('only a payment with no marks can be deleted', async () => {
     const db = fakeDb();
     const saved = await Store.saveScheduled(db, EDIT);
-    await assert.rejects(Store.removeScheduled(db, saved.id, [{ scheduledId: saved.id }]), /Stop it instead/);
-    await Store.removeScheduled(db, saved.id, []);
+    await Store.markByHand(db, saved.id, '2027-01-01', 'paid', 'u-treasurer');
+    await assert.rejects(Store.removeScheduled(db, saved.id), /Stop it instead/);
+    await Store.clearMark(db, saved.id + '_2027-01-01');
+    await Store.removeScheduled(db, saved.id);
     assert.equal(db._data['finance_scheduled/' + saved.id], undefined);
 });
 

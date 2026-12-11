@@ -107,12 +107,14 @@
 
     /**
      * Delete a payment entered by mistake: only one no date has a mark on.
+     * The marks are read again here, so one a sync wrote since the page
+     * loaded still stops it.
      * @param {*} db
      * @param {string} id
-     * @param {Array<{scheduledId: string}>} marks every mark
      */
-    async function removeScheduled(db, id, marks) {
-        if (marks.some((m) => m.scheduledId === id)) refuse('has-marks');
+    async function removeScheduled(db, id) {
+        const marked = await db.collection(MARKS).where('scheduledId', '==', id).limit(1).get();
+        if (!marked.empty) refuse('has-marks');
         await db.collection(SCHEDULED).doc(id).delete();
     }
 
