@@ -378,4 +378,8 @@ async function financeGiver(db, authCtx, data) {
   return action(db, data, authCtx.uid);
 }
 
-module.exports = {financeGiver, wasMemberOn};
+module.exports = {
+  financeGiver, wasMemberOn,
+  // MOS-27: a check entered on the Ledger lands by the same rule.
+  historiesFor, settingsOf, standingGiver, linesOf,
+};
