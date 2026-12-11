@@ -53,14 +53,14 @@ const EARLY_REFRESH_MS = 2 * 60 * 1000;
 const BATCH = 400;
 
 /**
- * @typedef {{db: *, fetch: *, now: () => Date, app: {clientId: string,
+ * @typedef {{db: *, fetch: *, now: () => Date, app: ?{clientId: string,
  *   clientSecret: string}, apiBase: string, allowedOrigins: string[],
  *   wait: (ms: number) => Promise<void>}} QbDeps
  */
 
 /**
  * @param {string} code unauthenticated | permission-denied |
- *   invalid-argument | failed-precondition | unavailable
+ *   invalid-argument | failed-precondition | unavailable | not-found
  * @param {string} message plain words for the treasurer
  * @return {Error}
  */
@@ -147,6 +147,10 @@ async function yearStart(deps) {
  */
 async function start(deps, authCtx, data) {
   const uid = await mustHoldFull(deps, authCtx);
+  if (!deps.app) {
+    // This deployment has no Intuit app yet (QUICKBOOKS isn't on).
+    throw refuse("not-found", "QuickBooks isn't set up for this site yet.");
+  }
   const origin = String((data && data.origin) || "");
   if (deps.allowedOrigins.indexOf(origin) === -1) {
     throw refuse("invalid-argument", "Open Finance from the church's site.");

@@ -86,6 +86,11 @@ suite('MOS-28: QuickBooks connection', () => {
             /run out/, 'a sign-in is used once');
     });
 
+    test('a site with no Intuit app says so instead of sending anyone to Intuit', async () => {
+        await assert.rejects(QB.start(Object.assign({}, deps, {app: null}), TREASURER, {origin: ORIGIN}),
+            (/** @type {*} */ e) => e.code === 'not-found' && /isn't set up/.test(e.message));
+    });
+
     test('only finance.full may connect, from the church\'s own site', async () => {
         await assert.rejects(QB.start(deps, {uid: 'elder'}, {origin: ORIGIN}), {code: 'permission-denied'});
         await assert.rejects(QB.start(deps, null, {origin: ORIGIN}), {code: 'unauthenticated'});
