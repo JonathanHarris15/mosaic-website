@@ -100,6 +100,10 @@ const MODULES = [
     // year and quarter rules as the Budget tab, so an elder's numbers and the
     // treasurer's cannot differ.
     'budget-core.js',
+    // MOS-28. Which Budget line a QuickBooks charge lands on, what a sync
+    // keeps of a person's pick, and what a write-back sends. The Finance
+    // settings screen describes the connection with the same module.
+    'quickbooks-core.js',
     // MS-278. The MCP writes on a Shepherding Profile — a note, a status, a
     // tag, a document — and the rule from MS-262 holds: every tool delegates,
     // and it delegates to THE SAME code the page calls. These four carry the
