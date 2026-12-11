@@ -1465,8 +1465,12 @@ Money paid through a form's Stripe payment question. It can go to any [[Budget l
 Money the church sends or is charged on a schedule (a missionary each month, an autopay), kept on a [[Budget line]]. Marked paid when its QuickBooks charge arrives; missed ones turn red.
 _Avoid_: bill, subscription, recurring expense
 
+**Budget report**:
+The quarterly report handed out at members meetings, for any quarter, month, year or two days: revenue (member giving first, then outside giving, then **Registrations** on a row of their own, whatever line they point at) and expenses by top-level [[Budget line]], each **actual** against **planned** for the range and for the **year to date** (from the first day of the financial year), then where things stand: **net** (revenue less expenses), money **set aside from General** (transfers out of [[General]] less transfers back into it, against the savings target), and cash in bank by [[Fund]] as of the range's last day. **Member view** shows top-level lines only; **Full detail** opens the lines under them. Prints on one letter page.
+_Avoid_: quarterly statement, P&L
+
 **Published report**:
-A frozen copy of a budget report the treasurer publishes for members. Staff see [[Live totals]]; members see only published copies, which later changes never alter. Opened by `finance.member_report`.
+A frozen copy of a [[Budget report]] the treasurer publishes for members. Staff see [[Live totals]]; members see only published copies, in Member view, which later changes never alter. Publishing the same range again replaces what members read and keeps the old copy for staff; staff are told when the live figures no longer match what was published. Opened by `finance.member_report`.
 
 **Year-end statement**:
 The PDF letter for one [[Giver]] listing that year's gifts and total, for taxes. Downloaded, never sent by Mosaic Manager. Anonymous cash, registrations and imported history are not on it.

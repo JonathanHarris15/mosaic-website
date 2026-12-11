@@ -115,7 +115,11 @@ const BANK = [
     { cents: 9400000, asOf: '2026-10-15', enteredAt: 3 },
 ];
 
-/** Everything ReportCore.build takes, for the given range. */
+/**
+ * Everything ReportCore.build takes, for the given range.
+ * @param {{start: string, end: string}} range @param {Record<string, *>} [more]
+ * @return {*}
+ */
 function books(range, more) {
     return Object.assign({
         lines: LINES,

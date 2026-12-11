@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="finance-givers.css" />
     <link rel="stylesheet" href="finance-ledger.css" />
     <link rel="stylesheet" href="finance-settings.css" />
+    <link rel="stylesheet" href="finance-reports.css" />
 
     <script src="mobile-shell.js"></script>
     <link rel="stylesheet" href="mobile-shell.css" />
@@ -76,20 +77,23 @@
                          x-show="tab === 'givers'">
                     <div id="finance-givers-panel"></div>
                 </section>
+                <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-reports"
+                         x-show="tab === 'reports'">
+                    <div id="finance-reports-panel"></div>
+                </section>
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-settings"
                          x-show="tab === 'settings'">
                     <div id="finance-settings-panel"></div>
                 </section>
                 <section class="m-section mt-gutter" role="tabpanel"
                          :aria-labelledby="'finance-tab-' + tab"
-                         x-show="!['ledger', 'budget', 'funds', 'givers', 'settings'].includes(tab)">
+                         x-show="!['ledger', 'budget', 'funds', 'givers', 'reports', 'settings'].includes(tab)">
                     <div class="m-empty">
                         <span class="material-symbols-outlined" x-text="current.symbol"></span>
                         <p x-text="current.line"></p>
-                        <!-- MOS-28. The Ledger and the report are later tickets'; until
-                             then their stubs still say how far QuickBooks spending goes. -->
+                        <!-- MOS-28. A stub still says how far QuickBooks spending goes. -->
                         <p class="finance-posted"
-                           x-show="(tab === 'ledger' || tab === 'reports') && postedThrough">
+                           x-show="tab === 'ledger' && postedThrough">
                             <span class="material-symbols-outlined" aria-hidden="true">event_available</span>
                             <span x-text="'Spending posted through ' + postedThroughWords"></span>
                         </p>
@@ -127,6 +131,8 @@
     <script src="ledger-core.js"></script>
     <script src="ledger-store.js"></script>
     <script src="finance-ledger.js"></script>
+    <script src="report-core.js"></script>
+    <script src="finance-reports.js"></script>
     <script src="quickbooks-core.js"></script>
     <script src="finance-settings.js"></script>
     <script src="finance.js"></script>

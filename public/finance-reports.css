@@ -1,0 +1,84 @@
+/* The Reports tab of the Finance page (MOS-33). Mockup 02: the range picker
+   and actions above a sheet of paper that prints on one letter page. Shared
+   pieces come from mosaic.css (.m-seg, .m-btn, .m-select, .m-notice …). */
+
+.report { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); min-width: 0; }
+.report > * { min-width: 0; }
+#finance-reports-panel { min-width: 0; }
+.report-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
+.report-fill { flex: 1 1 auto; }
+.report-year select, .report-month select { width: auto; height: 40px; min-width: 120px; font-size: 14px; border-radius: 999px; }
+.report-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--outline-variant); background: var(--surface-container-lowest); color: var(--on-surface); font: 500 14px var(--font-sans); cursor: pointer; }
+.report-chip .material-symbols-outlined { font-size: 18px; }
+.report-chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.report-custom { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-sm); }
+.report-custom .m-field { width: 180px; }
+.report-confirm { display: flex; gap: var(--space-sm); align-items: flex-start; }
+.report-confirm p { margin: 0 0 6px; }
+.report-confirm__btns { display: flex; gap: 6px; }
+.report-warn { display: flex; gap: 6px; align-items: center; color: var(--error); }
+.report-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; color: var(--on-surface-variant); }
+.report-status .material-symbols-outlined { font-size: 18px; }
+.report-dot { margin: 0 4px; }
+.report-changed { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--tertiary-container); color: var(--on-surface); }
+
+/* The paper */
+.report-paper { background: var(--surface-container-lowest); border: 1px solid var(--outline-variant); border-radius: var(--radius-lg); padding: 36px 44px; color: var(--on-surface); }
+.report-head h2 { margin: 0; font-family: var(--font-display); font-size: 22px; letter-spacing: .04em; text-transform: uppercase; color: var(--primary); }
+.report-head p { margin: 4px 0 18px; color: var(--on-surface-variant); }
+.report-paper h3 { margin: 22px 0 6px; font-family: var(--font-serif); font-size: 20px; font-weight: 600; color: var(--primary); }
+.report-scroll { overflow-x: auto; }
+.report-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.report-table th { padding: 6px 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--on-surface-variant); border-bottom: 1px solid var(--outline-variant); text-align: right; white-space: nowrap; }
+.report-table th:nth-child(-n+2) { text-align: left; }
+.report-table thead tr:first-child th { border-bottom: 0; }
+.report-table th.report-grp { text-align: center; border-bottom: 0; padding-bottom: 0; color: var(--primary); }
+.report-table td { padding: 7px 8px; border-bottom: 1px solid var(--surface-container-high); text-align: right; white-space: nowrap; }
+.report-table td:nth-child(-n+2) { text-align: left; }
+.report-code { width: 52px; color: var(--on-surface-variant); }
+.report-name { width: 32%; white-space: normal !important; }
+.report-divl { border-left: 1px solid var(--outline-variant); }
+.report-depth-1 td { font-size: 13px; color: var(--on-surface-variant); }
+.report-depth-1 .report-name { padding-left: 22px; }
+.report-depth-2 td, .report-depth-3 td { font-size: 12.5px; color: var(--on-surface-variant); }
+.report-depth-2 .report-name { padding-left: 38px; }
+.report-depth-3 .report-name { padding-left: 54px; }
+.report-total td { font-weight: 700; border-top: 1.5px solid var(--on-surface); border-bottom: 0; }
+.report-good { color: var(--success); }
+.report-bad { color: var(--error); }
+.report-quiet { color: var(--on-surface-variant); }
+.report-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.report-card { background: var(--surface-container); border-radius: var(--radius-lg); padding: 12px 14px; }
+.report-card span, .report-card small { display: block; font-size: 12px; color: var(--on-surface-variant); }
+.report-card b { display: block; margin: 2px 0; font-family: var(--font-serif); font-size: 22px; font-weight: 600; }
+.report-funds { width: auto; min-width: 320px; margin-top: 12px; }
+.report-funds td:nth-child(2), .report-funds th:nth-child(2) { text-align: right; }
+.report-foot { margin: 18px 0 0; font-size: 11.5px; color: var(--on-surface-variant); }
+
+@media (max-width: 760px) {
+    .report-paper { padding: 20px 16px; }
+    .report-cards { grid-template-columns: repeat(2, 1fr); }
+    .report-table { min-width: 680px; }
+    .report-funds { min-width: 0; width: 100%; }
+}
+
+/* Print / PDF: the paper alone, on one letter page. */
+@media print {
+    @page { size: letter; margin: 0.5in; }
+    body.report-printing * { visibility: hidden; }
+    body.report-printing .report-paper, body.report-printing .report-paper * { visibility: visible; }
+    body.report-printing .report-paper { position: absolute; left: 0; top: 0; width: 100%; border: 0; border-radius: 0; padding: 0; }
+    body.report-printing { background: var(--surface-container-lowest); }
+    .report-paper { font-size: 10.5px; }
+    .report-head h2 { font-size: 17px; }
+    .report-paper h3 { font-size: 14px; margin: 12px 0 4px; }
+    .report-table { font-size: 10.5px; min-width: 0; }
+    .report-table td, .report-table th { padding: 3px 5px; }
+    .report-depth-1 td, .report-depth-2 td, .report-depth-3 td { font-size: 9.5px; }
+    .report-cards { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .report-card { padding: 6px 8px; background: var(--surface-container); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .report-card b { font-size: 14px; }
+    .report-scroll { overflow: visible; }
+    .report-funds { min-width: 0; width: 50%; }
+    .report-foot { font-size: 8.5px; }
+}

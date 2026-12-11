@@ -112,12 +112,16 @@ async function loadBooks(db) {
 }
 
 /**
- * The range asked for, or a refusal.
+ * The range asked for, or a refusal. None asked for: the last quarter that
+ * has ended.
  * @param {*} data the request
+ * @param {number} startMonth
+ * @param {string} day YYYY-MM-DD, today
  * @return {{start: string, end: string}}
  */
-function rangeOf(data) {
+function rangeOf(data, startMonth, day) {
   const r = data && data.range;
+  if (r == null) return Report.lastQuarter(day, startMonth);
   if (!Report.isRange(r)) {
     throw refuse("invalid-argument",
         "Pick a first and last day, the first not after the last.");
@@ -141,7 +145,8 @@ function current(all) {
  * The live report for a range, or (action `publish`) freeze it for members.
  * @param {*} db Firestore
  * @param {*} authCtx request.auth
- * @param {*} data {action?: 'build'|'publish', range: {start, end}}
+ * @param {*} data {action?: 'build'|'publish', range?: {start, end}}, no
+ *   range: the last quarter that has ended
  * @param {string} [today] YYYY-MM-DD, injected in tests
  * @param {Date} [now] injected in tests
  * @return {Promise<*>} build: {model, startMonth, years, postedThrough,
@@ -161,13 +166,13 @@ async function financeReport(db, authCtx, data, today, now) {
     throw refuse("permission-denied",
         "Only someone who keeps the books can publish.");
   }
-  const range = rangeOf(data);
   const day = today || Funds.churchToday();
   const [books, publishedSnap] = await Promise.all([
     loadBooks(db),
     // A few a year: read them all rather than keep an index for this.
     db.collection(PUBLISHED).get(),
   ]);
+  const range = rangeOf(data, books.startMonth, day);
   const model = Report.build(Object.assign({}, books, {range, today: day}));
   const sameRange = docs(publishedSnap).filter((p) =>
     p.range && p.range.start === range.start && p.range.end === range.end);

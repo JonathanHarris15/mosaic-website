@@ -209,12 +209,14 @@ async function main() {
     await seedGiving(db, admin);
     await seedBooks(db);
     await seedLedger(db);
+    await seedReportQuarter(db);
 
     console.log('Seeded Finance emulator accounts (password ' + PASSWORD + '):');
     ACCOUNTS.forEach((a) => console.log(`  ${a.who}@mosaic.emulator.test`));
     console.log('  open http://localhost:5005/finance.html?emulator=1&emulatorUser=treasurer');
     console.log('  Givers: http://localhost:5005/finance.html?emulator=1&emulatorUser=treasurer#givers');
     console.log('  Ledger: http://localhost:5005/finance.html?emulator=1&emulatorUser=treasurer#ledger');
+    console.log('  Reports: http://localhost:5005/finance.html?emulator=1&emulatorUser=treasurer#reports');
 }
 
 /**
@@ -334,6 +336,48 @@ async function seedHistory(db) {
             });
         }
     }
+}
+
+/**
+ * A finished quarter for the Reports tab (MOS-33): an FY2026 budget and
+ * July to September 2026 gifts, spending and a registration, with transfers
+ * into Building Savings. Invented amounts, as everywhere here.
+ * @param {any} db
+ */
+async function seedReportQuarter(db) {
+    await db.collection('finance_budgets').doc('2026').set({
+        year: 2026,
+        amounts: {l1100: 5200000, l2110: 1440000, l2120: 120000, l3100: 280000, l5000: 600000, l6100: 14800000, l6210: 400000, l6230: 160000},
+        quarters: {l3100: [40000, 100000, 40000, 100000], l6210: [100000, 100000, 50000, 150000]},
+    });
+    /** @type {Array<[string, string, string, number, string]>} */
+    const rows = [
+        ['2026-07-05', 'in', 'l6100', 612000, 'gift'], ['2026-07-19', 'in', 'l6100', 588500, 'gift'],
+        ['2026-08-02', 'in', 'l6100', 640000, 'gift'], ['2026-08-23', 'in', 'l6100', 571250, 'gift'],
+        ['2026-09-06', 'in', 'l6100', 603900, 'gift'], ['2026-09-20', 'in', 'l6100', 655000, 'gift'],
+        ['2026-08-09', 'in', 'l6210', 60000, 'gift'], ['2026-09-13', 'in', 'l6230', 45000, 'gift'],
+        ['2026-07-12', 'in', 'l6500', 36000, 'registration'],
+        ['2026-07-31', 'out', 'l1100', 433333, 'spending'], ['2026-08-31', 'out', 'l1100', 433333, 'spending'], ['2026-09-30', 'out', 'l1100', 433334, 'spending'],
+        ['2026-07-01', 'out', 'l2110', 120000, 'spending'], ['2026-08-01', 'out', 'l2110', 120000, 'spending'], ['2026-09-01', 'out', 'l2110', 120000, 'spending'],
+        ['2026-07-14', 'out', 'l2120', 18240, 'spending'], ['2026-09-02', 'out', 'l2120', 21790, 'spending'],
+        ['2026-08-16', 'out', 'l3100', 52300, 'spending'],
+    ];
+    let n = 0;
+    for (const [date, direction, lineId, cents, kind] of rows) {
+        await db.collection('finance_ledger').doc(`seed-q3-${++n}`).set({
+            date, direction, kind, lineId, fundId: 'general', grossCents: cents, feeCents: 0, netCents: cents,
+            source: direction === 'out' ? 'quickbooks' : (kind === 'registration' ? 'stripe' : 'check'),
+            who: direction === 'out' ? 'Seed vendor' : 'Seed giver', giverId: null, depositId: null, needsLook: false,
+        });
+    }
+    for (const date of ['2026-07-01', '2026-08-01', '2026-09-01']) {
+        await db.collection('finance_transfers').doc('seed-q3-' + date).set({
+            from: 'general', to: 'fund-building', cents: 50000, date, note: 'Building savings', repeatingId: null,
+            enteredBy: 'seed-finance-treasurer', enteredAt: 1,
+        });
+    }
+    await db.collection('finance_bank_balances').doc('seed-b0').set({cents: 4480000, asOf: '2026-09-30', enteredBy: 'seed-finance-treasurer', enteredAt: 1});
+    await db.collection('finance_settings').doc('quickbooks').set({state: 'connected', companyName: 'Seed Church', postedThrough: '2026-12-09'}, {merge: true});
 }
 
 main().catch((e) => {

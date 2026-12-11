@@ -11,10 +11,11 @@ const { books, BUDGET_2026 } = require('./fixtures/report-books.js');
 
 const Q3 = { start: '2026-07-01', end: '2026-09-30' };
 
-/** @param {*} rows @param {number} number */
+/** @param {*} rows @param {number} number @return {*} */
 const row = (rows, number) => {
     for (const r of rows) {
         if (r.number === number) return r;
+        /** @type {*} */
         const inner = r.children && row(r.children, number);
         if (inner) return inner;
     }
@@ -174,4 +175,11 @@ test('quarter, month and year ranges for the picker', () => {
     assert.deepEqual(Report.monthOf(2026, 2), { start: '2026-02-01', end: '2026-02-28' });
     assert.deepEqual(Report.isRange({ start: '2026-01-01', end: '2026-01-01' }), true);
     assert.deepEqual(Report.isRange({ start: '2026-01-02', end: '2026-01-01' }), false);
+});
+
+test('the report opens on the last quarter that has ended', () => {
+    assert.deepEqual(Report.lastQuarter('2026-11-02', 1), { start: '2026-07-01', end: '2026-09-30' });
+    assert.deepEqual(Report.lastQuarter('2026-09-30', 1), { start: '2026-07-01', end: '2026-09-30' });
+    assert.deepEqual(Report.lastQuarter('2026-02-10', 1), { start: '2025-10-01', end: '2025-12-31' });
+    assert.deepEqual(Report.lastQuarter('2026-08-10', 7), { start: '2026-04-01', end: '2026-06-30' });
 });

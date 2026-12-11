@@ -75,10 +75,15 @@ test('an elder sees no names: nothing a giver typed or is called leaves the door
     assert.doesNotMatch(JSON.stringify(reply), /Someone Real|giverId|g1/);
 });
 
+test('no range asked for: the last quarter that has ended', async () => {
+    const reply = await report(church(), 'elder', {});
+    assert.deepEqual(reply.model.range, Q3);
+});
+
 test('refuses a range that is not one', async () => {
     const db = church();
     await assert.rejects(report(db, 'treasurer', {range: {start: '2026-09-30', end: '2026-07-01'}}), {code: 'invalid-argument'});
-    await assert.rejects(report(db, 'treasurer', {}), {code: 'invalid-argument'});
+    await assert.rejects(report(db, 'treasurer', {range: {start: 'soon'}}), {code: 'invalid-argument'});
     await assert.rejects(report(db, 'treasurer', {action: 'dance', range: Q3}), {code: 'invalid-argument'});
 });
 

@@ -101,6 +101,20 @@
         return { start: `${y}-${pad(m)}-01`, end: `${y}-${pad(m)}-${pad(daysIn(y, m))}` };
     }
 
+    /**
+     * The range the report opens on: the last quarter that has ended, the
+     * one most likely to be handed out.
+     * @param {string} today @param {number} startMonth @return {Range}
+     */
+    function lastQuarter(today, startMonth) {
+        const p = Budget.periodOf(today, startMonth);
+        const q = Budget.quarterRange(p.year, p.quarter, startMonth);
+        if (q.end === today) return q;
+        return p.quarter > 1
+            ? Budget.quarterRange(p.year, p.quarter - 1, startMonth)
+            : Budget.quarterRange(p.year - 1, 4, startMonth);
+    }
+
     /** @param {string} date */
     function shortDay(date) {
         const [, m, d] = date.split('-').map(Number);
@@ -250,14 +264,15 @@
             period: { a: Budget.rollup(lines, periodActual.lines), p: Budget.rollup(lines, planned(lines, b.budgets, startMonth, range)) },
             ytd: { a: Budget.rollup(lines, ytdActual.lines), p: Budget.rollup(lines, planned(lines, b.budgets, startMonth, ytd)) },
         };
+        /** @type {{roots: Array<*>}} */
         const tree = Budget.buildTree(lines);
         const kindOf = (/** @type {*} */ node) => node.line.kind || Budget.kindForNumber(node.line.number);
         const rowsOf = (/** @type {*[]} */ nodes) => /** @type {ReportRow[]} */ (nodes
             .map((n) => toRow(n, sums, 0)).filter(Boolean));
 
         // Revenue reads one level in when its lines sit under a single root.
-        const revenueRoots = tree.roots.filter((n) => kindOf(n) === 'revenue');
-        const revenueTop = revenueRoots.flatMap((n) => (n.children.length ? n.children : [n]));
+        const revenueRoots = tree.roots.filter((/** @type {*} */ n) => kindOf(n) === 'revenue');
+        const revenueTop = revenueRoots.flatMap((/** @type {*} */ n) => (n.children.length ? n.children : [n]));
         const revenueRows = rowsOf(revenueTop);
         if (periodActual.registrations || ytdActual.registrations) {
             revenueRows.push({
@@ -265,12 +280,12 @@
                 period: cells(periodActual.registrations, null), ytd: cells(ytdActual.registrations, null), children: [],
             });
         }
-        const expenseRows = rowsOf(tree.roots.filter((n) => kindOf(n) === 'spending'));
+        const expenseRows = rowsOf(tree.roots.filter((/** @type {*} */ n) => kindOf(n) === 'spending'));
         const revenue = { rows: revenueRows, total: { period: total(revenueRows, 'period'), ytd: total(revenueRows, 'ytd') } };
         const expenses = { rows: expenseRows, total: { period: total(expenseRows, 'period'), ytd: total(expenseRows, 'ytd') } };
 
-        const savingsRoots = tree.roots.filter((n) => kindOf(n) === 'savings');
-        const savingsPlan = (/** @type {'period'|'ytd'} */ w) => savingsRoots.reduce((s, n) => s + (sums[w].p[n.line.id] || 0), 0);
+        const savingsRoots = tree.roots.filter((/** @type {*} */ n) => kindOf(n) === 'savings');
+        const savingsPlan = (/** @type {'period'|'ytd'} */ w) => savingsRoots.reduce((/** @type {number} */ s, /** @type {*} */ n) => s + (sums[w].p[n.line.id] || 0), 0);
 
         const asOf = b.today && b.today < range.end ? b.today : range.end;
         const moves = {
@@ -329,7 +344,7 @@
     }
 
     const ReportCore = {
-        isRange, quarterOf, monthOf, label,
+        isRange, quarterOf, monthOf, lastQuarter, label,
         planned, build, memberView, changed,
     };
 
