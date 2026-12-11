@@ -8,9 +8,12 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const FUNCTIONS = path.join(__dirname, '..', '..', 'functions');
+// Plain `npm test` runs without functions/ installed; the emulator job has it.
+const INSTALLED = fs.existsSync(path.join(FUNCTIONS, 'node_modules', 'firebase-functions'));
 
 /**
  * The secrets functions/index.js declares when loaded with this environment.
@@ -33,7 +36,8 @@ function declaredSecrets(env) {
     return JSON.parse(out.slice(out.lastIndexOf('[')));
 }
 
-test('without QUICKBOOKS=on no Intuit secret is declared, so a deploy needs none', () => {
+test('without QUICKBOOKS=on no Intuit secret is declared, so a deploy needs none',
+    {skip: INSTALLED ? false : 'functions/ is not installed'}, () => {
     const off = declaredSecrets({});
     assert.deepEqual(off.filter((n) => n.startsWith('INTUIT_')), []);
     const on = declaredSecrets({QUICKBOOKS: 'on'});
