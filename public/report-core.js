@@ -1,0 +1,334 @@
+// Report Core — the pure model for the quarterly budget report (MOS-33).
+//
+// The report the treasurer hands out at members meetings, built from the
+// Ledger and the Budget for any range: a quarter, a month, the year, or any
+// two days (CONTEXT.md, Live totals, Published report). What lives here, and
+// nowhere else:
+//
+//   1. Revenue: each line under the revenue root that has money or a plan,
+//      in number order (so member giving, then outside giving), with its
+//      sub-lines for Full detail; then Registrations, one row of its own.
+//      A registration is never a gift: whatever line it points at, it counts
+//      only there.
+//   2. Expenses: each top-level spending line (1000–4000) with its sub-lines.
+//   3. Actual, planned and difference (actual less planned) for the range and
+//      for the year to date, which always runs from the first day of the
+//      financial year the range ends in. Planned comes from BudgetCore: a
+//      quarter is the line's own split or a quarter of the year, a month a
+//      third of its quarter, and a part month its share by the day.
+//   4. Where things stand: net (revenue less expenses), money set aside from
+//      General (transfers out of General less transfers back into it; fund to
+//      fund is neither) against the savings target lines, and cash in bank
+//      by fund as of the range end (or today, while the range is running).
+//   5. Member view (top-level lines only) and whether a published copy's
+//      figures still match the live ones.
+//
+// No giver's name or id ever enters the model: rows give it dates, lines,
+// funds and cents only.
+//
+// Dates are YYYY-MM-DD strings, which compare as text. Money is whole cents.
+//
+// Loaded as a classic <script> (window.ReportCore, after budget-core.js,
+// funds-core.js and ledger-core.js) and exported for Node; copied into
+// functions/shared/ by scripts/sync-shared-to-functions.js.
+
+(function (global) {
+    'use strict';
+
+    const node = typeof require === 'function' && typeof module !== 'undefined' && module.exports;
+    const Budget = node ? require('./budget-core.js') : /** @type {*} */ (global).BudgetCore;
+    const Funds = node ? require('./funds-core.js') : /** @type {*} */ (global).FundsCore;
+    const Ledger = node ? require('./ledger-core.js') : /** @type {*} */ (global).LedgerCore;
+
+    /** @typedef {{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}} Line */
+    /** @typedef {{start: string, end: string}} Range */
+    /** @typedef {{actual: number, planned: ?number, difference: ?number}} Cells */
+    /**
+     * @typedef {{key: string, lineId: ?string, number: ?number, name: string, depth: number,
+     *   period: Cells, ytd: Cells, children: ReportRow[]}} ReportRow
+     */
+    /**
+     * @typedef {{range: Range, ytd: Range, label: string, preparedOn: string,
+     *   revenue: {rows: ReportRow[], total: {period: Cells, ytd: Cells}},
+     *   expenses: {rows: ReportRow[], total: {period: Cells, ytd: Cells}},
+     *   net: {period: number, ytd: number},
+     *   savings: {period: Cells, ytd: Cells},
+     *   cash: {asOf: string, bank: ?{cents: number, asOf: string},
+     *     funds: Array<{id: string, name: string, balance: ?number}>}}} ReportModel
+     */
+    /**
+     * @typedef {{lines: Line[], budgets: Record<string|number, *>, rows: Array<*>,
+     *   funds: Array<*>, transfers: Array<*>, bankBalances: Array<*>,
+     *   startMonth: number, range: Range, today: string}} Books
+     */
+
+    const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+    const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    /** @param {*} d @return {boolean} */
+    const isDate = (d) => typeof d === 'string' && DATE_RE.test(d)
+        && !Number.isNaN(Date.parse(d + 'T00:00:00Z'))
+        && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
+
+    /**
+     * A range a report can be built for: two real days, the first not after the last.
+     * @param {*} r @return {boolean}
+     */
+    function isRange(r) {
+        return Boolean(r) && isDate(r.start) && isDate(r.end) && r.start <= r.end;
+    }
+
+    /** @param {number} n */
+    const pad = (n) => String(n).padStart(2, '0');
+    /** @param {number} y @param {number} m 1–12 */
+    const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+    /** @param {number} year @param {number} q @param {number} startMonth @return {Range} */
+    function quarterOf(year, q, startMonth) {
+        return Budget.quarterRange(year, q, startMonth);
+    }
+
+    /** @param {number} y @param {number} m 1–12 @return {Range} */
+    function monthOf(y, m) {
+        return { start: `${y}-${pad(m)}-01`, end: `${y}-${pad(m)}-${pad(daysIn(y, m))}` };
+    }
+
+    /** @param {string} date */
+    function shortDay(date) {
+        const [, m, d] = date.split('-').map(Number);
+        return `${SHORT_MONTHS[m - 1]} ${d}`;
+    }
+
+    /**
+     * What a range is called on the report: "FY2027 Q2", "FY2027",
+     * "August 2026", or its two days.
+     * @param {Range} r @param {number} startMonth @return {string}
+     */
+    function label(r, startMonth) {
+        const p = Budget.periodOf(r.start, startMonth);
+        const fy = Budget.fyRange(p.year, startMonth);
+        if (fy.start === r.start && fy.end === r.end) return `FY${p.year}`;
+        const q = Budget.quarterRange(p.year, p.quarter, startMonth);
+        if (q.start === r.start && q.end === r.end) return `FY${p.year} Q${p.quarter}`;
+        const [y, m] = r.start.split('-').map(Number);
+        const mo = monthOf(y, m);
+        if (mo.start === r.start && mo.end === r.end) return `${Budget.MONTH_NAMES[m - 1]} ${y}`;
+        const y2 = r.end.slice(0, 4);
+        return r.start.slice(0, 4) === y2
+            ? `${shortDay(r.start)} – ${shortDay(r.end)}, ${y2}`
+            : `${shortDay(r.start)}, ${r.start.slice(0, 4)} – ${shortDay(r.end)}, ${y2}`;
+    }
+
+    // ── Planned ──────────────────────────────────────────────────────────────
+
+    /**
+     * Each bottom line's planned cents over a range: every month it touches,
+     * from that month's financial year budget, a part month by its share of days.
+     * @param {Line[]} lines @param {Record<string|number, *>} budgets
+     * @param {number} startMonth @param {Range} r
+     * @return {Record<string, number>}
+     */
+    function planned(lines, budgets, startMonth, r) {
+        const bottoms = lines.filter((l) => Budget.isBottom(lines, l.id));
+        /** @type {Record<string, number>} */
+        const out = {};
+        let [y, m] = r.start.split('-').map(Number);
+        const [ey, em] = r.end.split('-').map(Number);
+        while (y < ey || (y === ey && m <= em)) {
+            const month = monthOf(y, m);
+            const from = r.start > month.start ? r.start : month.start;
+            const to = r.end < month.end ? r.end : month.end;
+            const covered = Number(to.slice(8)) - Number(from.slice(8)) + 1;
+            const all = daysIn(y, m);
+            const p = Budget.periodOf(month.start, startMonth);
+            const budget = budgets[p.year] || null;
+            for (const l of bottoms) {
+                const cents = Budget.lineBudget(budget, l.id, { quarter: p.quarter, month: p.month });
+                if (!cents) continue;
+                out[l.id] = (out[l.id] || 0) + (covered === all ? cents : Math.round(cents * covered / all));
+            }
+            m += 1;
+            if (m > 12) { m = 1; y += 1; }
+        }
+        return out;
+    }
+
+    // ── Actual ───────────────────────────────────────────────────────────────
+
+    /** @param {*} r */
+    const isRegistration = (r) => r.kind === 'registration';
+
+    /**
+     * Each line's actual over a range (gifts and spending, never a
+     * registration), and the registrations' own total.
+     * @param {Array<*>} rows @param {Line[]} lines @param {Range} r
+     * @return {{lines: Record<string, number>, registrations: number}}
+     */
+    function actual(rows, lines, r) {
+        const regs = rows.filter(isRegistration);
+        // Ledger.actuals knows which rows count (no deposits, no imported history).
+        const signed = Ledger.actuals(regs.map((x) => Object.assign({}, x, { lineId: 'registrations' })),
+            [{ id: 'registrations', kind: 'revenue' }], r).lines.registrations || 0;
+        return {
+            lines: Ledger.actuals(rows.filter((x) => !isRegistration(x)), lines, r).lines,
+            registrations: signed,
+        };
+    }
+
+    // ── Rows ─────────────────────────────────────────────────────────────────
+
+    /** @param {number} a @param {?number} p @return {Cells} */
+    const cells = (a, p) => ({ actual: a, planned: p, difference: p == null ? null : a - p });
+
+    /**
+     * @param {*} node a BudgetCore tree node
+     * @param {{period: {a: Record<string, number>, p: Record<string, number>}, ytd: {a: Record<string, number>, p: Record<string, number>}}} sums
+     * @param {number} depth
+     * @return {?ReportRow} null when the line has no money and no plan anywhere
+     */
+    function toRow(node, sums, depth) {
+        const id = node.line.id;
+        const period = cells(sums.period.a[id] || 0, sums.period.p[id] || 0);
+        const ytd = cells(sums.ytd.a[id] || 0, sums.ytd.p[id] || 0);
+        if (!period.actual && !period.planned && !ytd.actual && !ytd.planned) return null;
+        const children = /** @type {ReportRow[]} */ (node.children
+            .map((/** @type {*} */ c) => toRow(c, sums, depth + 1))
+            .filter(Boolean));
+        return { key: id, lineId: id, number: node.line.number, name: node.line.name, depth, period, ytd, children };
+    }
+
+    /** @param {ReportRow[]} rows @param {'period'|'ytd'} which @return {Cells} */
+    function total(rows, which) {
+        let a = 0;
+        let p = 0;
+        for (const r of rows) {
+            a += r[which].actual;
+            p += r[which].planned || 0;
+        }
+        return cells(a, p);
+    }
+
+    // ── Savings and cash ─────────────────────────────────────────────────────
+
+    /** @param {Array<*>} transfers @param {Range} r @return {number} */
+    function setAside(transfers, r) {
+        let cents = 0;
+        for (const t of transfers) {
+            if (t.date < r.start || t.date > r.end || t.from === t.to) continue;
+            if (t.from === Funds.GENERAL) cents += t.cents;
+            else if (t.to === Funds.GENERAL) cents -= t.cents;
+        }
+        return cents;
+    }
+
+    // ── The report ───────────────────────────────────────────────────────────
+
+    /**
+     * The report for a range.
+     * @param {Books} b
+     * @return {ReportModel}
+     */
+    function build(b) {
+        if (!isRange(b.range)) throw new RangeError('A report needs a first and last day, the first not after the last.');
+        const range = { start: b.range.start, end: b.range.end };
+        const startMonth = b.startMonth || 1;
+        const lines = b.lines;
+        const fy = Budget.fyRange(Budget.periodOf(range.end, startMonth).year, startMonth);
+        const ytd = { start: fy.start, end: range.end };
+
+        const periodActual = actual(b.rows, lines, range);
+        const ytdActual = actual(b.rows, lines, ytd);
+        const sums = {
+            period: { a: Budget.rollup(lines, periodActual.lines), p: Budget.rollup(lines, planned(lines, b.budgets, startMonth, range)) },
+            ytd: { a: Budget.rollup(lines, ytdActual.lines), p: Budget.rollup(lines, planned(lines, b.budgets, startMonth, ytd)) },
+        };
+        const tree = Budget.buildTree(lines);
+        const kindOf = (/** @type {*} */ node) => node.line.kind || Budget.kindForNumber(node.line.number);
+        const rowsOf = (/** @type {*[]} */ nodes) => /** @type {ReportRow[]} */ (nodes
+            .map((n) => toRow(n, sums, 0)).filter(Boolean));
+
+        // Revenue reads one level in when its lines sit under a single root.
+        const revenueRoots = tree.roots.filter((n) => kindOf(n) === 'revenue');
+        const revenueTop = revenueRoots.flatMap((n) => (n.children.length ? n.children : [n]));
+        const revenueRows = rowsOf(revenueTop);
+        if (periodActual.registrations || ytdActual.registrations) {
+            revenueRows.push({
+                key: 'registrations', lineId: null, number: null, name: 'Registrations', depth: 0,
+                period: cells(periodActual.registrations, null), ytd: cells(ytdActual.registrations, null), children: [],
+            });
+        }
+        const expenseRows = rowsOf(tree.roots.filter((n) => kindOf(n) === 'spending'));
+        const revenue = { rows: revenueRows, total: { period: total(revenueRows, 'period'), ytd: total(revenueRows, 'ytd') } };
+        const expenses = { rows: expenseRows, total: { period: total(expenseRows, 'period'), ytd: total(expenseRows, 'ytd') } };
+
+        const savingsRoots = tree.roots.filter((n) => kindOf(n) === 'savings');
+        const savingsPlan = (/** @type {'period'|'ytd'} */ w) => savingsRoots.reduce((s, n) => s + (sums[w].p[n.line.id] || 0), 0);
+
+        const asOf = b.today && b.today < range.end ? b.today : range.end;
+        const moves = {
+            funds: b.funds,
+            transfers: b.transfers,
+            rows: Ledger.fundRows(b.rows),
+            bankBalances: b.bankBalances,
+        };
+        const bank = Funds.latestBankBalance(b.bankBalances || [], asOf);
+
+        return {
+            range,
+            ytd,
+            label: label(range, startMonth),
+            preparedOn: b.today,
+            revenue,
+            expenses,
+            net: {
+                period: revenue.total.period.actual - expenses.total.period.actual,
+                ytd: revenue.total.ytd.actual - expenses.total.ytd.actual,
+            },
+            savings: {
+                period: cells(setAside(b.transfers, range), savingsPlan('period')),
+                ytd: cells(setAside(b.transfers, ytd), savingsPlan('ytd')),
+            },
+            cash: {
+                asOf,
+                bank: bank ? { cents: bank.cents, asOf: bank.asOf } : null,
+                funds: Funds.fundList(moves, asOf)
+                    .filter((/** @type {*} */ f) => !f.closed)
+                    .map((/** @type {*} */ f) => ({ id: f.id, name: f.name, balance: f.balance })),
+            },
+        };
+    }
+
+    /**
+     * What a member reads: the same figures, top-level lines only.
+     * @param {ReportModel} model @return {ReportModel}
+     */
+    function memberView(model) {
+        const flat = (/** @type {ReportRow[]} */ rows) => rows.map((r) => Object.assign({}, r, { children: [] }));
+        return Object.assign({}, model, {
+            revenue: Object.assign({}, model.revenue, { rows: flat(model.revenue.rows) }),
+            expenses: Object.assign({}, model.expenses, { rows: flat(model.expenses.rows) }),
+        });
+    }
+
+    /**
+     * Whether the live figures differ from a published copy's. The day it was
+     * prepared is not a figure.
+     * @param {ReportModel} published @param {ReportModel} live @return {boolean}
+     */
+    function changed(published, live) {
+        const figures = (/** @type {ReportModel} */ m) => JSON.stringify(Object.assign({}, m, { preparedOn: null }));
+        return figures(published) !== figures(live);
+    }
+
+    const ReportCore = {
+        isRange, quarterOf, monthOf, label,
+        planned, build, memberView, changed,
+    };
+
+    if (node) {
+        module.exports = ReportCore;
+    }
+    if (global) {
+        /** @type {*} */ (global).ReportCore = ReportCore;
+    }
+})(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : null));
