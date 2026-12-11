@@ -1370,7 +1370,15 @@ _Avoid_: prompt, system prompt
 
 ## Giving and finance — MOS-E-10
 
-The church's money in one place: every dollar in or out has a **who**, a [[Budget line]] and a [[Fund]]. Planned in Notion under MOS-E-10 (tickets MOS-23 to MOS-39). Nothing here is built yet; these are the words the tickets use. All of it sits behind the finance permissions and a closed door ([ADR 0087](docs/adr/0087-finance-data-is-behind-a-closed-door.md)).
+The church's money in one place: every dollar in or out has a **who**, a [[Budget line]] and a [[Fund]]. Planned in Notion under MOS-E-10 (tickets MOS-23 to MOS-39). The [[Finance permissions]] and the Finance page's tabs exist (MOS-23); the rest are the words the tickets use. All of it sits behind those permissions and a closed door ([ADR 0087](docs/adr/0087-finance-data-is-behind-a-closed-door.md)).
+
+**Finance permissions**:
+Three catalog keys, widest first. `finance.full` ("Keep the books") opens everything, names included, and is the only key the rules read. `finance.reports` ("See finance totals") shows [[Live totals]], never names. `finance.member_report` ("Read published finance reports") shows [[Published report]]s only. Super admin holds all three; Elder and Pastoral Assistant hold the last two; every other preset from Member up holds the last one; Viewer and Kiosk hold none. The **treasurer** is not a preset: they get `finance.full` on a custom account level of their own (for example Member plus Keep the books).
+_Avoid_: finance role, finance admin
+
+**Live totals**:
+Sums by [[Budget line]] and [[Fund]] computed from the [[Ledger]] when asked, never with a giver's name. What the Reports tab shows a holder of `finance.full` or `finance.reports`; a member's Reports tab shows [[Published report]]s instead.
+_Avoid_: live report, dashboard
 
 **Budget line**:
 One of the treasurer's numbered codes: 1000–4000 are spending (1000 Staff, 2110 Funeral Home Lease…), 5000 is the savings target, 6000s are revenue (6100 Membership Giving, 6210 Harvest Church, 6230 Parents of Members, 6500 Registration Fees). Lines form a tree; a parent is the sum of its children and only a bottom line takes money or a budget. Mosaic Manager holds the master list; QuickBooks accounts are matched to it **by number**. A line money has touched is **retired**, never deleted.
@@ -1420,7 +1428,7 @@ Money the church sends or is charged on a schedule (a missionary each month, an 
 _Avoid_: bill, subscription, recurring expense
 
 **Published report**:
-A frozen copy of a budget report the treasurer publishes for members. Staff see the live report; members see only published copies, which later changes never alter.
+A frozen copy of a budget report the treasurer publishes for members. Staff see [[Live totals]]; members see only published copies, which later changes never alter. Opened by `finance.member_report`.
 
 **Year-end statement**:
 The PDF letter for one [[Giver]] listing that year's gifts and total, for taxes. Downloaded, never sent by Mosaic Manager. Anonymous cash, registrations and imported history are not on it.

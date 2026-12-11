@@ -214,6 +214,11 @@ const ALLOWED = [
         line: 'password: spec.password',
         why: 'emulator-only seed handed to admin.auth().createUser/updateUser',
     },
+    {
+        file: 'scripts/seed-finance-emulator.js',
+        line: 'password: PASSWORD',
+        why: 'emulator-only seed (MOS-23) handed to admin.auth().createUser/updateUser; refuses to run without emulator env vars',
+    },
 ];
 
 function passwordKeyOccurrences() {

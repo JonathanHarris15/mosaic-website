@@ -202,6 +202,10 @@ The Resources library (`resources.html`) is the first of these. A **shelf** is a
 
 The `fm-*` classes carrying this are page-local to `resources.html` on purpose: one shelf is not yet a shape two pages share, and the honest moment to lift them into `build/design-components.mjs` is when a second page needs them. Until then the convention is here and the CSS is there.
 
+## A permission says what it opens (MOS-23)
+
+On Admin → Accounts a permission is its label, then its key. A key whose label alone could be misread (anything that opens money, names, or another person's record) also carries one plain sentence of what ticking it opens, from `PermissionCatalog.DESCRIPTIONS`, shown under the label (`.perm-row__desc`). Say what the person will see and, where it matters, what they will not ("Never shows who gave."). Do not add a sentence that only restates the label.
+
 ## A page reached only from a tile wears a back arrow
 
 The dashboard tiles and the desktop drawer are built from one list (`dashboard-nav.js`), so a new tile is in both by default and `classifyPage` gives its page the hamburger. A tile may set `drawer: false`, which keeps it on the dashboard, keeps it out of the drawer, and gives its page the `.m-back` arrow instead.

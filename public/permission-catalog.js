@@ -59,6 +59,9 @@
         'roles.manager.view',
         'roles.manager.edit',
         'resources.edit',
+        'finance.full',
+        'finance.reports',
+        'finance.member_report',
         'analytics.view',
         'admin.dashboard.access',
         'admin.sms.manage',
@@ -126,6 +129,9 @@
         ['roles.manager.view', 'View roles manager'],
         ['roles.manager.edit', 'Edit serving roles'],
         ['resources.edit', 'Add and organise resources'],
+        ['finance.full', 'Keep the books'],
+        ['finance.reports', 'See finance totals'],
+        ['finance.member_report', 'Read published finance reports'],
         ['analytics.view', 'View analytics'],
         ['admin.dashboard.access', 'Admin dashboard'],
         ['admin.sms.manage', 'SMS and prayer templates'],
@@ -138,6 +144,20 @@
         ['system.kiosk', 'Kiosk-only surface'],
         ['system.super_admin', 'Super admin (all keys)'],
     ]));
+
+    // Longer, plain words for a key whose label alone could be misread. Only
+    // the keys that need it carry one; the Accounts page shows it under the
+    // label. Finance first (MOS-23): who gave how much is the most sensitive
+    // thing the app holds, so the admin ticking a box has to know exactly
+    // what the box opens.
+    const DESCRIPTIONS = Object.freeze({
+        'finance.full': 'Everything in Finance: who gave and how much, '
+            + 'entering gifts and spending, giving statements and settings.',
+        'finance.reports': 'Live totals by budget line and fund. '
+            + 'Never shows who gave.',
+        'finance.member_report': 'Finance reports once they are published '
+            + 'to members. Nothing live, and no names.',
+    });
 
     /** UI sections (Variant A). */
     const CATEGORIES = Object.freeze([
@@ -254,6 +274,15 @@
             keys: ['resources.edit'],
         },
         {
+            // MOS-23, ADR 0087. Three keys, widest first. finance.full is the
+            // only key that opens finance data in the rules; the other two are
+            // served a slice by a Cloud Function.
+            id: 'finance',
+            title: 'Finance',
+            icon: 'account_balance',
+            keys: ['finance.full', 'finance.reports', 'finance.member_report'],
+        },
+        {
             id: 'analytics',
             title: 'Analytics',
             icon: 'insights',
@@ -323,6 +352,7 @@
     const PermissionCatalog = {
         PERMISSION_KEYS,
         LABELS,
+        DESCRIPTIONS,
         CATEGORIES,
         SHEP_READ_KEYS,
         SHEP_RECORD_KEYS,

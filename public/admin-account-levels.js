@@ -93,11 +93,15 @@ function renderPermissionEditor() {
             const toggleClass = on ? 'perm-toggle perm-toggle--on' : 'perm-toggle';
             const rowClass = locked ? 'perm-row perm-row--locked' : 'perm-row';
             const label = PermissionCatalog.LABELS[key] || key;
+            // MOS-23: a key whose label alone could be misread carries a
+            // sentence of what ticking it opens.
+            const said = PermissionCatalog.DESCRIPTIONS && PermissionCatalog.DESCRIPTIONS[key];
+            const description = said ? `<span class="perm-row__desc">${said}</span>` : '';
             const control = locked
                 ? `<span class="material-symbols-outlined" style="font-size:16px;color:var(--on-surface-variant)">lock</span>`
                 : `<button type="button" class="${toggleClass}" data-perm-key="${key}" ${canEdit ? '' : 'disabled'} aria-pressed="${on}"></button>`;
             return `<div class="${rowClass}">
-                <div class="perm-row__label">${label}<small>${key}</small></div>
+                <div class="perm-row__label">${label}${description}<small>${key}</small></div>
                 ${control}
             </div>`;
         }).join('');

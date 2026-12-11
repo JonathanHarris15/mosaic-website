@@ -110,6 +110,11 @@ const KEY_PAIR = {
     'roles.manager.view': 'isEditor',
     'roles.manager.edit': 'write.roles.manager.edit',
     'resources.edit': 'write.resources.edit',
+    // MOS-23: finance is newer than the cutover this diff measures. No live
+    // resolver ever granted these, so there is nothing for an account to lose.
+    'finance.full': null,
+    'finance.reports': null,
+    'finance.member_report': null,
     'analytics.view': 'readsAsElder',
     'admin.dashboard.access': 'admin.dashboard.access',
     'admin.sms.manage': 'isAdmin',
