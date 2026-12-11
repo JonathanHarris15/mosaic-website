@@ -100,6 +100,10 @@ const MODULES = [
     // year and quarter rules as the Budget tab, so an elder's numbers and the
     // treasurer's cannot differ.
     'budget-core.js',
+    // MOS-28. Which Budget line a QuickBooks charge lands on, what a sync
+    // keeps of a person's pick, and what a write-back sends. The Finance
+    // settings screen describes the connection with the same module.
+    'quickbooks-core.js',
     // MOS-26. The giver callable decides a gift's line, finds a giver and
     // plans a merge with the same rules the Givers tab shows.
     'giver-core.js',

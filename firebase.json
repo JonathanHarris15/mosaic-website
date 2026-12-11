@@ -18,6 +18,16 @@
           "//": "A pastoral prayer Answer link (MS-247, ADR-0067). /a/<token> is what goes in the prayer text; same rewrite rules as /f/** — root-absolute assets only on the page it serves. ?a=<token> still works for older copied links.",
           "source": "/a/**",
           "destination": "/prayer-answer.html"
+        },
+        {
+          "//": "MOS-28. Intuit's sign-in comes back here: the redirect URI registered on Mosaic Manager's Intuit app. Root-absolute assets only on the page it serves.",
+          "source": "/finance/connect/quickbooks",
+          "destination": "/finance-quickbooks.html"
+        },
+        {
+          "//": "MOS-28. Intuit's Disconnect URL: where someone lands after removing Mosaic Manager from QuickBooks' side. The same page says so.",
+          "source": "/finance/connect/quickbooks/disconnected",
+          "destination": "/finance-quickbooks.html"
         }
       ],
       "headers": [

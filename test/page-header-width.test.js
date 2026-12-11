@@ -116,6 +116,10 @@ test('every other desktop page still has exactly one header', () => {
 // back, no account, and none of the phone metrics the shared bar carries. A
 // missing bar is not a missing style; it is a page you cannot leave.
 const NO_BAR_ON_PURPOSE = {
+    'finance-quickbooks.html':
+        'MOS-28. Where QuickBooks sends the treasurer back after sign-in. It ' +
+        'finishes the connection and moves on to Finance by itself, so it ' +
+        'is only ever on screen for a moment',
     '404.html':
         'not a page of the app — there is no Home to go back to from a URL ' +
         'that does not exist, and no account to show somebody who may not ' +

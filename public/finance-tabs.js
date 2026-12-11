@@ -1,4 +1,4 @@
-// Finance page tabs — which of the six an account gets (MOS-23, ADR 0087).
+// Finance page tabs — which of the seven an account gets (MOS-23, ADR 0087).
 //
 // Ledger, Givers and Statements show names and amounts, so they need
 // finance.full, the same key the rules ask for. Budget shows lines and sums,
@@ -27,6 +27,8 @@
         {id: 'givers', label: 'Givers', symbol: 'volunteer_activism', needs: 'full'},
         {id: 'statements', label: 'Statements', symbol: 'description', needs: 'full'},
         {id: 'reports', label: 'Reports', symbol: 'monitoring', needs: 'any'},
+        // MOS-28. Connected accounts (QuickBooks; Stripe in MOS-30).
+        {id: 'settings', label: 'Settings', symbol: 'settings', needs: 'full'},
     ]);
 
     /**

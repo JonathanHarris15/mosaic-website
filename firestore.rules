@@ -1637,8 +1637,13 @@ service cloud.firestore {
     // ({path=**}/roster, /involvement, /away, /pastoral_prayer_history,
     // /shepherding_notes, /shepherding_activity) reach under ANY parent,
     // finance_* included. Never name a finance subcollection after one.
+    //
+    // finance_private holds a church's QuickBooks and Stripe tokens (MOS-28,
+    // ADR 0087, ADR 0088). Only Cloud Functions read or write it; no client
+    // may, finance.full included.
     match /{financeCollection}/{financePath=**} {
       allow read, write: if financeCollection.matches('finance_.*')
+        && financeCollection != 'finance_private'
         && financeFull();
     }
   }
