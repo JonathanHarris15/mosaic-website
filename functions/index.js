@@ -4681,6 +4681,52 @@ exports.financeEntry = onCall(
     },
 );
 
+// MOS-33, ADR 0087. The quarterly report: staff (finance.reports and up)
+// build it live for any range; the treasurer publishes a frozen copy, which
+// members read through publishedReports. finance_published_reports is
+// written only here (rules refuse clients), so a copy never changes.
+const {
+  financeReport: financeReportCore,
+  publishedReports: publishedReportsCore,
+} = require("./finance-report");
+
+/**
+ * Turn a refusal from a finance door into an HttpsError.
+ * @param {*} err the error thrown
+ * @return {*} an HttpsError for a refusal, the error itself otherwise
+ */
+function financeRefusal(err) {
+  if (err && ["unauthenticated", "permission-denied", "invalid-argument",
+    "not-found"].includes(err.code)) {
+    return new HttpsError(err.code, err.message);
+  }
+  return err;
+}
+
+exports.financeReport = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await financeReportCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        throw financeRefusal(err);
+      }
+    },
+);
+
+exports.publishedReports = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await publishedReportsCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        throw financeRefusal(err);
+      }
+    },
+);
+
 // MOS-25. Each morning, write the repeating transfers between Funds that
 // fell due (finance_repeating_transfers → finance_transfers). Ids are
 // repeatingId_date, so a second run writes nothing new.
