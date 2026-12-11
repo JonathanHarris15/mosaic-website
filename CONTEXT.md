@@ -1416,6 +1416,19 @@ Checks and cash entered but not yet linked to a [[Bank deposit]], grouped by rec
 One amount landing in the bank, read from QuickBooks. It is linked to the gifts it contained and is the bank event, never revenue: the gifts are the revenue. **Explained** only when its gifts add up to the cent; otherwise "Not explained · $X short" until fixed or an **Adjustment** with a note covers the difference. A Stripe payout's deposit links itself.
 _Avoid_: batch (Planning Center's word for a set of entries)
 
+**QuickBooks connection**:
+The link between one church's QuickBooks company and Mosaic Manager, made by the treasurer's **Connect to QuickBooks** button in Finance → Settings and undone by **Disconnect** ([ADR 0088](docs/adr/0088-a-church-connects-its-own-accounts-with-a-button.md)). It brings every posted charge in as spending, one [[Ledger]] row per charge line, and every [[Bank deposit]] in as one row, each night and on **Refresh**. A charge lands on the [[Budget line]] whose number matches its QuickBooks account. When Intuit stops accepting the connection it shows **Reconnect** instead of failing quietly.
+
+**Needs a look**:
+A [[Ledger]] row nobody can place yet: a charge whose QuickBooks account has no number, or whose number matches no active bottom [[Budget line]]. The row carries the reason in plain words and waits for a person to pick its line.
+_Avoid_: unmatched, uncategorized
+
+**Spending posted through**:
+The latest charge date the [[QuickBooks connection]] has brought in (never a future date). Whoever posts charges in QuickBooks should be caught up past a quarter's end before that quarter is published.
+
+**Write-back**:
+A person moving a QuickBooks charge to another [[Budget line]] here, sent back to QuickBooks as that line's account, so the two books agree. One that QuickBooks refuses is listed as **Not saved to QuickBooks** with Retry. A line the sync placed is never written back. A code and planning word; the screen says "Not saved to QuickBooks".
+
 **Payment portal**:
 A public page people give through, with its own link, title and short text, set to one [[Fund]] (no picker) or several (the giver picks). The church's main Give link is a portal set to General. Served to signed-out visitors through one closed door, like a public form ([ADR 0051](docs/adr/0051-a-public-form-is-served-and-answered-through-one-closed-door.md)).
 _Avoid_: donation page, giving form, givable fund

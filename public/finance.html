@@ -71,9 +71,10 @@
                     <div class="m-empty">
                         <span class="material-symbols-outlined" x-text="current.symbol"></span>
                         <p x-text="current.line"></p>
-                        <!-- MOS-28. The Ledger itself is MOS-27's; until then the
-                             stub still says how far QuickBooks spending goes. -->
-                        <p class="finance-posted" x-show="tab === 'ledger' && postedThrough">
+                        <!-- MOS-28. The Ledger and the report are later tickets'; until
+                             then their stubs still say how far QuickBooks spending goes. -->
+                        <p class="finance-posted"
+                           x-show="(tab === 'ledger' || tab === 'reports') && postedThrough">
                             <span class="material-symbols-outlined" aria-hidden="true">event_available</span>
                             <span x-text="'Spending posted through ' + postedThroughWords"></span>
                         </p>

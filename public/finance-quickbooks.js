@@ -15,7 +15,7 @@
 (function () {
     'use strict';
 
-    const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+    const el = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
     /**
      * @param {string} symbol
@@ -23,11 +23,11 @@
      * @param {string} text
      */
     function show(symbol, title, text) {
-        $('qbr-icon').textContent = symbol;
-        $('qbr-title').textContent = title;
-        $('qbr-text').textContent = text;
-        $('qbr-spin').hidden = true;
-        $('qbr-back').hidden = false;
+        el('qbr-icon').textContent = symbol;
+        el('qbr-title').textContent = title;
+        el('qbr-text').textContent = text;
+        el('qbr-spin').hidden = true;
+        el('qbr-back').hidden = false;
     }
 
     /** @param {*} err */
@@ -39,11 +39,11 @@
 
     const params = new URLSearchParams(location.search);
     const disconnected = /\/disconnected\/?$/.test(location.pathname);
-    const w = /** @type {any} */ (window);
+    const win = /** @type {any} */ (window);
 
     /** @param {*} user */
     async function run(user) {
-        const functions = w.firebase.app().functions('us-central1');
+        const functions = win.firebase.app().functions('us-central1');
         if (disconnected) {
             if (user) await functions.httpsCallable('quickbooksSync')({}).catch(() => {});
             show('link_off', 'QuickBooks is disconnected',
@@ -66,7 +66,7 @@
             const done = await functions.httpsCallable('quickbooksFinish')({
                 code: params.get('code'), state: params.get('state'), realmId: params.get('realmId'),
             });
-            $('qbr-title').textContent = 'Connected. Bringing spending in…';
+            el('qbr-title').textContent = 'Connected. Bringing spending in…';
             await functions.httpsCallable('quickbooksSync')({}).catch(() => {});
             const company = (done.data && done.data.companyName) || '';
             location.replace('/finance.html?quickbooks=connected&company=' + encodeURIComponent(company) + '#settings');
@@ -76,7 +76,7 @@
     }
 
     let started = false;
-    w.firebase.auth().onAuthStateChanged((/** @type {*} */ user) => {
+    win.firebase.auth().onAuthStateChanged((/** @type {*} */ user) => {
         if (started) return;
         started = true;
         run(user);

@@ -41,6 +41,7 @@ const crypto = require("crypto");
 const Access = require("./shared/access-core.js");
 const Budget = require("./shared/budget-core.js");
 const Q = require("./shared/quickbooks-core.js");
+const {CHURCH_TIMEZONE} = require("./notification-core");
 const {
   authorizeUrl, exchangeCode, refresh, revoke, api,
 } = require("./quickbooks-client.js");
@@ -110,13 +111,13 @@ async function mustHoldFull(deps, authCtx) {
 }
 
 /**
- * YYYY-MM-DD for a Date, in the church's day (Chicago).
+ * YYYY-MM-DD for a Date, in the church's day.
  * @param {Date} d
  * @return {string}
  */
 function churchDay(d) {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Chicago", year: "numeric", month: "2-digit",
+    timeZone: CHURCH_TIMEZONE, year: "numeric", month: "2-digit",
     day: "2-digit",
   }).format(d);
 }
@@ -189,12 +190,11 @@ async function finish(deps, authCtx, data) {
   // One use only, and only by the person who pressed Connect.
   const pending = await deps.db.runTransaction(async (/** @type {*} */ tx) => {
     const snap = await tx.get(stateRef);
-    if (!snap.exists) return null;
+    if (!snap.exists || snap.data().uid !== uid) return null;
     tx.delete(stateRef);
     return snap.data();
   });
-  if (!pending || pending.uid !== uid ||
-      toMs(pending.expiresAt) < deps.now().getTime()) {
+  if (!pending || toMs(pending.expiresAt) < deps.now().getTime()) {
     throw refuse("failed-precondition",
         "That sign-in has run out. Press Connect again.");
   }
@@ -463,9 +463,10 @@ async function sync(deps, opts) {
     return Object.assign({state: "connected"}, result);
   } catch (err) {
     const after = await statusRef(deps).get();
-    if (after.exists && after.data().state === "expired") {
-      return {state: "expired"};
-    }
+    const now = after.exists ? after.data().state : "none";
+    // QuickBooks ended it, or the treasurer pressed Disconnect, mid-sync:
+    // nothing failed that anyone needs to hear about.
+    if (now !== "connected") return {state: now};
     await privateRef(deps).update({syncLeaseUntil: 0}).catch(() => {});
     await statusRef(deps).set({
       lastSyncError: "QuickBooks did not answer. It will try again tonight.",
@@ -593,6 +594,17 @@ async function readAndApply(deps, client, status, startedAt) {
       }
     }
   }
+  // Rows this read didn't touch still follow today's Budget lines: one that
+  // needed a look is placed once its line exists, and so on.
+  for (const [id, row] of rows) {
+    if (current.has(row.qbTxn)) continue;
+    const placed = Q.placeAgain(row, ctx.lines);
+    if (!placed) continue;
+    rows.set(id, Object.assign({}, row, placed));
+    updated++;
+    ops.push({ref: ledger(deps).doc(id), op: "update",
+      data: Object.assign({updatedAt: stamp}, placed)});
+  }
   await commitAll(deps, ops);
 
   const spending = [...rows.values()].filter((r) => r.kind === "spending");
@@ -649,8 +661,9 @@ async function writeBack(deps, rowId) {
       message: /** @type {*} */ (err).message ||
         "QuickBooks did not answer."};
   }
+  // The line it was for: a person's later pick is not "saved" by this one.
   await ref.update({
-    writeBack: Object.assign({at: deps.now()}, outcome),
+    writeBack: Object.assign({at: deps.now(), lineId: row.lineId}, outcome),
   });
   return outcome;
 }
@@ -681,7 +694,7 @@ async function retry(deps, authCtx, data) {
   const rowId = String((data && data.rowId) || "");
   const snap = rowId ? await ledger(deps).doc(rowId).get() : null;
   const row = snap && snap.exists ? snap.data() : null;
-  if (!row || row.source !== "quickbooks" || row.lineSetBy !== "person") {
+  if (!row || row.source !== "quickbooks" || row.lineByHand !== true) {
     throw refuse("invalid-argument", "That row has nothing to save.");
   }
   return writeBack(deps, rowId);

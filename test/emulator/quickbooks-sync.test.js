@@ -169,6 +169,34 @@ suite('MOS-28: QuickBooks connection', () => {
         assert.equal(r.qb_Purchase_101_1.memo, 'Toner');
     });
 
+    test('a charge that needed a look is placed once its budget line is added', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        await db.doc('finance_lines/l3999').set({number: 3999, name: 'Bank Fees', parentId: 'l3000', kind: 'spending', retired: false});
+        later(60);
+        const result = await QB.sync(deps, {}); // reads only what changed: nothing did
+        const r = await rows();
+        assert.equal(r.qb_Bill_202_3.lineId, 'l3999');
+        assert.equal(r.qb_Bill_202_3.needsLook, false);
+        assert.equal(result.needsLook, 1);
+    });
+
+    test('Disconnect during a sync ends it quietly', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        later(60);
+        qb.editInQuickBooks('Purchase', '101', (/** @type {*} */ t) => { t.PrivateNote = 'y'; });
+        // The treasurer presses Disconnect while QuickBooks is answering.
+        const realFetch = deps.fetch;
+        deps.fetch = async (/** @type {*} */ url, /** @type {*} */ init) => {
+            if (String(url).includes('/cdc')) await QB.disconnect(Object.assign({}, deps, {fetch: realFetch}), TREASURER);
+            return realFetch(url, init);
+        };
+        const result = await QB.sync(deps, {});
+        assert.equal(result.state, 'disconnected');
+        assert.equal((await status()).lastSyncError, null);
+    });
+
     test('an hour later the access token is refreshed, once, and the new refresh token kept', async () => {
         await connect();
         later(120);
@@ -245,7 +273,7 @@ suite('MOS-28: QuickBooks connection', () => {
         await QB.sync(deps, {});
         const ref = db.doc('finance_ledger/qb_Bill_202_1');
         const before = (await ref.get()).data();
-        await ref.update({lineId: 'l3120', lineSetBy: 'person', lineReason: 'Moved by the treasurer'});
+        await ref.update({lineId: 'l3120', lineByHand: true, lineReason: 'Moved by the treasurer'});
         const after = (await ref.get()).data();
         assert.deepEqual(await QB.onLedgerChange(deps, 'qb_Bill_202_1', before, after), {state: 'saved'});
         const bill = qb.books.Bill.get('202');
@@ -257,7 +285,7 @@ suite('MOS-28: QuickBooks connection', () => {
         await QB.sync(deps, {});
         const row = (await ref.get()).data();
         assert.equal(row.lineId, 'l3120');
-        assert.equal(row.lineSetBy, 'person');
+        assert.equal(row.lineByHand, true);
     });
 
     test('a write QuickBooks refuses is shown on the row, and Retry saves it', async () => {
@@ -265,7 +293,7 @@ suite('MOS-28: QuickBooks connection', () => {
         await QB.sync(deps, {});
         const ref = db.doc('finance_ledger/qb_Purchase_101_1');
         const before = (await ref.get()).data();
-        await ref.update({lineId: 'l2110', lineSetBy: 'person'});
+        await ref.update({lineId: 'l2110', lineByHand: true});
         qb.failNext(1);
         const out = await QB.onLedgerChange(deps, 'qb_Purchase_101_1', before, (await ref.get()).data());
         assert.equal(out && out.state, 'failed');

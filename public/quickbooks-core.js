@@ -47,7 +47,7 @@
     // created time) belongs to Mosaic Manager and is never touched by a sync.
     const QB_FIELDS = Object.freeze(['date', 'direction', 'source', 'kind', 'giverId', 'who', 'memo',
         'grossCents', 'feeCents', 'netCents', 'qbTxn', 'quickbooks']);
-    const LINE_FIELDS = Object.freeze(['lineId', 'needsLook', 'lineReason', 'lineSetBy']);
+    const LINE_FIELDS = Object.freeze(['lineId', 'needsLook', 'lineReason', 'lineByHand']);
 
     /**
      * Dollars as QuickBooks sends them to whole cents.
@@ -166,7 +166,7 @@
                 netCents: gross,
                 needsLook: placed.needsLook,
                 lineReason: placed.lineReason,
-                lineSetBy: 'quickbooks',
+                lineByHand: false,
                 qbTxn: `${type}:${entity.Id}`,
                 quickbooks,
             },
@@ -267,7 +267,7 @@
                 netCents: gross,
                 needsLook: false,
                 lineReason: '',
-                lineSetBy: 'quickbooks',
+                lineByHand: false,
                 qbTxn: `Deposit:${entity.Id}`,
                 quickbooks: {
                     entity: 'Deposit', id: String(entity.Id),
@@ -289,8 +289,24 @@
      * @return {boolean}
      */
     function personLinePending(row) {
-        return !!row && row.lineSetBy === 'person'
-            && !(row.writeBack && row.writeBack.state === 'saved');
+        if (!row || row.lineByHand !== true) return false;
+        const wb = row.writeBack;
+        // Saved means this very line was saved: a later pick waits again.
+        return !(wb && wb.state === 'saved' && wb.lineId === row.lineId);
+    }
+
+    /**
+     * Whoever posts in QuickBooks moved the charge to another account after
+     * a person's pick failed to save: the later change, made there, wins.
+     * @param {Record<string, *>} existing
+     * @param {Record<string, *>} incoming
+     * @return {boolean}
+     */
+    function recodedInQuickBooks(existing, incoming) {
+        const was = existing.quickbooks || {};
+        const now = incoming.quickbooks || {};
+        return !!existing.writeBack && existing.writeBack.state === 'failed'
+            && (was.accountId || null) !== (now.accountId || null);
     }
 
     /**
@@ -303,9 +319,9 @@
         if (!existing) return {row: Object.assign({}, incoming), changed: true};
         const row = Object.assign({}, existing);
         for (const f of QB_FIELDS) row[f] = incoming[f];
-        if (personLinePending(existing)) {
+        if (personLinePending(existing) && !recodedInQuickBooks(existing, incoming)) {
             // The person's pick stands until it is saved to QuickBooks.
-        } else if (existing.lineSetBy === 'person' && existing.lineId === incoming.lineId) {
+        } else if (existing.lineByHand === true && existing.lineId === incoming.lineId) {
             // Saved, and QuickBooks agrees: the person's pick and its reason stay.
         } else {
             for (const f of LINE_FIELDS) row[f] = incoming[f];
@@ -313,6 +329,27 @@
         }
         const changed = [...QB_FIELDS, ...LINE_FIELDS, 'writeBack'].some((f) => !same(row[f], existing[f]));
         return {row, changed};
+    }
+
+    /**
+     * A QuickBooks charge placed again against today's Budget lines, for the
+     * rows a sync didn't re-read: a line added, numbered or retired since
+     * moves them. A person's pick and a deposit are never placed again.
+     * @param {Record<string, *>} row as stored
+     * @param {BudgetLine[]} lines
+     * @return {?{lineId: ?string, needsLook: boolean, lineReason: string}} null when nothing changes
+     */
+    function placeAgain(row, lines) {
+        if (!row || row.kind !== 'spending' || row.lineByHand) return null;
+        const qb = row.quickbooks || {};
+        if (!qb.accountId) return null;
+        const placed = lineForAccount(lines, {
+            id: qb.accountId, number: qb.accountNumber == null ? null : qb.accountNumber,
+            name: String(qb.accountName || ''), classification: 'Expense',
+        });
+        const same = placed.lineId === (row.lineId || null) && placed.needsLook === !!row.needsLook
+            && placed.lineReason === row.lineReason;
+        return same ? null : placed;
     }
 
     /**
@@ -420,7 +457,7 @@
         if (!before || !after) return false;
         if (after.source !== 'quickbooks' || after.kind !== 'spending') return false;
         if (!after.quickbooks || after.quickbooks.entity === 'JournalEntry') return false;
-        return after.lineSetBy === 'person' && !!after.lineId && before.lineId !== after.lineId;
+        return after.lineByHand === true && !!after.lineId && before.lineId !== after.lineId;
     }
 
     /**
@@ -451,6 +488,7 @@
         lineForAccount,
         rowsFor,
         mergeRow,
+        placeAgain,
         planTxn,
         deletedDeposit,
         postedThrough,

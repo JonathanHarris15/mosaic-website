@@ -27,9 +27,12 @@ by a developer.**
     like `TYPESAFE_API_KEY`, and are the same for every church.
   - *A church's connection* (QuickBooks company id and its access and refresh
     tokens; the church's connected Stripe account id) is created by that
-    church's Connect button and stored server-only under
-    `finance_private/connections/{service}`, readable by no client
-    (`finance.full` included, per ADR 0087).
+    church's Connect button and stored server-only at
+    `finance_private/{service}` (`finance_private/quickbooks`), readable by no
+    client (`finance.full` included, per ADR 0087). A sign-in in flight keeps a
+    15-minute document beside it (`finance_private/qbstate_{state}`). MOS-28
+    set this path: `finance_private/connections/{service}` was the first
+    wording, but three parts name a collection, not a document.
 - **QuickBooks** uses Intuit's OAuth 2.0 sign-in. The sync function refreshes
   the hour-long access token and saves the new refresh token every time it gets
   one (Intuit's refresh tokens roll; an unused one lapses after about 100 days).

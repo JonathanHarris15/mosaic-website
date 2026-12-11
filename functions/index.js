@@ -4528,6 +4528,9 @@ const {
 } = require("./quickbooks-sync");
 const {API_PRODUCTION, API_SANDBOX} = require("./quickbooks-client");
 const QB_SECRETS = [INTUIT_CLIENT_ID, INTUIT_CLIENT_SECRET];
+// A first full read can take minutes. The sync's lease is as long as this, so
+// a run that is cut off holds Refresh up for nine minutes at most.
+const QB_TIMEOUT_SECONDS = 540;
 
 /**
  * The QuickBooks sync's world: this project's Firestore, Intuit, the clock.
@@ -4562,7 +4565,8 @@ function quickbooksDeps() {
  */
 function quickbooksCallable(body) {
   return onCall(
-      {cors: true, region: "us-central1", secrets: QB_SECRETS},
+      {cors: true, region: "us-central1", secrets: QB_SECRETS,
+        timeoutSeconds: QB_TIMEOUT_SECONDS},
       async (request) => {
         try {
           return await body(request);
@@ -4573,9 +4577,11 @@ function quickbooksCallable(body) {
           if (err && codes.includes(err.code)) {
             throw new HttpsError(err.code, err.message);
           }
+          // Anything else may be Firestore's or Intuit's words: logged, and
+          // the treasurer gets plain ones.
           log("quickbooks: " + ((err && err.message) || err));
           throw new HttpsError("internal",
-              (err && err.message) || "QuickBooks did not answer.");
+              "QuickBooks did not answer. Try again in a minute.");
         }
       },
   );
@@ -4606,6 +4612,7 @@ exports.quickbooksNightly = onSchedule(
       timeZone: pr.CHURCH_TIMEZONE,
       region: "us-central1",
       secrets: QB_SECRETS,
+      timeoutSeconds: QB_TIMEOUT_SECONDS,
     },
     async () => {
       const result = await quickbooksSyncCore(quickbooksDeps(), {});

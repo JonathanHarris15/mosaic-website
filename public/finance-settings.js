@@ -127,7 +127,7 @@
             s.notice = null;
             draw();
             try {
-                const res = await call('quickbooksSync');
+                const res = await call('quickbooksSync', {});
                 const r = res.data || {};
                 if (r.state === 'busy') s.notice = {text: 'A sync is already running. Give it a minute.'};
                 else if (r.state === 'connected') {
@@ -149,7 +149,7 @@
             s.notice = null;
             draw();
             try {
-                await call('quickbooksDisconnect');
+                await call('quickbooksDisconnect', {});
                 s.confirming = false;
                 s.notice = {text: 'QuickBooks is disconnected. Everything already in the ledger stays.'};
             } catch (err) {
