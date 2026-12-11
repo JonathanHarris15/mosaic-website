@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>QuickBooks · Mosaic</title>
+    <!-- MOS-28. Intuit sends the treasurer back here after they sign in
+         (/finance/connect/quickbooks), and here after they disconnect from
+         QuickBooks' side (/finance/connect/quickbooks/disconnected). Both are
+         hosting rewrites, so EVERY PATH IS ROOT-ABSOLUTE: a relative
+         "mosaic.css" would resolve under /finance/connect/ and get this page
+         back instead (see form-answer.html). -->
+    <link rel="stylesheet" href="/mosaic.css" />
+    <link rel="stylesheet" href="/fonts.css" />
+    <link rel="icon" href="/assets/mosaic-logo.png" />
+    <style>
+        [hidden] { display: none !important; }
+        .qbr { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+        .qbr__card { max-width: 460px; width: 100%; padding: 28px 24px; display: grid; gap: 14px; text-align: center; justify-items: center; }
+        .qbr__card h1 { margin: 0; font-family: var(--font-serif); font-size: 24px; font-weight: 600; color: var(--primary); }
+        .qbr__card p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--on-surface-variant); }
+        .qbr__icon { font-size: 40px; color: var(--primary); }
+    </style>
+</head>
+<body class="m-page">
+    <main class="qbr">
+        <div class="m-card qbr__card" role="status" aria-live="polite">
+            <span class="material-symbols-outlined qbr__icon" id="qbr-icon" aria-hidden="true">sync</span>
+            <h1 id="qbr-title">Connecting to QuickBooks…</h1>
+            <p id="qbr-text">This takes a few seconds.</p>
+            <span class="m-spinner m-spinner--lg" id="qbr-spin"></span>
+            <a class="m-btn m-btn--primary" id="qbr-back" href="/finance.html#settings" hidden>Back to Finance settings</a>
+        </div>
+    </main>
+
+    <script src="/vendor/firebase/firebase-app-compat.js"></script>
+    <script src="/vendor/firebase/firebase-auth-compat.js"></script>
+    <script src="/vendor/firebase/firebase-functions-compat.js"></script>
+    <script src="/firebase-config.js"></script>
+    <script src="/finance-quickbooks.js"></script>
+</body>
+</html>

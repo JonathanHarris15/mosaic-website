@@ -151,6 +151,18 @@ suite("MOS-23: finance_* is finance.full only", () => {
     });
   }
 
+  // MOS-28 (ADR 0088): a church's QuickBooks tokens. Not even finance.full.
+  test("no client reads or writes finance_private", async () => {
+    const db = /** @type {any} */ (H.connect());
+    await db.doc("finance_private/quickbooks").set({refreshToken: "secret"});
+    const everyone = [...Object.keys(ALLOWED), ...Object.keys(REFUSED)];
+    for (const uid of everyone) {
+      assert.equal(await readAs(uid, "finance_private/quickbooks"), 403, uid);
+      assert.equal(await writeAs(uid, "finance_private/quickbooks"), 403, uid);
+    }
+    assert.equal(await readAs(null, "finance_private/quickbooks"), 403);
+  });
+
   test("finance.full opens nothing outside finance_*", async () => {
     assert.equal(await writeAs("treasurer", "financial_notes_probe/x"), 403);
     assert.equal(await writeAs("treasurer", "not_finance_probe/x"), 403);

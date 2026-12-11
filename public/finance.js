@@ -20,6 +20,7 @@ const FINANCE_TAB_MOUNTS = Object.freeze({
     funds: 'FinanceFundsSection',
     givers: 'FinanceGiversTab',
     ledger: 'FinanceLedgerTab',
+    settings: 'FinanceSettingsTab',
 });
 
 function financePage() {
@@ -33,6 +34,15 @@ function financePage() {
         editsBudget: false,
         /** @type {Record<string, boolean>} */
         mounted: {},
+        /** "Spending posted through" from the QuickBooks sync (MOS-28), YYYY-MM-DD. */
+        postedThrough: '',
+
+        get postedThroughWords() {
+            if (!this.postedThrough) return '';
+            const [y, m, d] = this.postedThrough.split('-').map(Number);
+            const Budget = /** @type {any} */ (window).BudgetCore;
+            return `${Budget.MONTH_NAMES[m - 1].slice(0, 3)} ${d}, ${y}`;
+        },
 
         get inShell() {
             return new URLSearchParams(location.search).get('shell') === 'mobile';
@@ -60,7 +70,8 @@ function financePage() {
         // treasurer edits through the collections, an elder reads through
         // financeTotals. Givers (MOS-26): finance.full only, writes through
         // financeGiver. Ledger (MOS-27): finance.full only, writes through
-        // financeEntry.
+        // financeEntry. Settings (MOS-28): finance.full only, through the
+        // quickbooks* callables.
         mountTab() {
             const id = this.tab;
             if (!FINANCE_TAB_MOUNTS[id] || this.mounted[id]) return;
@@ -77,6 +88,15 @@ function financePage() {
                     uid: auth.currentUser && auth.currentUser.uid,
                 });
             });
+        },
+
+        // Read by finance.full only: finance_settings is behind the closed door.
+        async loadPostedThrough() {
+            try {
+                const w = /** @type {any} */ (window);
+                const snap = await w.firebase.firestore().collection('finance_settings').doc('quickbooks').get();
+                this.postedThrough = (snap.exists && snap.data().postedThrough) || '';
+            } catch (e) { /* the stub says less; nothing else depends on it */ }
         },
 
         async init() {
@@ -101,6 +121,7 @@ function financePage() {
                     this.seesLiveTotals = Access.financeFull(userData)
                         || Access.financeReports(userData);
                     this.editsBudget = Access.financeFull(userData);
+                    if (this.editsBudget) this.loadPostedThrough();
                     this.tab = Tabs.openingTab(userData, location.hash) || '';
                 } catch (e) {
                     this.problem = 'Could not check your access. Refresh and try again.';

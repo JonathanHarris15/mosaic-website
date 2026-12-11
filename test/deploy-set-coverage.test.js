@@ -33,6 +33,12 @@ const NOT_SHIPPED_BY_THE_JOB = [
     'syncMemberTagToRole', 'syncElderRoleToTag', 'smsCheckQuota', 'smsSendTest',
     'notificationReachability', 'deleteFormTemplate',
     'shepherdingTask',
+    // MOS-28: these need INTUIT_CLIENT_ID and INTUIT_CLIENT_SECRET, and a
+    // deploy fails while a secret they name is missing. They join the set
+    // once the Intuit app exists and both secrets are set.
+    'quickbooksStart', 'quickbooksFinish', 'quickbooksDisconnect',
+    'quickbooksSync', 'quickbooksRetry', 'quickbooksNightly',
+    'quickbooksWriteBack',
 ];
 
 /** @return {Set<string>} the functions the deploy job ships */
