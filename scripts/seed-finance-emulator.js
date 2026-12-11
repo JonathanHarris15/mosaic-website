@@ -135,17 +135,17 @@ async function seedBooks(db) {
         'fund-roof': {name: 'Roof Repair', startingBalanceCents: 0, startDate: '2026-09-01', closed: true},
     };
     for (const [id, f] of Object.entries(funds)) await db.collection('finance_funds').doc(id).set(f);
-    await db.collection('finance_transfer_schedules').doc('sched-building').set({
+    await db.collection('finance_repeating_transfers').doc('sched-building').set({
         from: 'general', to: 'fund-building', cents: 50000, note: 'Monthly building savings',
         rule: {day: 1, months: null}, start: '2026-10-01', end: null, active: true,
         writtenThrough: '2026-12-11', enteredBy: 'seed-finance-treasurer', enteredAt: 1,
     });
     const transfers = {
-        'sched-building_2026-10-01': {from: 'general', to: 'fund-building', cents: 50000, date: '2026-10-01', note: 'Monthly building savings', scheduleId: 'sched-building'},
-        'sched-building_2026-11-01': {from: 'general', to: 'fund-building', cents: 50000, date: '2026-11-01', note: 'Monthly building savings', scheduleId: 'sched-building'},
-        'sched-building_2026-12-01': {from: 'general', to: 'fund-building', cents: 50000, date: '2026-12-01', note: 'Monthly building savings', scheduleId: 'sched-building'},
-        'seed-t1': {from: 'general', to: 'fund-benevolence', cents: 100000, date: '2026-11-15', note: 'Year-end top-up', scheduleId: null},
-        'seed-t2': {from: 'fund-youth', to: 'general', cents: 18000, date: '2026-12-04', note: 'Bus deposit', scheduleId: null},
+        'sched-building_2026-10-01': {from: 'general', to: 'fund-building', cents: 50000, date: '2026-10-01', note: 'Monthly building savings', repeatingId: 'sched-building'},
+        'sched-building_2026-11-01': {from: 'general', to: 'fund-building', cents: 50000, date: '2026-11-01', note: 'Monthly building savings', repeatingId: 'sched-building'},
+        'sched-building_2026-12-01': {from: 'general', to: 'fund-building', cents: 50000, date: '2026-12-01', note: 'Monthly building savings', repeatingId: 'sched-building'},
+        'seed-t1': {from: 'general', to: 'fund-benevolence', cents: 100000, date: '2026-11-15', note: 'Year-end top-up', repeatingId: null},
+        'seed-t2': {from: 'fund-youth', to: 'general', cents: 18000, date: '2026-12-04', note: 'Bus deposit', repeatingId: null},
     };
     for (const [id, t] of Object.entries(transfers)) {
         await db.collection('finance_transfers').doc(id).set(Object.assign({enteredBy: 'seed-finance-treasurer', enteredAt: 1}, t));
@@ -153,7 +153,7 @@ async function seedBooks(db) {
     const bank = {cents: 4862517, asOf: '2026-12-08', enteredBy: 'seed-finance-treasurer', enteredAt: 2};
     await db.collection('finance_bank_balances').doc('seed-b1').set({cents: 4710000, asOf: '2026-11-30', enteredBy: 'seed-finance-treasurer', enteredAt: 1});
     await db.collection('finance_bank_balances').doc('seed-b2').set(bank);
-    await db.collection('finance_settings').doc('main').set({fyStartMonth: 1, bankBalance: bank}, {merge: true});
+    await db.collection('finance_settings').doc('main').set({fyStartMonth: 1}, {merge: true});
 }
 
 main().catch((e) => {

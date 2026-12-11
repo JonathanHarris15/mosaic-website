@@ -118,8 +118,8 @@ const FUNDS = {
         f2: {name: 'Savings', startingBalanceCents: 0, startDate: '2027-01-01', closed: false},
     },
     finance_transfers: {
-        t1: {from: 'general', to: 'f2', cents: 50000, date: '2027-02-01', note: 'Set aside', scheduleId: null},
-        t2: {from: 'general', to: 'f2', cents: 7000, date: '2027-06-01', note: '', scheduleId: null},
+        t1: {from: 'general', to: 'f2', cents: 50000, date: '2027-02-01', note: 'Set aside', repeatingId: null},
+        t2: {from: 'general', to: 'f2', cents: 7000, date: '2027-06-01', note: '', repeatingId: null},
     },
     finance_bank_balances: {
         b1: {cents: 2500000, asOf: '2027-01-03', enteredBy: 'u9', enteredAt: 1},

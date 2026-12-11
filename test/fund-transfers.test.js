@@ -41,7 +41,7 @@ function fakeDb(seed) {
     };
 }
 
-const SCHEDULE = {
+const REPEATING = {
     from: 'general', to: 'f-save', cents: 100000, note: 'Monthly savings',
     rule: { day: 1, months: null }, start: '2027-01-01', end: null, active: true, writtenThrough: null,
 };
@@ -49,50 +49,52 @@ const SCHEDULE = {
 const transfersIn = (/** @type {*} */ db) => Object.keys(db._data).filter((k) => k.startsWith('finance_transfers/')).sort();
 
 test('writes each transfer that has fallen due, and remembers how far it got', async () => {
-    const db = fakeDb({ 'finance_transfer_schedules/s1': SCHEDULE });
+    const db = fakeDb({ 'finance_repeating_transfers/s1': REPEATING });
     const n = await writeDueTransfers(db, '2027-03-15');
     assert.equal(n, 3);
     assert.deepEqual(transfersIn(db), [
         'finance_transfers/s1_2027-01-01', 'finance_transfers/s1_2027-02-01', 'finance_transfers/s1_2027-03-01',
     ]);
-    assert.deepEqual(db._data['finance_transfers/s1_2027-02-01'], {
+    const { enteredAt, ...written } = db._data['finance_transfers/s1_2027-02-01'];
+    assert.deepEqual(written, {
         from: 'general', to: 'f-save', cents: 100000, date: '2027-02-01', note: 'Monthly savings',
-        scheduleId: 's1', enteredBy: 'repeating transfer',
+        repeatingId: 's1', enteredBy: 'repeating transfer',
     });
-    assert.equal(db._data['finance_transfer_schedules/s1'].writtenThrough, '2027-03-15');
+    assert.equal(typeof enteredAt, 'number', 'the same shape as a transfer the treasurer typed');
+    assert.equal(db._data['finance_repeating_transfers/s1'].writtenThrough, '2027-03-15');
 });
 
 test('running it twice for the same day writes one transfer', async () => {
-    const db = fakeDb({ 'finance_transfer_schedules/s1': Object.assign({}, SCHEDULE, { start: '2027-03-01' }) });
+    const db = fakeDb({ 'finance_repeating_transfers/s1': Object.assign({}, REPEATING, { start: '2027-03-01' }) });
     await writeDueTransfers(db, '2027-03-01');
     await writeDueTransfers(db, '2027-03-01');
     assert.deepEqual(transfersIn(db), ['finance_transfers/s1_2027-03-01']);
 });
 
-test('even when the schedule\'s progress was not saved, the same day writes the same transfer', async () => {
-    const db = fakeDb({ 'finance_transfer_schedules/s1': Object.assign({}, SCHEDULE, { start: '2027-03-01' }) });
+test('even when the repeating transfer\'s progress was not saved, the same day writes the same transfer', async () => {
+    const db = fakeDb({ 'finance_repeating_transfers/s1': Object.assign({}, REPEATING, { start: '2027-03-01' }) });
     await writeDueTransfers(db, '2027-03-01');
-    db._data['finance_transfer_schedules/s1'].writtenThrough = null;
+    db._data['finance_repeating_transfers/s1'].writtenThrough = null;
     await writeDueTransfers(db, '2027-03-01');
     assert.deepEqual(transfersIn(db), ['finance_transfers/s1_2027-03-01']);
 });
 
 test('a transfer the treasurer took back is not written again', async () => {
-    const db = fakeDb({ 'finance_transfer_schedules/s1': SCHEDULE });
+    const db = fakeDb({ 'finance_repeating_transfers/s1': REPEATING });
     await writeDueTransfers(db, '2027-02-01');
     delete db._data['finance_transfers/s1_2027-01-01'];
     await writeDueTransfers(db, '2027-02-02');
     assert.deepEqual(transfersIn(db), ['finance_transfers/s1_2027-02-01']);
 });
 
-test('a stopped schedule writes nothing', async () => {
-    const db = fakeDb({ 'finance_transfer_schedules/s1': Object.assign({}, SCHEDULE, { active: false }) });
+test('a stopped repeating writes nothing', async () => {
+    const db = fakeDb({ 'finance_repeating_transfers/s1': Object.assign({}, REPEATING, { active: false }) });
     assert.equal(await writeDueTransfers(db, '2027-03-15'), 0);
     assert.deepEqual(transfersIn(db), []);
 });
 
-test('a long-missed schedule catches up a few hundred at a time', async () => {
-    const db = fakeDb({ 'finance_transfer_schedules/s1': Object.assign({}, SCHEDULE, { start: '1990-01-01' }) });
+test('a long-missed repeating catches up a few hundred at a time', async () => {
+    const db = fakeDb({ 'finance_repeating_transfers/s1': Object.assign({}, REPEATING, { start: '1990-01-01' }) });
     const first = await writeDueTransfers(db, '2027-03-15');
     assert.ok(first > 0 && first <= 400, 'one transaction stays under Firestore\'s write limit');
     while (await writeDueTransfers(db, '2027-03-15'));

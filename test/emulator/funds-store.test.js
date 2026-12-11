@@ -8,6 +8,8 @@ const assert = require('node:assert');
 const Store = require('../../public/funds-store.js');
 const Core = require('../../public/funds-core.js');
 
+const TODAY = '2027-03-01';
+
 const HOST = process.env.FIRESTORE_EMULATOR_HOST || '';
 const suite = HOST ? describe : /** @type {(name: string, body: () => void) => void} */ ((name) => test(name, { skip: 'no emulator' }, () => {}));
 
@@ -36,12 +38,12 @@ suite('Funds store', () => {
 
     test('a new church has no funds and no bank balance', async () => {
         const s = await Store.loadAll(db);
-        assert.deepStrictEqual(s, { funds: [], transfers: [], schedules: [], bankBalances: [] });
+        assert.deepStrictEqual(s, { funds: [], transfers: [], repeating: [], bankBalances: [] });
         assert.strictEqual(Core.balances(s, '2027-01-05').general, null);
     });
 
     test('a fund with a starting balance lowers General by that much', async () => {
-        await Store.setBankBalance(db, { cents: 2500000, asOf: '2027-01-03' }, 'uid-t');
+        await Store.setBankBalance(db, { cents: 2500000, asOf: '2027-01-03' }, 'uid-t', TODAY);
         await Store.saveFund(db, [], { name: 'Member Benevolence', startingBalanceCents: 100000, startDate: '2027-01-01' });
         const s = await Store.loadAll(db);
         const b = Core.balances(s, '2027-01-05');
@@ -49,19 +51,19 @@ suite('Funds store', () => {
         assert.strictEqual(b.general, 2400000);
     });
 
-    test('the bank balance keeps its history and settings carry the latest', async () => {
-        await Store.setBankBalance(db, { cents: 100, asOf: '2027-02-01' }, 'uid-t');
-        await Store.setBankBalance(db, { cents: 50, asOf: '2027-01-01' }, 'uid-t');
+    test('the bank balance keeps its history, and an older date does not replace the latest', async () => {
+        await Store.setBankBalance(db, { cents: 100, asOf: '2027-02-01' }, 'uid-t', TODAY);
+        await Store.setBankBalance(db, { cents: 50, asOf: '2027-01-01' }, 'uid-t', TODAY);
         const s = await Store.loadAll(db);
         assert.strictEqual(s.bankBalances.length, 2);
-        const main = (await db.collection('finance_settings').doc('main').get()).data();
-        assert.strictEqual(main.bankBalance.cents, 100, 'an older date does not replace the latest');
-        assert.strictEqual(main.bankBalance.enteredBy, 'uid-t');
+        assert.strictEqual(s.bankBalances.every((b) => b.enteredBy === 'uid-t'), true);
+        assert.strictEqual(/** @type {*} */ (Core.latestBankBalance(s.bankBalances, TODAY)).cents, 100);
     });
 
-    test('a bank balance must be whole cents on a date', async () => {
-        await assert.rejects(Store.setBankBalance(db, { cents: 1.5, asOf: '2027-01-01' }, 'u'), /amount/);
-        await assert.rejects(Store.setBankBalance(db, { cents: 100, asOf: '' }, 'u'), /date/);
+    test('a bank balance must be whole cents on a day that has come', async () => {
+        await assert.rejects(Store.setBankBalance(db, { cents: 1.5, asOf: '2027-01-01' }, 'u', TODAY), /amount/);
+        await assert.rejects(Store.setBankBalance(db, { cents: 100, asOf: '' }, 'u', TODAY), /date/);
+        await assert.rejects(Store.setBankBalance(db, { cents: 100, asOf: '2027-12-01' }, 'u', TODAY), /hasn't come/);
     });
 
     test('names are checked against every fund, and General is taken', async () => {
@@ -83,7 +85,7 @@ suite('Funds store', () => {
         const t = (await Store.loadAll(db)).transfers;
         assert.strictEqual(t.length, 1);
         assert.strictEqual(t[0].enteredBy, 'uid-t');
-        assert.strictEqual(t[0].scheduleId, null);
+        assert.strictEqual(t[0].repeatingId, null);
         await assert.rejects(Store.addTransfer(db, s.funds, { from: savings, to: savings, cents: 1, date: '2027-02-01' }, 'u'), /different/);
     });
 
@@ -97,27 +99,38 @@ suite('Funds store', () => {
         await Store.closeFund(db, s, id, '2027-02-01');
         s = await Store.loadAll(db);
         assert.strictEqual(s.funds[0].closed, true);
+        s = await Store.loadAll(db);
+        await assert.rejects(Store.saveFund(db, s.funds, { id, name: 'Savings', startingBalanceCents: 5 }), /closed/);
+        await assert.rejects(Store.removeTransfer(db, s, s.transfers[0].id), /closed/, 'taking back what emptied it would refill a closed fund');
         await Store.reopenFund(db, id);
         assert.strictEqual((await Store.loadAll(db)).funds[0].closed, false);
+    });
+
+    test('a fund at zero today but refilled by a later transfer can\'t be closed', async () => {
+        await Store.saveFund(db, [], { name: 'Savings', startingBalanceCents: 0, startDate: '2027-01-01' });
+        let s = await Store.loadAll(db);
+        await Store.addTransfer(db, s.funds, { from: Core.GENERAL, to: s.funds[0].id, cents: 100, date: '2027-06-01' }, 'u');
+        s = await Store.loadAll(db);
+        await assert.rejects(Store.closeFund(db, s, s.funds[0].id, '2027-02-01'), /empty/);
     });
 
     test('a repeating transfer is saved, stopped, and keeps the date it was written through', async () => {
         await Store.saveFund(db, [], { name: 'Savings', startingBalanceCents: 0, startDate: '2027-01-01' });
         let s = await Store.loadAll(db);
-        const sched = await Store.saveSchedule(db, s.funds, { from: Core.GENERAL, to: s.funds[0].id, cents: 100000, rule: { day: 1 }, start: '2027-02-01', end: null, note: '' }, 'u');
+        const sched = await Store.startRepeating(db, s.funds, { from: Core.GENERAL, to: s.funds[0].id, cents: 100000, rule: { day: 1 }, start: '2027-02-01', end: null, note: '' }, 'u');
         s = await Store.loadAll(db);
-        assert.strictEqual(s.schedules[0].active, true);
-        assert.strictEqual(s.schedules[0].writtenThrough, null);
+        assert.strictEqual(s.repeating[0].active, true);
+        assert.strictEqual(s.repeating[0].writtenThrough, null);
         await assert.rejects(Store.closeFund(db, s, s.funds[0].id, '2027-01-15'), /repeating/);
-        await Store.stopSchedule(db, sched.id);
-        assert.strictEqual((await Store.loadAll(db)).schedules[0].active, false);
+        await Store.stopRepeating(db, sched.id);
+        assert.strictEqual((await Store.loadAll(db)).repeating[0].active, false);
     });
 
     test('a one-off transfer can be taken back', async () => {
         await Store.saveFund(db, [], { name: 'Savings', startingBalanceCents: 0, startDate: '2027-01-01' });
         const s = await Store.loadAll(db);
         const t = await Store.addTransfer(db, s.funds, { from: Core.GENERAL, to: s.funds[0].id, cents: 5, date: '2027-02-01' }, 'u');
-        await Store.removeTransfer(db, t.id);
+        await Store.removeTransfer(db, await Store.loadAll(db), t.id);
         assert.strictEqual((await Store.loadAll(db)).transfers.length, 0);
     });
 });

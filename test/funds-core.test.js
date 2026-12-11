@@ -7,7 +7,7 @@ const assert = require('node:assert');
 // date is its starting balance, plus the Ledger rows labelled with it, plus
 // Transfers in, less Transfers out. General is never stored: it is the bank
 // balance less every other open or closed fund. A repeating Transfer is a
-// schedule; the dates it falls due come from here and nowhere else.
+// repeating; the dates it falls due come from here and nowhere else.
 //
 // Names and amounts are invented. No Firestore, no browser.
 
@@ -135,12 +135,12 @@ describe('repeating transfers', () => {
         rule: { day: 1 }, start: '2027-01-01', end: null, active: true,
     };
 
-    test('a monthly schedule falls due once a month on its day', () => {
+    test('a monthly repeating falls due once a month on its day', () => {
         const due = Core.dueTransfers(monthly, null, '2027-03-15');
         assert.deepStrictEqual(due.map((t) => t.date), ['2027-01-01', '2027-02-01', '2027-03-01']);
         assert.deepStrictEqual(due[0], {
             id: 's1_2027-01-01', from: Core.GENERAL, to: SAVINGS.id, cents: 100000,
-            date: '2027-01-01', note: 'Monthly savings', scheduleId: 's1',
+            date: '2027-01-01', note: 'Monthly savings', repeatingId: 's1',
         });
     });
 
@@ -168,11 +168,11 @@ describe('repeating transfers', () => {
         assert.deepStrictEqual(Core.dueTransfers(short, null, '2027-12-31').map((t) => t.date), ['2027-02-01', '2027-03-01']);
     });
 
-    test('a stopped schedule falls due never', () => {
+    test('a stopped repeating falls due never', () => {
         assert.deepStrictEqual(Core.dueTransfers(Object.assign({}, monthly, { active: false }), null, '2027-12-31'), []);
     });
 
-    test('the same schedule and day always make the same transfer id', () => {
+    test('the same repeating and day always make the same transfer id', () => {
         assert.strictEqual(Core.transferId('s1', '2027-01-01'), 's1_2027-01-01');
     });
 
@@ -180,6 +180,11 @@ describe('repeating transfers', () => {
         assert.strictEqual(Core.nextDue(monthly, '2027-02-02'), '2027-03-01');
         assert.strictEqual(Core.nextDue(monthly, '2027-03-01'), '2027-03-01');
         assert.strictEqual(Core.nextDue(Object.assign({}, monthly, { end: '2027-02-01' }), '2027-02-02'), null);
+    });
+
+    test('finds the next date of a once-a-year transfer late in its month', () => {
+        const yearly = Object.assign({}, monthly, { start: '2026-01-01', rule: { day: 30, months: [3] } });
+        assert.strictEqual(Core.nextDue(yearly, '2026-03-31'), '2027-03-30');
     });
 
     test('says in plain words how often', () => {
@@ -206,10 +211,17 @@ describe('what may be saved', () => {
         assert.strictEqual(Core.closeError(Core.GENERAL, 0, []), 'general-fixed');
     });
 
+    test('a fund closes only when it is at zero today and stays at zero after', () => {
+        const fund = Object.assign({}, SAVINGS, { startingBalanceCents: 0 });
+        const later = [transfer({ from: Core.GENERAL, to: SAVINGS.id, cents: 500, date: '2027-03-01' })];
+        assert.strictEqual(Core.closeError(SAVINGS.id, Core.fundBalance(fund, {}, '2027-02-01'), [], Core.fundBalance(fund, { transfers: later }, Core.END_OF_TIME)), 'not-empty');
+        assert.strictEqual(Core.closeError(SAVINGS.id, 0, [], 0), null);
+    });
+
     test('a fund closes only at zero, and not while a repeating transfer uses it', () => {
         assert.strictEqual(Core.closeError(SAVINGS.id, 100, []), 'not-empty');
         assert.strictEqual(Core.closeError(SAVINGS.id, -100, []), 'not-empty');
-        assert.strictEqual(Core.closeError(SAVINGS.id, 0, [{ from: Core.GENERAL, to: SAVINGS.id, active: true }]), 'has-schedule');
+        assert.strictEqual(Core.closeError(SAVINGS.id, 0, [{ from: Core.GENERAL, to: SAVINGS.id, active: true }]), 'has-repeating');
         assert.strictEqual(Core.closeError(SAVINGS.id, 0, [{ from: Core.GENERAL, to: SAVINGS.id, active: false }]), null);
     });
 
@@ -226,17 +238,45 @@ describe('what may be saved', () => {
 
     test('a repeating transfer needs a day 1–31, real months, and an end after its start', () => {
         const ok = { from: Core.GENERAL, to: SAVINGS.id, cents: 500, rule: { day: 1 }, start: '2027-01-01', end: null };
-        assert.deepStrictEqual(Core.scheduleErrors(ok, funds), []);
-        assert.deepStrictEqual(Core.scheduleErrors(Object.assign({}, ok, { rule: { day: 0 } }), funds), ['bad-rule']);
-        assert.deepStrictEqual(Core.scheduleErrors(Object.assign({}, ok, { rule: { day: 1, months: [] } }), funds), ['bad-rule']);
-        assert.deepStrictEqual(Core.scheduleErrors(Object.assign({}, ok, { rule: { day: 1, months: [13] } }), funds), ['bad-rule']);
-        assert.deepStrictEqual(Core.scheduleErrors(Object.assign({}, ok, { end: '2026-12-01' }), funds), ['end-before-start']);
+        assert.deepStrictEqual(Core.repeatingErrors(ok, funds), []);
+        assert.deepStrictEqual(Core.repeatingErrors(Object.assign({}, ok, { rule: { day: 0 } }), funds), ['bad-rule']);
+        assert.deepStrictEqual(Core.repeatingErrors(Object.assign({}, ok, { rule: { day: 1, months: [] } }), funds), ['bad-rule']);
+        assert.deepStrictEqual(Core.repeatingErrors(Object.assign({}, ok, { rule: { day: 1, months: [13] } }), funds), ['bad-rule']);
+        assert.deepStrictEqual(Core.repeatingErrors(Object.assign({}, ok, { end: '2026-12-01' }), funds), ['end-before-start']);
     });
 
     test('every error has plain words', () => {
-        for (const code of ['name-missing', 'name-taken', 'bad-amount', 'general-fixed', 'not-empty', 'has-schedule',
-            'same-fund', 'no-such-fund', 'fund-closed', 'bad-date', 'bad-rule', 'end-before-start']) {
+        for (const code of ['name-missing', 'name-taken', 'bad-amount', 'general-fixed', 'not-empty', 'has-repeating',
+            'same-fund', 'no-such-fund', 'fund-closed', 'bad-date', 'bad-rule', 'end-before-start', 'future-bank']) {
             assert.ok(Core.errorWords(code).length > 10, code);
         }
+    });
+});
+
+describe('the bank balance', () => {
+    test('is whole cents on a date no later than today', () => {
+        assert.deepStrictEqual(Core.bankErrors({ cents: 100, asOf: '2027-01-03' }, '2027-01-03'), []);
+        assert.deepStrictEqual(Core.bankErrors({ cents: -100, asOf: '2027-01-03' }, '2027-01-03'), [], 'an overdrawn account is still a balance');
+        assert.deepStrictEqual(Core.bankErrors({ cents: 1.5, asOf: '2027-01-03' }, '2027-01-03'), ['bad-amount']);
+        assert.deepStrictEqual(Core.bankErrors({ cents: 1, asOf: '' }, '2027-01-03'), ['bad-date']);
+        assert.deepStrictEqual(Core.bankErrors({ cents: 1, asOf: '2027-01-04' }, '2027-01-03'), ['future-bank']);
+    });
+});
+
+describe('the list of funds', () => {
+    test('is General first, then open funds by name, then closed ones', () => {
+        const closed = { id: 'f-old', name: 'Annex', startingBalanceCents: 0, startDate: '2027-01-01', closed: true };
+        const list = Core.fundList({ funds: [SAVINGS, closed, BENEVOLENCE], bankBalances: BANK }, '2027-01-05');
+        assert.deepStrictEqual(list.map((f) => f.id), [Core.GENERAL, BENEVOLENCE.id, SAVINGS.id, 'f-old']);
+        assert.deepStrictEqual(list[0], { id: Core.GENERAL, name: 'General', closed: false, balance: 2400000 });
+        assert.deepStrictEqual(Object.keys(list[1]).sort(), ['balance', 'closed', 'id', 'name']);
+    });
+});
+
+describe('the church\'s date', () => {
+    test('is the date in College Station, not where the browser is', () => {
+        // 03:30 UTC on Jan 2 is still Jan 1 in Central time.
+        assert.strictEqual(Core.churchToday(new Date('2027-01-02T03:30:00Z')), '2027-01-01');
+        assert.strictEqual(Core.churchToday(new Date('2027-01-02T07:00:00Z')), '2027-01-02');
     });
 });

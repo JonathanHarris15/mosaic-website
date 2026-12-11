@@ -1,7 +1,7 @@
 // The Funds section of the Budget tab (MOS-25).
 //
 // Funds are envelopes inside the one bank account. This section lists each
-// fund's balance today, General first; the cash in bank it is worked out
+// fund's balance today, General first; the bank balance it is worked out
 // from; repeating transfers; and recent transfers. A side card, the same
 // pattern as the budget lines below it, does one thing at a time: move money,
 // start a repeating transfer, make a fund, change one, or type the bank balance.
@@ -25,9 +25,9 @@
     const Budget = /** @type {*} */ (global).BudgetCore;
 
     /** @typedef {{id: string, name: string, startingBalanceCents: number, startDate: string, closed: boolean}} Fund */
-    /** @typedef {{id: string, from: string, to: string, cents: number, date: string, note: string, scheduleId: ?string}} Transfer */
-    /** @typedef {{id: string, from: string, to: string, cents: number, note: string, rule: {day: number, months?: ?number[]}, start: string, end: ?string, active: boolean}} Schedule */
-    /** @typedef {{funds: Fund[], transfers: Transfer[], schedules: Schedule[], bankBalances: Array<{cents: number, asOf: string, enteredAt?: number}>}} FundsData */
+    /** @typedef {{id: string, from: string, to: string, cents: number, date: string, note: string, repeatingId: ?string}} Transfer */
+    /** @typedef {{id: string, from: string, to: string, cents: number, note: string, rule: {day: number, months?: ?number[]}, start: string, end: ?string, active: boolean}} Repeating */
+    /** @typedef {{funds: Fund[], transfers: Transfer[], repeating: Repeating[], bankBalances: Array<{cents: number, asOf: string, enteredAt?: number}>}} FundsData */
     /** @typedef {{id: string, name: string, closed: boolean, balance: ?number}} ShownFund */
     /** @typedef {{kind: 'move'|'repeat'|'new'|'bank'|'fund', id?: string}} Side */
 
@@ -45,11 +45,6 @@
         ? '<span class="budget-money funds-unknown">Not known</span>'
         : `<span class="budget-money${cents < 0 ? ' budget-neg' : ''}">${Budget.formatMoney(cents)}</span>`);
     const plain = (/** @type {number} */ cents) => (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100));
-
-    function today() {
-        const d = new Date();
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    }
 
     /** @param {string} iso @param {boolean} [year] */
     function shortDate(iso, year) {
@@ -71,14 +66,14 @@
             /** @type {?Side} */ side: null,
             /** @type {?{text: string}} */ notice: null,
             /** @type {?string} */ fieldError: null,
-            day: today(),
+            day: Core.churchToday(),
         };
 
         async function load() {
             s.loading = true;
             draw();
             try {
-                s.day = today();
+                s.day = Core.churchToday();
                 if (canEdit) {
                     const data = await Store.loadAll(opts.db);
                     s.data = data;
@@ -95,14 +90,9 @@
             draw();
         }
 
-        /** @param {FundsData} data */
+        /** @param {FundsData} data the same shape financeTotals replies with */
         function shownFrom(data) {
-            const b = Core.balances(data, s.day);
-            return {
-                bank: b.bank,
-                funds: [{ id: Core.GENERAL, name: Core.GENERAL_NAME, closed: false, balance: b.general }]
-                    .concat(data.funds.map((f) => ({ id: f.id, name: f.name, closed: f.closed, balance: b.funds[f.id] }))),
-            };
+            return { bank: Core.latestBankBalance(data.bankBalances, s.day), funds: Core.fundList(data, s.day) };
         }
 
         const fundName = (/** @type {string} */ id) => {
@@ -132,19 +122,18 @@
                 <div class="budget-sechead"><h2 class="m-section__title">Funds</h2><span class="funds-asof">Today, ${shortDate(s.day, true)}</span></div>
                 ${notice}
                 <div class="budget-layout">
-                    <div class="budget-list">${fundList()}${bankLine()}${canEdit ? schedulesList() + recentList() : ''}</div>
+                    <div class="budget-list">${fundList()}${bankLine()}${canEdit ? repeatingList() + recentList() : ''}</div>
                     <aside class="budget-side" aria-label="Funds">${side()}</aside>
                 </div></section>`;
         }
 
         function fundList() {
             const shown = /** @type {*} */ (s.shown);
-            // Closed funds go last; a reader doesn't see an empty closed one at all.
-            const listed = shown.funds.filter((/** @type {ShownFund} */ f) => !f.closed || f.balance !== 0 || canEdit)
-                .sort((/** @type {ShownFund} */ a, /** @type {ShownFund} */ b) => Number(a.closed) - Number(b.closed));
+            // FundsCore orders them; a reader doesn't see an empty closed one at all.
+            const listed = shown.funds.filter((/** @type {ShownFund} */ f) => !f.closed || f.balance !== 0 || canEdit);
             const rows = listed.map((/** @type {ShownFund} */ f) => {
                 const general = f.id === Core.GENERAL;
-                const sub = general ? 'Cash in bank less the other funds' : fundSub(f);
+                const sub = general ? 'Bank balance less the other funds' : fundSub(f);
                 const picked = s.side && s.side.kind === 'fund' && s.side.id === f.id;
                 const act = canEdit && !general ? ` role="button" tabindex="0" data-act="pick" data-id="${f.id}" aria-pressed="${picked}"` : '';
                 return `<div class="m-row${act ? ' m-row--interactive' : ''} funds-row${general ? ' funds-row--general' : ''}${f.closed ? ' budget-row--retired' : ''}${picked ? ' m-row--current' : ''}"${act}>
@@ -160,7 +149,7 @@
             if (f.closed) return 'Closed';
             if (f.balance != null && f.balance < 0) return 'Below zero: more has gone out than was set aside';
             if (!s.data) return '';
-            const next = s.data.schedules
+            const next = s.data.repeating
                 .filter((x) => x.active && (x.to === f.id || x.from === f.id))
                 .map((x) => ({ x, on: Core.nextDue(x, s.day) }))
                 .filter((n) => n.on)
@@ -173,15 +162,15 @@
         function bankLine() {
             const bank = /** @type {*} */ (s.shown).bank;
             const what = bank
-                ? `Cash in bank <b>${Budget.formatMoney(bank.cents)}</b> <span class="funds-when">as of ${shortDate(bank.asOf, true)}</span>`
+                ? `Bank balance <b>${Budget.formatMoney(bank.cents)}</b> <span class="funds-when">as of ${shortDate(bank.asOf, true)}</span>`
                 : 'No bank balance typed in yet, so General isn\'t known.';
             const btn = canEdit ? `<button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="side" data-side="bank">${icon('edit')}${bank ? 'Update' : 'Type it in'}</button>` : '';
             return `<div class="funds-bank${bank ? '' : ' funds-bank--missing'}">${icon('account_balance')}<span>${what}</span>${btn}</div>`;
         }
 
-        function schedulesList() {
+        function repeatingList() {
             const data = /** @type {FundsData} */ (s.data);
-            const active = data.schedules.filter((x) => x.active);
+            const active = data.repeating.filter((x) => x.active);
             const rows = active.map((x) => {
                 const next = Core.nextDue(x, s.day);
                 return `<div class="m-row funds-move">
@@ -196,14 +185,16 @@
 
         function recentList() {
             const data = /** @type {FundsData} */ (s.data);
-            const recent = data.transfers.filter((t) => t.date <= s.day).slice(-RECENT).reverse();
+            // The latest by date, planned ones (dated after today) included, so
+            // a mistyped date can still be seen and taken back.
+            const recent = data.transfers.slice(-RECENT).reverse();
             const rows = recent.map((t) => `<div class="m-row funds-move">
                     <span class="funds-date">${shortDate(t.date)}</span>
                     <span class="m-row__main"><span class="m-row__title">${esc(fundName(t.from))} ${icon('arrow_forward')} ${esc(fundName(t.to))}</span>
-                    <span class="m-row__sub">${t.scheduleId ? 'Repeating' : 'One-off'}${t.note ? ' · ' + esc(t.note) : ''}</span></span>
+                    <span class="m-row__sub">${t.date > s.day ? 'Planned · ' : ''}${t.repeatingId ? 'Repeating' : 'One-off'}${t.note ? ' · ' + esc(t.note) : ''}</span></span>
                     <span class="budget-amt">${money(t.cents)}</span>
                     <button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="untransfer" data-id="${t.id}" aria-label="Take back this transfer" title="Take back">${icon('undo')}</button></div>`).join('');
-            return `<div><h3 class="funds-subhead">Recent transfers</h3><div class="m-card-list">${rows || '<div class="budget-none">No money moved yet.</div>'}
+            return `<div><h3 class="funds-subhead">Latest transfers</h3><div class="m-card-list">${rows || '<div class="budget-none">No money moved yet.</div>'}
                 <button type="button" class="budget-add" data-act="side" data-side="move">${icon('swap_horiz')}Move money</button></div></div>`;
         }
 
@@ -214,10 +205,10 @@
                 <button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="close" aria-label="Close">${icon('close')}</button></div>`;
             const err = s.fieldError ? `<span class="budget-err" role="alert">${esc(s.fieldError)}</span>` : '';
             const k = s.side && s.side.kind;
-            if (k === 'move') return `<div class="m-card budget-panel">${head('Funds', 'Move money')}<form class="budget-panel" data-form="move">${ends()}${amountField('Amount')}
+            if (k === 'move') return `<div class="m-card budget-panel">${head('Funds', 'Move money')}<form class="budget-panel" data-form="move">${fundPickers()}${amountField('Amount')}
                 ${dateField('date', 'On', s.day)}${noteField()}<p class="budget-hint" data-preview></p>${err}
                 <div><button type="submit" class="m-btn m-btn--primary m-btn--sm">Move money</button></div></form></div>`;
-            if (k === 'repeat') return `<div class="m-card budget-panel">${head('Funds', 'Repeating transfer')}<form class="budget-panel" data-form="repeat">${ends()}${amountField('Amount each time')}
+            if (k === 'repeat') return `<div class="m-card budget-panel">${head('Funds', 'Repeating transfer')}<form class="budget-panel" data-form="repeat">${fundPickers()}${amountField('Amount each time')}
                 ${dayField()}${monthsField()}
                 <div class="budget-fields funds-two">${dateField('start', 'First on or after', s.day)}${dateField('end', 'Last (optional)', '', true)}</div>
                 ${noteField()}${err}<p class="budget-hint">Written each morning as it falls due. Stopping it keeps the ones already made.</p>
@@ -231,7 +222,7 @@
                 const data = /** @type {FundsData} */ (s.data);
                 const past = data.bankBalances.slice().sort((a, b) => (a.asOf < b.asOf ? 1 : -1)).slice(0, 4)
                     .map((b) => `<li>${shortDate(b.asOf, true)} <b>${Budget.formatMoney(b.cents)}</b></li>`).join('');
-                return `<div class="m-card budget-panel">${head('Bank', 'Cash in bank')}<form class="budget-panel" data-form="bank">
+                return `<div class="m-card budget-panel">${head('Bank', 'Bank balance')}<form class="budget-panel" data-form="bank">
                     <div class="budget-fields funds-two">${amountField('Balance')}${dateField('asOf', 'On', s.day)}</div>
                     ${err}<p class="budget-hint">What the bank says the account held at the end of that day. General is this less the other funds.</p>
                     <div><button type="submit" class="m-btn m-btn--primary m-btn--sm">Save</button></div></form>
@@ -257,7 +248,7 @@
             const bal = /** @type {number} */ (balanceOf(id));
             const moves = data.transfers.filter((t) => t.from === id || t.to === id).slice(-5).reverse()
                 .map((t) => `<li>${shortDate(t.date, true)} · ${t.to === id ? 'in from ' + esc(fundName(t.from)) : 'out to ' + esc(fundName(t.to))} <b>${Budget.formatMoney(t.to === id ? t.cents : -t.cents)}</b></li>`).join('');
-            const closeWhy = Core.closeError(id, bal, data.schedules);
+            const closeWhy = Core.closeError(id, bal, data.repeating);
             const acts = f.closed
                 ? `<button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="reopen" data-id="${id}">${icon('unarchive')}Open again</button>`
                 : `<button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="side" data-side="move">${icon('swap_horiz')}Move money</button>
@@ -280,7 +271,7 @@
             return open.map((f) => `<option value="${f.id}" ${f.id === picked ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
         }
 
-        function ends() {
+        function fundPickers() {
             const data = /** @type {FundsData} */ (s.data);
             const picked = s.side && s.side.id;
             const firstOther = (data.funds.find((f) => !f.closed) || { id: '' }).id;
@@ -334,8 +325,8 @@
                 case 'pick': s.side = { kind: 'fund', id }; s.fieldError = null; break;
                 case 'side': s.side = { kind: el.dataset.side, id: s.side && s.side.kind === 'fund' ? s.side.id : undefined }; s.fieldError = null; break;
                 case 'close': s.side = null; s.fieldError = null; break;
-                case 'stop': run(() => Store.stopSchedule(opts.db, id), 'Repeating transfer stopped. The ones already made stay.'); return;
-                case 'untransfer': run(() => Store.removeTransfer(opts.db, id), 'Transfer taken back.'); return;
+                case 'stop': run(() => Store.stopRepeating(opts.db, id), 'Repeating transfer stopped. The ones already made stay.'); return;
+                case 'untransfer': run(() => Store.removeTransfer(opts.db, s.data, id), 'Transfer taken back.'); return;
                 case 'close-fund': run(() => Store.closeFund(opts.db, s.data, id, s.day), 'Fund closed.'); return;
                 case 'reopen': run(() => Store.reopenFund(opts.db, id), 'Fund open again.'); return;
             }
@@ -384,11 +375,11 @@
             const kind = form.dataset.form;
             if (!kind) return;
             e.preventDefault();
-            const v = (/** @type {string} */ n) => (form.elements[n] ? form.elements[n].value : '');
+            const field = (/** @type {string} */ n) => (form.elements[n] ? form.elements[n].value : '');
             const data = /** @type {FundsData} */ (s.data);
             if (kind === 'move') {
                 run(async () => {
-                    await Store.addTransfer(opts.db, data.funds, { from: v('from'), to: v('to'), cents: cents(v('amount')), date: v('date'), note: v('note') }, opts.uid);
+                    await Store.addTransfer(opts.db, data.funds, { from: field('from'), to: field('to'), cents: cents(field('amount')), date: field('date'), note: field('note') }, opts.uid);
                     s.side = null;
                 }, 'Money moved.');
             }
@@ -396,22 +387,22 @@
                 const every = form.elements.every.checked;
                 const months = every ? null : Array.from(form.querySelectorAll('input[name="month"]:checked')).map((/** @type {*} */ x) => Number(x.value));
                 run(async () => {
-                    await Store.saveSchedule(opts.db, data.funds, {
-                        from: v('from'), to: v('to'), cents: cents(v('amount')),
-                        rule: { day: Number(v('day')), months }, start: v('start'), end: v('end') || null, note: v('note'),
+                    await Store.startRepeating(opts.db, data.funds, {
+                        from: field('from'), to: field('to'), cents: cents(field('amount')),
+                        rule: { day: Number(field('day')), months }, start: field('start'), end: field('end') || null, note: field('note'),
                     }, opts.uid);
                     s.side = null;
                 }, 'Repeating transfer started.');
             }
             if (kind === 'new') {
                 run(async () => {
-                    const f = await Store.saveFund(opts.db, data.funds, { name: v('name'), startingBalanceCents: cents(v('amount') || '0'), startDate: v('startDate') });
+                    const f = await Store.saveFund(opts.db, data.funds, { name: field('name'), startingBalanceCents: cents(field('amount') || '0'), startDate: field('startDate') });
                     s.side = { kind: 'fund', id: f.id };
                 }, 'Fund made.');
             }
             if (kind === 'bank') {
                 run(async () => {
-                    await Store.setBankBalance(opts.db, { cents: cents(v('amount')), asOf: v('asOf') }, opts.uid);
+                    await Store.setBankBalance(opts.db, { cents: cents(field('amount')), asOf: field('asOf') }, opts.uid, s.day);
                     s.side = null;
                 }, 'Bank balance saved.');
             }

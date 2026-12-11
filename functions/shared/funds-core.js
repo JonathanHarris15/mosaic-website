@@ -17,11 +17,11 @@
 //   2. General, which is never stored: the bank balance on or before the date,
 //      less every other fund (closed ones too: a closed fund is at zero).
 //      Unknown (null) until a bank balance has been typed in.
-//   3. When a repeating Transfer falls due. A schedule names a day of the
+//   3. When a repeating Transfer falls due. Each names a day of the
 //      month (a day past a short month's end falls on its last day) and,
 //      optionally, which months. Each due Transfer's id is
-//      `{scheduleId}_{date}`, so writing it twice writes it once.
-//   4. What may be saved: fund names, transfers, schedules, closing a fund.
+//      `{repeatingId}_{date}`, so writing it twice writes it once.
+//   4. What may be saved: fund names, transfers, repeating transfers, closing a fund.
 //
 // Transfers are not Ledger rows. They never count as revenue or spending.
 //
@@ -34,16 +34,22 @@
     'use strict';
 
     /** @typedef {{id: string, name: string, startingBalanceCents: number, startDate: string, closed: boolean}} Fund */
-    /** @typedef {{id?: string, from: string, to: string, cents: number, date: string, note?: string, scheduleId?: ?string}} Transfer */
+    /** @typedef {{id?: string, from: string, to: string, cents: number, date: string, note?: string, repeatingId?: ?string}} Transfer */
     /** @typedef {{fundId: string, date: string, cents: number}} FundRow */
     /** @typedef {{day: number, months?: ?number[]}} Rule */
-    /** @typedef {{id: string, from: string, to: string, cents: number, note?: string, rule: Rule, start: string, end?: ?string, active: boolean}} Schedule */
+    /** @typedef {{id: string, from: string, to: string, cents: number, note?: string, rule: Rule, start: string, end?: ?string, active: boolean}} Repeating */
     /** @typedef {{cents: number, asOf: string, enteredAt?: number, enteredBy?: string}} BankBalance */
     /** @typedef {{rows?: FundRow[], transfers?: Transfer[]}} Movements */
 
     /** The reserved id of General. Never a stored fund. */
     const GENERAL = 'general';
     const GENERAL_NAME = 'General';
+
+    /** A date after every real one: a balance "on" it counts every movement. */
+    const END_OF_TIME = '9999-12-31';
+
+    /** The church keeps its books in its own time zone, wherever a screen is. */
+    const CHURCH_TIMEZONE = 'America/Chicago';
 
     const MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -122,12 +128,12 @@
     }
 
     /**
-     * @param {string} scheduleId
+     * @param {string} repeatingId
      * @param {string} date
      * @return {string}
      */
-    function transferId(scheduleId, date) {
-        return `${scheduleId}_${date}`;
+    function transferId(repeatingId, date) {
+        return `${repeatingId}_${date}`;
     }
 
     /**
@@ -164,41 +170,44 @@
     }
 
     /**
-     * The Transfers a schedule makes after `after` (exclusive; null for
+     * The Transfers a repeating makes after `after` (exclusive; null for
      * none written yet) through `through` (inclusive).
-     * @param {Schedule} schedule
+     * @param {Repeating} repeating
      * @param {?string} after
      * @param {string} through
      * @return {Array<Required<Transfer>>}
      */
-    function dueTransfers(schedule, after, through) {
-        if (!schedule.active) return [];
-        const first = after && dayAfter(after) > schedule.start ? dayAfter(after) : schedule.start;
-        const last = schedule.end && schedule.end < through ? schedule.end : through;
-        return ruleDates(schedule.rule, first, last).map((date) => ({
-            id: transferId(schedule.id, date),
-            from: schedule.from,
-            to: schedule.to,
-            cents: schedule.cents,
+    function dueTransfers(repeating, after, through) {
+        if (!repeating.active) return [];
+        const first = after && dayAfter(after) > repeating.start ? dayAfter(after) : repeating.start;
+        const last = repeating.end && repeating.end < through ? repeating.end : through;
+        return ruleDates(repeating.rule, first, last).map((date) => ({
+            id: transferId(repeating.id, date),
+            from: repeating.from,
+            to: repeating.to,
+            cents: repeating.cents,
             date,
-            note: schedule.note || '',
-            scheduleId: schedule.id,
+            note: repeating.note || '',
+            repeatingId: repeating.id,
         }));
     }
 
     /**
-     * The next date a schedule falls due, on or after `from`; null if never.
-     * @param {Schedule} schedule
+     * The next date a repeating falls due, on or after `from`; null if never.
+     * @param {Repeating} repeating
      * @param {string} from
      * @return {?string}
      */
-    function nextDue(schedule, from) {
-        if (!schedule.active) return null;
-        const first = from > schedule.start ? from : schedule.start;
-        // Every rule falls at least once a year.
-        const yearOn = iso(Number(first.slice(0, 4)) + 1, Number(first.slice(5, 7)), 28);
-        const last = schedule.end && schedule.end < yearOn ? schedule.end : yearOn;
-        return ruleDates(schedule.rule, first, last)[0] || null;
+    function nextDue(repeating, from) {
+        if (!repeating.active) return null;
+        const first = from > repeating.start ? from : repeating.start;
+        // Every rule falls at least once a year, so look to the end of the
+        // same month a year on.
+        const y = Number(first.slice(0, 4)) + 1;
+        const m = Number(first.slice(5, 7));
+        const yearOn = iso(y, m, daysIn(y, m));
+        const last = repeating.end && repeating.end < yearOn ? repeating.end : yearOn;
+        return ruleDates(repeating.rule, first, last)[0] || null;
     }
 
     /** @param {number} n @return {string} 1st, 2nd, 22nd … */
@@ -244,13 +253,15 @@
      * active repeating transfer moves money in or out of it.
      * @param {string} fundId
      * @param {number} balance its balance today
-     * @param {Array<{from: string, to: string, active: boolean}>} schedules
+     * @param {Array<{from: string, to: string, active: boolean}>} repeating
+     * @param {number} [balanceAfter] its balance once every dated movement
+     *   has happened (on END_OF_TIME), so a transfer dated later can't refill it
      * @return {?string} an error code, or null when it may close
      */
-    function closeError(fundId, balance, schedules) {
+    function closeError(fundId, balance, repeating, balanceAfter) {
         if (fundId === GENERAL) return 'general-fixed';
-        if (balance !== 0) return 'not-empty';
-        if (schedules.some((s) => s.active && (s.from === fundId || s.to === fundId))) return 'has-schedule';
+        if (balance !== 0 || (balanceAfter != null && balanceAfter !== 0)) return 'not-empty';
+        if (repeating.some((s) => s.active && (s.from === fundId || s.to === fundId))) return 'has-repeating';
         return null;
     }
 
@@ -287,7 +298,7 @@
      * @param {Fund[]} funds
      * @return {string[]}
      */
-    function scheduleErrors(s, funds) {
+    function repeatingErrors(s, funds) {
         const ends = endsErrors(s, funds);
         if (ends.length) return ends;
         const rule = s.rule || {};
@@ -300,6 +311,49 @@
         return [];
     }
 
+    /**
+     * A bank balance may be saved: whole cents (below zero if overdrawn), on
+     * a date no later than today.
+     * @param {{cents: *, asOf: *}} entry
+     * @param {string} today
+     * @return {string[]}
+     */
+    function bankErrors(entry, today) {
+        if (!isCents(entry.cents)) return ['bad-amount'];
+        if (!isDate(entry.asOf)) return ['bad-date'];
+        if (entry.asOf > today) return ['future-bank'];
+        return [];
+    }
+
+    // ── The list a screen shows ──────────────────────────────────────────────
+
+    /**
+     * Every fund with its balance at the end of a day: General first, then
+     * open funds by name, then closed ones. The Budget tab and the elder's
+     * financeTotals reply both draw this list.
+     * @param {{funds: Fund[], bankBalances?: BankBalance[]} & Movements} data
+     * @param {string} date
+     * @return {Array<{id: string, name: string, closed: boolean, balance: ?number}>}
+     */
+    function fundList(data, date) {
+        const b = balances(data, date);
+        const others = data.funds.filter((f) => f.id !== GENERAL)
+            .sort((x, y) => Number(x.closed === true) - Number(y.closed === true) || x.name.localeCompare(y.name))
+            .map((f) => ({ id: f.id, name: f.name, closed: f.closed === true, balance: b.funds[f.id] }));
+        return [{ id: GENERAL, name: GENERAL_NAME, closed: false, balance: b.general }].concat(others);
+    }
+
+    /**
+     * Today's date where the church is, YYYY-MM-DD.
+     * @param {Date} [now]
+     * @return {string}
+     */
+    function churchToday(now) {
+        // en-CA writes dates as YYYY-MM-DD.
+        return new Intl.DateTimeFormat('en-CA', { timeZone: CHURCH_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+            .format(now || new Date());
+    }
+
     /** @type {Readonly<Record<string, string>>} */
     const ERROR_WORDS = Object.freeze({
         'name-missing': 'Give the fund a name.',
@@ -307,13 +361,14 @@
         'bad-amount': 'Type an amount in dollars, like 1200 or 99.50.',
         'general-fixed': 'General is the bank balance less the other funds, so it can\'t be renamed, closed or given a starting balance.',
         'not-empty': 'Only an empty fund can be closed. Move its money to another fund first.',
-        'has-schedule': 'A repeating transfer still uses this fund. Stop it first.',
+        'has-repeating': 'A repeating transfer still uses this fund. Stop it first.',
         'same-fund': 'Pick two different funds.',
         'no-such-fund': 'That fund no longer exists. Refresh and try again.',
         'fund-closed': 'That fund is closed. Open it again first, or pick another.',
         'bad-date': 'Pick a date.',
         'bad-rule': 'Pick a day of the month, and at least one month.',
         'end-before-start': 'The last date is before the first.',
+        'future-bank': 'A bank balance can\'t be for a day that hasn\'t come yet.',
     });
 
     /** @param {string} code @return {string} */
@@ -324,6 +379,8 @@
     const FundsCore = {
         GENERAL,
         GENERAL_NAME,
+        END_OF_TIME,
+        churchToday,
         fundBalance,
         latestBankBalance,
         balances,
@@ -334,7 +391,9 @@
         fundErrors,
         closeError,
         transferErrors,
-        scheduleErrors,
+        repeatingErrors,
+        bankErrors,
+        fundList,
         errorWords,
     };
 

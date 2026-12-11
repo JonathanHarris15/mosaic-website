@@ -110,7 +110,7 @@ async function financeTotals(db, authCtx, data, today) {
   if (asked != null && !Number.isInteger(asked)) {
     throw refuse("invalid-argument", "A year is a number like 2027.");
   }
-  const day = today || new Date().toISOString().slice(0, 10);
+  const day = today || Funds.churchToday();
   const year = Budget.openingYear(years, day, startMonth, asked);
   const budget = (year != null && budgets[year]) ||
     {year, amounts: {}, quarters: {}};
@@ -137,8 +137,8 @@ async function financeTotals(db, authCtx, data, today) {
 }
 
 /**
- * Every fund's balance at the end of today, General first, then by name.
- * The Ledger's rows join the sum in MOS-27; until then a fund is its
+ * Every fund's balance at the end of today, in FundsCore's order (General
+ * first). The Ledger's rows join the sum in MOS-27; until then a fund is its
  * starting balance and its transfers.
  * @param {*} fundsSnap finance_funds
  * @param {*} transfersSnap finance_transfers
@@ -147,25 +147,19 @@ async function financeTotals(db, authCtx, data, today) {
  * @return {FundBalances} balances, never who entered them
  */
 function fundBalances(fundsSnap, transfersSnap, bankSnap, day) {
-  const all = (/** @type {*} */ snap) =>
+  const docs = (/** @type {*} */ snap) =>
     snap.docs.map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()));
-  const funds = all(fundsSnap)
-      .sort((/** @type {*} */ a, /** @type {*} */ b) =>
-        a.name.localeCompare(b.name));
-  const b = Funds.balances({
-    funds,
-    transfers: all(transfersSnap),
+  const data = {
+    funds: docs(fundsSnap),
+    transfers: docs(transfersSnap),
     rows: [],
-    bankBalances: all(bankSnap),
-  }, day);
+    bankBalances: docs(bankSnap),
+  };
+  const bank = Funds.latestBankBalance(data.bankBalances, day);
   return {
     asOf: day,
-    bank: b.bank ? {cents: b.bank.cents, asOf: b.bank.asOf} : null,
-    funds: [{id: Funds.GENERAL, name: Funds.GENERAL_NAME, closed: false,
-      balance: b.general}].concat(funds.map((/** @type {*} */ f) => ({
-      id: f.id, name: f.name, closed: f.closed === true,
-      balance: b.funds[f.id],
-    }))),
+    bank: bank ? {cents: bank.cents, asOf: bank.asOf} : null,
+    funds: Funds.fundList(data, day),
   };
 }
 

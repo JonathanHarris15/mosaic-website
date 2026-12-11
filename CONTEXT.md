@@ -1389,15 +1389,15 @@ The amount planned for each bottom [[Budget line]] for one **financial year**. T
 _Avoid_: forecast (that is the projection, which is advice and never fills in a budget)
 
 **Fund**:
-An envelope inside the church's one bank account: what money is *for* (Member Benevolence, Savings). Made by the finance team; nothing is hard-coded. Every [[Ledger]] row carries one, **General** by default. Money moves between funds by a **Transfer**, never by a fake expense. A fund reaches givers only through a [[Payment portal]].
+An envelope inside the church's one bank account: what money is *for* (Member Benevolence, Savings). Made by the finance team; nothing is hard-coded. A fund may start with a **starting balance** on a date: money already set aside, which lowers [[General]] by the same. Every [[Ledger]] row carries one, **General** by default. Money moves between funds by a [[Transfer]], never by a fake expense. A fund is **closed** only at zero, with nothing dated later to refill it and no repeating transfer on it; a closed fund keeps its history, leaves the pickers, and can be opened again. A fund reaches givers only through a [[Payment portal]].
 _Avoid_: account, bucket, designation, givable fund
 
 **General**:
-The [[Fund]] for everything not in another fund. **Never stored**: it is the **cash in bank** (the balance typed in by hand with the date it was true; every one typed is kept) minus every other fund, so it always ties to the bank. Unknown until a bank balance has been typed in.
+The [[Fund]] for everything not in another fund. **Its balance is never stored**: it is the **bank balance** (typed in by hand with the date it was true; every one typed is kept, and the latest date on or before the day asked is the one used) minus every other fund, so it always ties to the bank. Unknown until a bank balance has been typed in.
 
 **Transfer**:
-Money moved from one [[Fund]] to another on a date, with a note. Never a [[Ledger]] row: it is not revenue or spending, and moves only fund balances. A **repeating transfer** makes one on a day of the month (a day past a short month's end falls on its last day), every month or chosen months, written each morning as it falls due. A fund can be **closed** only at zero and with no repeating transfer on it; a closed fund keeps its history.
-_Avoid_: allocation, designation, journal entry
+Money moved from one [[Fund]] to another on a date, with a note. Never a [[Ledger]] row: it is not revenue or spending, and moves only fund balances. A mistaken one is **taken back** (deleted), not edited. A **repeating transfer** makes one on a day of the month (1st to 28th, or the last day), every month or chosen months, written each morning as it falls due; stopping it keeps the ones already made.
+_Avoid_: allocation, designation, journal entry, schedule (that word is for a [[Scheduled payment]])
 
 **Ledger**:
 Every movement of money, one row each, in date order: gifts, registrations, spending, bank deposits and adjustments. Each row has a date, a who, a [[Budget line]], a [[Fund]], where it came from (check, cash, Stripe, QuickBooks) and gross, fee and net in whole cents. **Every report, total and statement is a filter and a sum over it**; nothing keeps a running total beside it.

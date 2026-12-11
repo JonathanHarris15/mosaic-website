@@ -4,7 +4,7 @@ const path = require('node:path');
 
 const Levels = require('../../public/account-levels-core.js');
 
-// MOS-25 — Funds, Transfers, repeating schedules and the bank balance sit behind
+// MOS-25 — Funds, Transfers, repeating transfers and the bank balance sit behind
 // the closed finance door (ADR 0087). Only `finance.full` reads or writes them;
 // an elder with `finance.reports` gets fund balances through the financeTotals
 // callable and nothing from the collections themselves. Amounts invented.
@@ -23,10 +23,9 @@ const ACCOUNTS = {
 
 const DOCS = {
     'finance_funds/f1': { name: 'Member Benevolence', startingBalanceCents: 100000, startDate: '2027-01-01', closed: false },
-    'finance_transfers/t1': { from: 'general', to: 'f1', cents: 5000, date: '2027-02-01', note: '', scheduleId: null },
-    'finance_transfer_schedules/s1': { from: 'general', to: 'f1', cents: 5000, rule: { day: 1, months: null }, start: '2027-01-01', end: null, active: true, writtenThrough: null },
+    'finance_transfers/t1': { from: 'general', to: 'f1', cents: 5000, date: '2027-02-01', note: '', repeatingId: null },
+    'finance_repeating_transfers/s1': { from: 'general', to: 'f1', cents: 5000, rule: { day: 1, months: null }, start: '2027-01-01', end: null, active: true, writtenThrough: null },
     'finance_bank_balances/b1': { cents: 2500000, asOf: '2027-01-03', enteredBy: 'treasurer', enteredAt: 1 },
-    'finance_settings/main': { fyStartMonth: 1, bankBalance: { cents: 2500000, asOf: '2027-01-03' } },
 };
 
 suite('Funds: only finance.full opens the door', () => {
@@ -63,14 +62,14 @@ suite('Funds: only finance.full opens the door', () => {
     }
 
     for (const name of ['treasurer', 'super admin']) {
-        test(name + ' reads and writes funds, transfers, schedules and the bank balance', async () => {
+        test(name + ' reads and writes funds, transfers, repeating and the bank balance', async () => {
             const db = as(name);
             for (const p of Object.keys(DOCS)) await RT.assertSucceeds(db.doc(p).get());
-            for (const c of ['finance_funds', 'finance_transfers', 'finance_transfer_schedules', 'finance_bank_balances']) {
+            for (const c of ['finance_funds', 'finance_transfers', 'finance_repeating_transfers', 'finance_bank_balances']) {
                 await RT.assertSucceeds(db.collection(c).get());
             }
             await RT.assertSucceeds(db.doc('finance_funds/f2').set({ name: 'Savings', startingBalanceCents: 0, startDate: '2027-01-01', closed: false }));
-            await RT.assertSucceeds(db.doc('finance_transfers/t2').set({ from: 'f1', to: 'f2', cents: 1, date: '2027-02-02', note: '', scheduleId: null }));
+            await RT.assertSucceeds(db.doc('finance_transfers/t2').set({ from: 'f1', to: 'f2', cents: 1, date: '2027-02-02', note: '', repeatingId: null }));
             await RT.assertSucceeds(db.doc('finance_bank_balances/b2').set({ cents: 1, asOf: '2027-02-01' }));
         });
     }
@@ -82,7 +81,7 @@ suite('Funds: only finance.full opens the door', () => {
                 await RT.assertFails(db.doc(p).get());
                 await RT.assertFails(db.doc(p).set({ tampered: true }));
             }
-            for (const c of ['finance_funds', 'finance_transfers', 'finance_transfer_schedules', 'finance_bank_balances']) {
+            for (const c of ['finance_funds', 'finance_transfers', 'finance_repeating_transfers', 'finance_bank_balances']) {
                 await RT.assertFails(db.collection(c).get());
             }
         });
