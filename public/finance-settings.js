@@ -71,10 +71,11 @@
      */
     function mount(root, opts) {
         /** @type {{loading: boolean, status: *, startMonth: number, failed: Array<*>, lines: Record<string, *>,
-         *   busy: string, notice: ?{text: string, bad?: boolean}, confirming: boolean, since: string}} */
+         *   busy: string, notice: ?{text: string, bad?: boolean}, confirming: boolean, since: string,
+         *   churchName: string, nameSaved: string}} */
         const s = {
             loading: true, status: null, startMonth: 1, failed: [], lines: {},
-            busy: '', notice: null, confirming: false, since: '',
+            busy: '', notice: null, confirming: false, since: '', churchName: '', nameSaved: '',
         };
 
         const call = (/** @type {string} */ name, /** @type {*} */ data) =>
@@ -90,6 +91,7 @@
                 ]);
                 s.status = status.exists ? status.data() : null;
                 const sm = main.exists ? main.data().fyStartMonth : 1;
+                s.churchName = (main.exists && main.data().churchName) || '';
                 s.startMonth = Number.isInteger(sm) ? sm : 1;
                 s.failed = failed.docs.map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()));
                 /** @type {Record<string, *>} */
@@ -104,6 +106,21 @@
                 s.notice = {text: 'Could not load the settings. Refresh the page.', bad: true};
             }
             s.loading = false;
+            draw();
+        }
+
+        // MOS-33. The page saves itself (ADR 0032): the name is written when
+        // the field is left. Read by financeReport for the report's heading.
+        /** @param {string} value */
+        async function saveChurchName(value) {
+            const name = value.trim().slice(0, 80);
+            try {
+                await opts.db.collection('finance_settings').doc('main').set({churchName: name}, {merge: true});
+                s.churchName = name;
+                s.nameSaved = 'Saved.';
+            } catch (err) {
+                s.nameSaved = 'Could not save the name. Try again.';
+            }
             draw();
         }
 
@@ -274,6 +291,14 @@
                         <div class="m-card qb-card">${connected ? drawConnected() : drawNotConnected()}</div>
                     </section>
                     ${drawFailed()}
+                    <section class="m-section qb-section">
+                        <h2 class="m-section__title">Reports</h2>
+                        <div class="m-card qb-card">
+                            <label class="m-field"><span class="m-field__label">Church name</span>
+                                <input class="m-input" type="text" maxlength="80" data-field="churchName" value="${esc(s.churchName)}" placeholder="Like Grace Church">
+                                <span class="settings-hint">${s.nameSaved ? esc(s.nameSaved) : 'Printed at the top of every budget report.'}</span></label>
+                        </div>
+                    </section>
                 </div>`;
         }
 
@@ -291,6 +316,7 @@
         root.addEventListener('change', (ev) => {
             const input = /** @type {HTMLInputElement} */ (ev.target);
             if (input.getAttribute('data-field') === 'since') s.since = input.value;
+            if (input.getAttribute('data-field') === 'churchName') saveChurchName(input.value);
         });
 
         const params = new URLSearchParams(location.search);
