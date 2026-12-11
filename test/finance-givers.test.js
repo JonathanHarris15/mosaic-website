@@ -26,6 +26,7 @@ function fakeDb(docs) {
     // Restore stamps (JSON drops their functions).
     for (const [k, v] of Object.entries(docs)) if (v && v.createdAt) store.get(k).createdAt = v.createdAt;
     let n = 0;
+    /** @type {Array<*>} */
     const writes = [];
     /** @param {string} path */
     function docRef(path) {
@@ -67,6 +68,7 @@ function fakeDb(docs) {
         writes,
         collection: colRef,
         batch() {
+            /** @type {Array<*>} */
             const ops = [];
             return {
                 set: (/** @type {*} */ ref, /** @type {*} */ data) => ops.push(['set', ref.path, data]),

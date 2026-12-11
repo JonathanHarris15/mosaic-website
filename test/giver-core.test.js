@@ -13,7 +13,12 @@ const Core = require('../public/giver-core.js');
 
 const SETTINGS = { memberLineId: 'l6100', externalLineId: 'l6290' };
 
-/** A Person's membership history as the server hands it to the core. */
+/**
+ * A Person's membership history as the server hands it to the core.
+ * @param {string} name
+ * @param {{stage: ?string, inactive: boolean}} current
+ * @param {Array<*>} [changes]
+ */
 function history(name, current, changes) {
     return { name, current, changes: changes || [] };
 }
@@ -139,12 +144,12 @@ const PEOPLE = [
 const GIVERS = [ADA_GIVER, COUPLE, HARBOR];
 
 test('matchGiver: a signed-in Person with a giver is that giver', () => {
-    const r = Core.matchGiver({ signedInPersonId: 'pBen', email: 'other@x.org' }, GIVERS, PEOPLE);
+    const r = /** @type {*} */ (Core.matchGiver)({ signedInPersonId: 'pBen', email: 'other@x.org' }, GIVERS, PEOPLE);
     assert.equal(r.giverId, 'g2');
 });
 
 test('matchGiver: a signed-in Person with no giver gets a new one linked to them, not flagged', () => {
-    const r = Core.matchGiver({ signedInPersonId: 'pGus', email: 'gus@example.org', name: 'G. Mendel' }, GIVERS, PEOPLE);
+    const r = /** @type {*} */ (Core.matchGiver)({ signedInPersonId: 'pGus', email: 'gus@example.org', name: 'G. Mendel' }, GIVERS, PEOPLE);
     assert.equal(r.giverId, undefined);
     assert.deepEqual(r.create, { kind: 'person', name: 'Gus Mendel', email: 'gus@example.org', address: '', personIds: ['pGus'], externalLineId: null, needsLook: false, mergedInto: null });
 });
@@ -154,32 +159,32 @@ test('matchGiver: an email that matches a Giver is that giver, whatever its case
 });
 
 test('matchGiver: an email that matches only a Person makes a new giver linked to them', () => {
-    const r = Core.matchGiver({ email: 'gus@example.org', name: 'Gus M' }, GIVERS, PEOPLE);
+    const r = /** @type {*} */ (Core.matchGiver)({ email: 'gus@example.org', name: 'Gus M' }, GIVERS, PEOPLE);
     assert.deepEqual(r.create.personIds, ['pGus']);
     assert.equal(r.create.needsLook, false);
     assert.equal(r.create.name, 'Gus Mendel');
 });
 
 test('matchGiver: an email that matches a Person already on a giver is that giver', () => {
-    const r = Core.matchGiver({ email: 'ben@example.org' }, GIVERS, PEOPLE);
+    const r = /** @type {*} */ (Core.matchGiver)({ email: 'ben@example.org' }, GIVERS, PEOPLE);
     assert.equal(r.giverId, 'g2');
 });
 
 test('matchGiver: an email two People share, neither on a giver, makes a giver that needs a look', () => {
-    const r = Core.matchGiver({ email: 'prices@example.org', name: 'The Prices' }, GIVERS, PEOPLE);
+    const r = /** @type {*} */ (Core.matchGiver)({ email: 'prices@example.org', name: 'The Prices' }, GIVERS, PEOPLE);
     assert.equal(r.create.needsLook, true);
     assert.deepEqual(r.create.personIds, []);
 });
 
 test('matchGiver: an unknown email makes a giver that needs a look, with the name it came with', () => {
-    const r = Core.matchGiver({ email: 'new@example.org', name: 'Nell Ware' }, GIVERS, PEOPLE);
+    const r = /** @type {*} */ (Core.matchGiver)({ email: 'new@example.org', name: 'Nell Ware' }, GIVERS, PEOPLE);
     assert.deepEqual(r.create, { kind: 'person', name: 'Nell Ware', email: 'new@example.org', address: '', personIds: [], externalLineId: null, needsLook: true, mergedInto: null });
     assert.match(r.reason, /No giver or person/);
 });
 
 test('matchGiver: a merged giver is never matched; its survivor is', () => {
     const merged = { id: 'g9', kind: 'person', name: 'Old', email: 'old@example.org', personIds: [], externalLineId: null, needsLook: false, mergedInto: 'g3' };
-    assert.equal(Core.matchGiver({ email: 'old@example.org' }, GIVERS.concat([merged]), PEOPLE).giverId, 'g3');
+    assert.equal(Core.matchGiver({ email: 'old@example.org' }, /** @type {Array<*>} */ (GIVERS).concat([merged]), PEOPLE).giverId, 'g3');
 });
 
 // ── Moving, merging and re-filing ─────────────────────────────────────────
@@ -205,6 +210,7 @@ test('planMove: a registration moves but keeps its line', () => {
 test('planMerge: every gift moves to the survivor, each re-filed by its own date, and the merged giver points at the survivor', () => {
     const plan = Core.planMerge(HARBOR, ADA_GIVER, GIFTS, HISTORIES, SETTINGS);
     assert.deepEqual(plan.from, { mergedInto: 'g1' });
+    /** @type {Record<string, *>} */
     const byId = Object.fromEntries(plan.gifts.map((g) => [g.id, g.patch]));
     assert.deepEqual(Object.keys(byId).sort(), ['x1', 'x2', 'x3']);
     assert.equal(byId.x1.lineId, 'l6230');
@@ -227,7 +233,7 @@ test('planMerge: when the survivor gains People its own gifts are re-filed, exce
         { id: 'y2', giverId: 'g2', kind: 'gift', date: '2027-05-02', lineId: 'l6290', lineReason: '', lineByHand: true },
     ];
     const plan = Core.planMerge(from, into, own, HISTORIES, SETTINGS);
-    assert.deepEqual(plan.gifts.map((g) => [g.id, g.patch.lineId]), [['y1', 'l6100']]);
+    assert.deepEqual(plan.gifts.map((g) => [g.id, /** @type {*} */ (g.patch).lineId]), [['y1', 'l6100']]);
 });
 
 test('planMerge: a giver cannot be merged into itself or into one already merged', () => {
@@ -284,6 +290,11 @@ test('validateGiver: each refusal is a code with plain words', () => {
     for (const code of ['name', 'kind', 'email', 'people', 'line']) assert.ok(Core.errorWords(code).length > 10);
 });
 
+test('giftLines: only active revenue lines with nothing under them, by number', () => {
+    const lines = LINES.concat([{ id: 'l6230', number: 6230, name: 'Old', parentId: 'l6200', kind: 'revenue', retired: true }]);
+    assert.deepEqual(Core.giftLines(lines).map((l) => l.number), [6100, 6210]);
+});
+
 // ── The list ──────────────────────────────────────────────────────────────
 
 test('listGivers: merged givers are hidden, the rest sorted by name; search matches name, email and linked People', () => {
@@ -302,7 +313,7 @@ test('survivor: follows a chain of merges to the giver still standing', () => {
     const a = { id: 'a', mergedInto: 'b' };
     const b = { id: 'b', mergedInto: 'c' };
     const c = { id: 'c', mergedInto: null };
-    assert.equal(Core.survivor([a, b, c], 'a').id, 'c');
+    assert.equal((Core.survivor([a, b, c], 'a') || {}).id, 'c');
     assert.equal(Core.survivor([a, b, c], 'nope'), null);
 });
 

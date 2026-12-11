@@ -1,0 +1,79 @@
+/* The Givers tab of the Finance page (MOS-26). The Budget tab's shape: the
+   list on the left, a side card on the right that edits the picked giver.
+   Everything else comes from mosaic.css (.m-row, .m-card, .m-btn, .m-field,
+   .m-seg, .m-search, .m-notice …). */
+
+#finance-givers-panel > .m-notice { margin-bottom: var(--space-sm); }
+.givers-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
+.givers-bar__fill { flex: 1 1 auto; }
+.givers-search { flex: 0 1 380px; min-width: 220px; }
+.givers-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--outline-variant); background: var(--surface-container-lowest); color: var(--on-surface-variant); font: 600 13.5px var(--font-sans); cursor: pointer; }
+.givers-chip .material-symbols-outlined { font-size: 18px; }
+.givers-chip b { font-variant-numeric: tabular-nums; }
+.givers-chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+
+.givers-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-md); align-items: start; }
+.givers-list { min-width: 0; }
+.givers-head { display: flex; justify-content: space-between; padding: 0 14px 6px; font-size: 13px; color: var(--on-surface-variant); border-bottom: 1.5px solid var(--on-surface); margin-bottom: 8px; }
+.givers-row { min-height: 58px; gap: 12px; }
+.givers-row .m-row__title { font-size: 16px; font-weight: 500; }
+.givers-row:focus-visible { outline: 2px solid var(--tertiary); outline-offset: -2px; }
+.givers-money { font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
+.givers-flag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--error-container); color: var(--on-error-container); font: 600 11.5px var(--font-sans); vertical-align: 2px; }
+.givers-none { padding: 14px 16px; color: var(--on-surface-variant); font-size: 14px; font-style: italic; }
+
+.givers-side { display: grid; gap: var(--space-sm); }
+.givers-panel { display: grid; gap: 14px; }
+.givers-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.givers-kicker { font-size: 13px; color: var(--on-surface-variant); }
+.givers-title { margin: 2px 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.givers-form { display: grid; gap: 12px; }
+.givers-form .m-input { font-size: 15px; }
+.givers-address { min-height: 64px; height: auto; padding-top: 8px; resize: vertical; }
+.givers-kinds { display: inline-flex; }
+.givers-kinds .m-seg__opt { text-transform: none; letter-spacing: 0; font-size: 13.5px; min-height: 34px; padding: 0 12px; flex: 0 0 auto; }
+.givers-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--on-surface-variant); }
+.givers-err { display: block; font-size: 13px; color: var(--error); }
+
+.givers-people { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.givers-person { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; border-radius: 999px; background: var(--surface-container); font-size: 14px; }
+.givers-person .material-symbols-outlined { font-size: 18px; color: var(--on-surface-variant); }
+.givers-person__x { display: inline-flex; border: 0; background: none; padding: 2px; border-radius: 999px; cursor: pointer; color: var(--on-surface-variant); }
+.givers-person__x:hover { background: var(--surface-container-high); }
+.givers-matches { display: grid; margin-top: 4px; border: 1px solid var(--outline-variant); border-radius: var(--radius); overflow: hidden; }
+.givers-matches:empty { display: none; }
+.givers-matches button, .givers-move > button[data-act="move"] { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--outline-variant); background: var(--surface-container-lowest); font: 500 14px var(--font-sans); color: var(--on-surface); text-align: left; cursor: pointer; }
+.givers-matches button:last-child { border-bottom: 0; }
+.givers-matches button:hover, .givers-move > button[data-act="move"]:hover { background: var(--surface-container); }
+.givers-matches .material-symbols-outlined, .givers-move .material-symbols-outlined { font-size: 18px; color: var(--primary); }
+.givers-matches small { margin-left: auto; color: var(--on-surface-variant); font-size: 12.5px; }
+
+.givers-look { display: flex; gap: 10px; padding: 12px; border-radius: var(--radius-lg); background: var(--error-container); color: var(--on-error-container); font-size: 14px; line-height: 1.45; }
+.givers-look > .material-symbols-outlined { font-size: 20px; }
+.givers-look__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+.givers-sub { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--outline-variant); }
+.givers-sub h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.givers-sub h4 span { color: var(--on-surface-variant); font-weight: 400; margin-left: 4px; }
+.givers-merge p { margin: 0; font-size: 14px; line-height: 1.45; }
+.givers-gifts { display: grid; }
+.givers-gift { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--outline-variant); }
+.givers-gift:last-child { border-bottom: 0; }
+.givers-gift__main { display: grid; min-width: 0; }
+.givers-gift__date { font-size: 14px; font-weight: 600; }
+.givers-gift__line { font-size: 13px; color: var(--on-surface); }
+.givers-gift__why { font-size: 12.5px; color: var(--on-surface-variant); }
+.givers-gift .givers-money { font-size: 15px; }
+.givers-move { grid-column: 1 / -1; display: grid; gap: 6px; padding: 8px; border-radius: var(--radius); background: var(--surface-container-low); }
+
+@media (max-width: 1023px) {
+    .givers-layout { grid-template-columns: minmax(0, 1fr); }
+    /* A picked giver's card comes first; the church lines wait below the list. */
+    .givers-layout--picked .givers-side { order: -1; }
+}
+@media (min-width: 1024px) {
+    .givers-side { position: sticky; top: 16px; }
+}
+@media (max-width: 599px) {
+    .givers-search { flex: 1 1 100%; }
+}

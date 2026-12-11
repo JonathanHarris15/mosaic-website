@@ -314,12 +314,28 @@
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('email');
         const ids = giver.personIds || [];
         if (new Set(ids).size !== ids.length) errors.push('people');
-        if (giver.externalLineId) {
-            const line = lines.find((l) => l.id === giver.externalLineId);
-            const bottom = line && !lines.some((l) => l.parentId === line.id);
-            if (!line || line.kind !== 'revenue' || line.retired || !bottom) errors.push('line');
-        }
+        if (giver.externalLineId && !isGiftLine(lines, giver.externalLineId)) errors.push('line');
         return errors;
+    }
+
+    /**
+     * Whether a gift may land on this line: an active revenue line with
+     * nothing under it.
+     * @param {BudgetLine[]} lines
+     * @param {?string} id
+     */
+    function isGiftLine(lines, id) {
+        const line = lines.find((l) => l.id === id);
+        return !!line && line.kind === 'revenue' && !line.retired && !lines.some((l) => l.parentId === line.id);
+    }
+
+    /**
+     * The lines a gift may land on, by number: what the line pickers offer.
+     * @param {BudgetLine[]} lines
+     * @return {BudgetLine[]}
+     */
+    function giftLines(lines) {
+        return lines.filter((l) => isGiftLine(lines, l.id)).sort((a, b) => a.number - b.number);
     }
 
     // ── The list ────────────────────────────────────────────────────────────
@@ -352,7 +368,7 @@
         formatDay, memberOn, lineForGift,
         normalEmail, survivor, matchGiver,
         planMove, planRefile, refilesOnSave, planMerge,
-        validateGiver, errorWords, listGivers,
+        validateGiver, errorWords, isGiftLine, giftLines, listGivers,
     };
 
     if (typeof module !== 'undefined' && module.exports) {

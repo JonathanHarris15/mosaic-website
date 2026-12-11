@@ -4520,9 +4520,10 @@ exports.financeGiver = onCall(
         return await financeGiverCore(
             admin.firestore(), request.auth, request.data || {});
       } catch (err) {
-        if (err && ["unauthenticated", "permission-denied", "invalid-argument",
-          "not-found", "failed-precondition"].includes(err.code)) {
-          throw new HttpsError(err.code, err.message);
+        const e = /** @type {*} */ (err);
+        if (e && ["unauthenticated", "permission-denied", "invalid-argument",
+          "not-found", "failed-precondition"].includes(e.code)) {
+          throw new HttpsError(e.code, e.message);
         }
         throw err;
       }
