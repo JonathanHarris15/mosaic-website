@@ -110,6 +110,26 @@ call that does not answer, still translates by kind and position. The
 ghost workflow writes a non-sending placeholder when that project has
 no `TYPESAFE_API_KEY` yet, the same way it does for `GEMINI_KEY`.
 
+## QuickBooks (MOS-28) is off until its secrets exist
+
+`firebase deploy` loads every function in `functions/index.js`, even with
+`--only`, and stops on any `defineSecret` with no value. PR 408 declared
+`INTUIT_CLIENT_ID` / `INTUIT_CLIENT_SECRET` unconditionally and broke every
+prod deploy until the fix. Now they are declared only when the deploy's
+dotenv has `QUICKBOOKS=on`. Off, the `quickbooks*` functions still load, and
+Connect says "QuickBooks isn't set up for this site yet".
+
+To turn it on for a project:
+
+1. Set both secrets on that project (`firebase functions:secrets:set ...`).
+2. Add `'QUICKBOOKS=on'` to that workflow's "Write functions dotenv" step.
+3. For the church job, add the seven `functions:quickbooks*` targets to the
+   list and take them out of `NOT_SHIPPED_BY_THE_JOB`.
+   `test/quickbooks-deploy-gate.test.js` fails if steps 2 and 3 disagree.
+
+A new `defineSecret` anywhere else needs its value set on **both**
+projects before it merges, or the same gate.
+
 ## Dry-run (MS-600) — Maintain CLEAR before live
 
 Same B path as MS-545 / MS-557 / MS-565. Plan only, through the
