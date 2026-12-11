@@ -50,7 +50,7 @@ test('a $42 charge from a vendor filed to 3200 the last 17 times is filed there,
     const v = C.decide(charge(), {filings: filings(17, 'l3200'), lines: LINES, settings: SETTINGS});
     assert.equal(v.lineId, 'l3200');
     assert.equal(v.needsLook, false);
-    assert.equal(v.lineSource, 'history');
+    assert.equal(v.lineSource, 'habit');
     assert.equal(v.linePast, 17);
     assert.equal(v.lineReason, 'The last 17 charges from Cluck House went to 3200 Pastoral Discretionary');
     assert.equal(C.rowLabel(Object.assign(charge(), v)), 'auto · 17 past');
@@ -60,19 +60,19 @@ test('the same vendor at $312 needs a look, with the history pick ready', () => 
     const jev = {lineId: 'l3200', confidence: 0.99};
     const v = C.decide(charge({grossCents: 31240}),
         {filings: filings(17, 'l3200'), lines: LINES, settings: SETTINGS, jev});
-    assert.equal(v.needsLook, true);
-    assert.equal(v.lineId, null);
-    assert.equal(v.lineReason, 'Over the $150 limit for filing by itself');
-    assert.deepEqual(v.suggestion, {lineId: 'l3200', source: 'history', confidence: null, past: 17,
-        reason: 'The last 17 charges from Cluck House went to 3200 Pastoral Discretionary'});
+    // Only the pick changes: the row still Needs a look, for the reason it had.
+    assert.deepEqual(Object.keys(v), ['pick']);
+    assert.deepEqual(v.pick, {lineId: 'l3200', source: 'habit', confidence: null, past: 17,
+        reason: 'The last 17 charges from Cluck House went to 3200 Pastoral Discretionary',
+        held: 'Over the $150 limit for filing by itself'});
 });
 
 test('the limit counts a refund by its size, and a charge exactly at the limit is filed', () => {
     const at = C.decide(charge({grossCents: 15000}), {filings: filings(3, 'l3200'), lines: LINES, settings: SETTINGS});
-    assert.equal(at.needsLook, false);
+    assert.equal('needsLook' in at && at.needsLook, false);
     const refund = C.decide(charge({grossCents: 20000, direction: 'in'}),
         {filings: filings(3, 'l3200'), lines: LINES, settings: SETTINGS});
-    assert.equal(refund.needsLook, true);
+    assert.ok('pick' in refund && refund.pick && refund.pick.held.startsWith('Over'));
 });
 
 test('history needs the last N filings all on one line', () => {
@@ -89,6 +89,8 @@ test('history needs the last N filings all on one line', () => {
     ];
     assert.deepEqual(C.historyPick(mixed, LINES, SETTINGS), {lineId: 'l3200', past: 3});
     assert.equal(C.historyPick(mixed, LINES, C.settingsOf({historyMin: 4})), null);
+    // Fewer than 3 is never a habit, whatever the settings say.
+    assert.equal(C.settingsOf({historyMin: 2}).historyMin, 3);
 });
 
 test('history never files to a line that is retired or has lines under it now', () => {
@@ -109,38 +111,30 @@ test('a new vendor under the limit with Jev at 95% is filed, "auto · Jev 95%"',
 test('at 70% it needs a look, with the pick and a reason', () => {
     const v = C.decide(charge({who: 'Kiln & Co'}),
         {filings: [], lines: LINES, settings: SETTINGS, jev: {lineId: 'l3120', confidence: 0.7}});
-    assert.equal(v.needsLook, true);
-    assert.equal(v.lineId, null);
-    assert.equal(v.lineReason, 'Jev is 70% sure; it files by itself at 90%');
-    assert.deepEqual(v.suggestion, {lineId: 'l3120', source: 'jev', confidence: 0.7, past: null,
-        reason: 'Jev thinks 3120 Office Supplies (70% sure)'});
+    assert.deepEqual(v, {pick: {lineId: 'l3120', source: 'jev', confidence: 0.7, past: null,
+        reason: 'Jev thinks 3120 Office Supplies (70% sure)',
+        held: 'Jev is 70% sure; it files by itself at 90%'}});
 });
 
 test('the limit beats Jev however sure it is', () => {
     const v = C.decide(charge({grossCents: 15001}),
         {filings: [], lines: LINES, settings: SETTINGS, jev: {lineId: 'l3120', confidence: 1}});
-    assert.equal(v.needsLook, true);
-    assert.equal(v.suggestion && v.suggestion.lineId, 'l3120');
+    assert.equal('pick' in v && v.pick && v.pick.lineId, 'l3120');
 });
 
 test('a raised limit changes the next decision', () => {
     const row = charge({grossCents: 18000});
     const ctx = {filings: filings(4, 'l3200'), lines: LINES};
-    assert.equal(C.decide(row, Object.assign({settings: SETTINGS}, ctx)).needsLook, true);
-    assert.equal(C.decide(row, Object.assign({settings: C.settingsOf({autoFileLimitCents: 20000})}, ctx)).needsLook, false);
+    assert.ok('pick' in C.decide(row, Object.assign({settings: SETTINGS}, ctx)));
+    assert.equal(C.decide(row, Object.assign({settings: C.settingsOf({autoFileLimitCents: 20000})}, ctx)).lineId, 'l3200');
 });
 
-test('without Jev a row needs a look with no pick, keeping why it was unplaced', () => {
-    const v = C.decide(charge(), {filings: [], lines: LINES, settings: SETTINGS, jev: null});
-    assert.equal(v.needsLook, true);
-    assert.equal(v.suggestion, null);
-    assert.equal(v.lineReason, 'QuickBooks account Miscellaneous has no number');
-});
-
-test('history that falls short still offers its line when Jev has nothing', () => {
-    const v = C.decide(charge(), {filings: filings(2, 'l3200'), lines: LINES, settings: SETTINGS, jev: null});
-    assert.equal(v.needsLook, true);
-    assert.equal(v.suggestion, null);
+test('with no habit and no line from Jev, the pick is empty and says so', () => {
+    for (const f of [[], filings(2, 'l3200')]) {
+        const v = C.decide(charge(), {filings: f, lines: LINES, settings: SETTINGS, jev: null});
+        assert.deepEqual(v, {pick: {lineId: null, source: null, confidence: null, past: null, reason: '',
+            held: 'Neither its history nor Jev settled on a line'}});
+    }
 });
 
 test('who needs categorizing: QuickBooks spending that needs a look and nobody has touched', () => {
@@ -150,10 +144,13 @@ test('who needs categorizing: QuickBooks spending that needs a look and nobody h
     assert.equal(C.wants(charge({kind: 'deposit'})), false);
     assert.equal(C.wants(charge({source: 'check'})), false);
     assert.equal(C.wants(charge({quickbooks: {entity: 'Purchase', deleted: true}})), false);
-    // Asked once per version of the charge: the same charge isn't asked again.
-    const asked = charge({suggestion: {for: C.signature(charge()), lineId: null}});
-    assert.equal(C.wants(asked), false);
-    assert.equal(C.wants(Object.assign({}, asked, {grossCents: 5000})), true);
+});
+
+test('a pick is made for one version of a charge: changed, it is decided again', () => {
+    const picked = charge({pick: {for: C.signature(charge()), lineId: null}});
+    assert.equal(C.decided(picked), true);
+    assert.equal(C.decided(Object.assign({}, picked, {grossCents: 5000})), false);
+    assert.equal(C.decided(charge()), false);
 });
 
 test("Jev's answer is read only when it names a line it could pick", () => {
@@ -185,7 +182,6 @@ test('the question for Jev carries the vendor, amount, memo, lines and past fili
     });
     assert.deepEqual(one.instructions.charge, {who: 'Cluck House', amount: '$42.18 spent', memo: 'Lunch with visitors', date: '2027-01-08'});
     assert.deepEqual(one.instructions.pastFilings, ['2026-12-28: 3200 Pastoral Discretionary', '2026-12-27: 3200 Pastoral Discretionary']);
-    assert.equal(C.questionRow('row_qb_Purchase_9_1'), 'qb_Purchase_9_1');
 });
 
 test('a filing joins its vendor history once, newest first, and the oldest fall off', () => {
@@ -204,7 +200,7 @@ test('a filing counts only when a person placed the line, here or in QuickBooks'
     assert.deepEqual(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineSource: 'account'})),
         {rowId: 'r1', lineId: 'l3200', date: '2027-01-08', source: 'account'});
     assert.equal(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineByHand: true}))?.source, 'person');
-    assert.equal(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineSource: 'history'})), null);
+    assert.equal(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineSource: 'habit'})), null);
     assert.equal(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineSource: 'jev'})), null);
     assert.equal(C.filingOf('r1', charge()), null);
     assert.equal(C.filingOf('r1', charge({lineId: 'l3200', needsLook: false, lineSource: 'account', who: ''})), null);

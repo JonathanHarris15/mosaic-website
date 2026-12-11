@@ -615,8 +615,7 @@ async function readAndApply(deps, client, status, startedAt) {
   try {
     autoFiled = (await afterSync(deps, rows, ctx.lines)).filed;
   } catch (err) {
-    console.warn("categorize: " + ((err && /** @type {*} */ (err).message) ||
-      err));
+    warnCategorize(err);
   }
 
   const spending = [...rows.values()].filter((r) => r.kind === "spending");
@@ -626,6 +625,15 @@ async function readAndApply(deps, client, status, startedAt) {
     postedThrough: Q.postedThrough(spending.map((r) => r.date),
         churchDay(startedAt)),
   };
+}
+
+/**
+ * The categorizer's trouble is logged, never passed on: a sync or a
+ * write-back goes ahead without it.
+ * @param {*} err
+ */
+function warnCategorize(err) {
+  console.warn("categorize: " + ((err && err.message) || err));
 }
 
 // ── Write-back ───────────────────────────────────────────────────────────
@@ -690,9 +698,7 @@ async function writeBack(deps, rowId) {
  * @return {Promise<*>}
  */
 async function onLedgerChange(deps, rowId, before, after) {
-  await recordPick(deps, rowId, before, after).catch((err) => {
-    console.warn("categorize: " + ((err && err.message) || err));
-  });
+  await recordPick(deps, rowId, before, after).catch(warnCategorize);
   if (!Q.needsWriteBack(before, after)) return null;
   return writeBack(deps, rowId);
 }

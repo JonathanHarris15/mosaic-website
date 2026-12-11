@@ -1442,8 +1442,11 @@ A [[Ledger]] row nobody can place yet: a charge whose QuickBooks account has no 
 _Avoid_: unmatched, uncategorized
 
 **Spending categorizer**:
-What files a charge that would Need a look before a person sees it, in two steps, both only at or under the **auto-file limit** (a finance setting, \$150 to start): the vendor's [[Vendor history]] shows a habit (its last few filings, 3 to start, all on one line), or Jev picks a line and is sure enough (90% to start). Anything over the limit, and anything neither step is sure of, Needs a look with the best pick ready. A filed row says how: "auto · 17 past", "auto · Jev 92%". A line it files is written back to QuickBooks like a person's.
-_Avoid_: classifier, auto-categorize
+What files a charge that would Need a look before a person sees it, in two steps, both only at or under the **auto-file limit** (a finance setting, \$150 to start): the vendor's [[Vendor history]] shows a **habit** (its last few filings, 3 to start, all on one line), or [[Jev]] picks a line and is sure enough (90% to start). Anything over the limit, and anything neither step is sure of, Needs a look with its **pick**: the best line, why, and why it wasn't filed, ready to accept in one click. A filed row says how: "auto · 17 past" (a habit), "auto · Jev 92%". A line it files is written back to QuickBooks like a person's; a person who changes it has changed it by hand.
+_Avoid_: classifier, auto-categorize, suggestion (say pick)
+
+**Jev**:
+The app's AI assistant. It answers typed questions (which slot, which line) with how sure it is, and every place that asks it has an answer of its own for when Jev can't be reached.
 
 **Vendor history**:
 Where each vendor's charges were filed by a person: a line picked on the [[Ledger]], or an account chosen in QuickBooks. A line the [[Spending categorizer]] chose never counts, so it can't teach itself. Two spellings of one vendor ("Adobe Inc.", "ADOBE") are one vendor.

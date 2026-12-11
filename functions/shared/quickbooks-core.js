@@ -55,13 +55,13 @@
     // created time) belongs to Mosaic Manager and is never touched by a sync.
     const QB_FIELDS = Object.freeze(['date', 'direction', 'source', 'kind', 'giverId', 'who', 'memo',
         'grossCents', 'feeCents', 'netCents', 'qbTxn', 'quickbooks']);
-    // A row's line, and how it got there (lineSource: account, history, jev;
+    // A row's line, and how it got there (lineSource: account, habit, jev;
     // lineByHand for a person). The categorizer's suggestion on a row that
     // Needs a look is Mosaic Manager's too, so it isn't one of these.
     const LINE_FIELDS = Object.freeze(['lineId', 'needsLook', 'lineReason', 'lineByHand',
         'lineSource', 'lineConfidence', 'linePast']);
     // Line sources that mean Mosaic Manager chose the line, not QuickBooks.
-    const AUTO_SOURCES = Object.freeze(['history', 'jev']);
+    const AUTO_SOURCES = Object.freeze(['habit', 'jev']);
 
     /**
      * Dollars as QuickBooks sends them to whole cents.

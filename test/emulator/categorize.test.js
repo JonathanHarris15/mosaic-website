@@ -91,7 +91,7 @@ suite('MOS-32: spending categorizer', () => {
         const r = await row('qb_Purchase_104_1');
         assert.equal(r.lineId, 'l3210');
         assert.equal(r.needsLook, false);
-        assert.equal(r.lineSource, 'history');
+        assert.equal(r.lineSource, 'habit');
         assert.equal(r.linePast, 3);
         assert.equal(result.autoFiled, 1);
         assert.equal(result.needsLook, 1);
@@ -117,9 +117,16 @@ suite('MOS-32: spending categorizer', () => {
         const unsure = await row('qb_Purchase_104_1');
         assert.equal(unsure.needsLook, true);
         assert.equal(unsure.lineId, null);
-        assert.equal(unsure.suggestion.lineId, 'l3210');
-        assert.equal(unsure.suggestion.reason, 'Jev thinks 3210 Missions Support (70% sure)');
-        assert.equal(unsure.lineReason, 'Jev is 70% sure; it files by itself at 90%');
+        assert.equal(unsure.pick.lineId, 'l3210');
+        assert.equal(unsure.pick.reason, 'Jev thinks 3210 Missions Support (70% sure)');
+        assert.equal(unsure.pick.held, 'Jev is 70% sure; it files by itself at 90%');
+        // Why it needed a look stays, and a later sync keeps the pick.
+        assert.match(unsure.lineReason, /product/);
+        clock = new Date(clock.getTime() + 3600000);
+        qb.editInQuickBooks('Purchase', '104', (/** @type {*} */ t) => { t.PrivateNote = 'touched'; });
+        clock = new Date(clock.getTime() + 60000);
+        await QB.sync(deps, {});
+        assert.equal((await row('qb_Purchase_104_1')).pick.lineId, 'l3210');
     });
 
     test('a raised dollar limit is read on the next sync, no deploy', async () => {
@@ -140,23 +147,64 @@ suite('MOS-32: spending categorizer', () => {
         assert.equal((await row('qb_Purchase_106_1')).lineSource, 'jev');
     });
 
-    test('a Jev outage leaves rows in Needs a look and the sync succeeds', async () => {
+    test('a Jev outage leaves rows in Needs a look, the sync succeeds, and Jev is asked again next time', async () => {
         jevAnswers = () => 503;
         await connect();
         const result = await QB.sync(deps, {});
         assert.equal(result.state, 'connected');
         const r = await row('qb_Purchase_104_1');
         assert.equal(r.needsLook, true);
-        assert.equal(r.suggestion.lineId, null);
+        assert.equal(r.pick, undefined);
         const status = (await db.doc('finance_settings/quickbooks').get()).data();
         assert.equal(status.lastSyncError, null);
+
+        jevAnswers = jevPicks('l3210', 0.95);
+        clock = new Date(clock.getTime() + 3600000);
+        await QB.sync(deps, {});
+        assert.equal((await row('qb_Purchase_104_1')).lineSource, 'jev');
+    });
+
+    test('a habit that forms later files a charge Jev was unsure of', async () => {
+        jevAnswers = jevPicks('l3210', 0.6);
+        await connect();
+        await QB.sync(deps, {});
+        assert.equal((await row('qb_Purchase_104_1')).needsLook, true);
+        await db.doc('finance_vendor_history/hymnal house').set({who: 'Hymnal House', filings: [
+            {rowId: 'a', lineId: 'l3120', date: '2027-01-03', source: 'person'},
+            {rowId: 'b', lineId: 'l3120', date: '2027-01-02', source: 'person'},
+            {rowId: 'c', lineId: 'l3120', date: '2027-01-01', source: 'person'},
+        ]});
+        clock = new Date(clock.getTime() + 3600000);
+        await QB.sync(deps, {});
+        const r = await row('qb_Purchase_104_1');
+        assert.equal(r.lineId, 'l3120');
+        assert.equal(r.lineSource, 'habit');
+        assert.equal(jevCalls.length, 1);
+    });
+
+    test('a person\'s pick made before the categorizer writes is never overwritten', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        // The person picks while a later sync is deciding: the decision is dropped.
+        const before = Object.assign(await row('qb_Purchase_104_1'), {pick: null});
+        await db.doc('finance_ledger/qb_Purchase_104_1').update({lineId: 'l3120', lineByHand: true, needsLook: false});
+        jevAnswers = jevPicks('l3210', 0.99);
+        const rows = new Map([['qb_Purchase_104_1', before]]);
+        await require('../../functions/categorize.js').afterSync(deps, rows, F.LINES);
+        const r = await row('qb_Purchase_104_1');
+        assert.equal(r.lineId, 'l3120');
+        assert.equal(r.lineByHand, true);
+        assert.equal(r.lineSource, null);
+        assert.equal(jevCalls.length, 2, 'Jev was asked; its answer was dropped');
     });
 
     test('a malformed or off-list answer is no pick', async () => {
         jevAnswers = (/** @type {*} */ body) => ({answers: {[Object.keys(body.questions)[0]]: {choice: 'l3300', probabilities: {l3300: 1}}}});
         await connect();
         await QB.sync(deps, {});
-        assert.equal((await row('qb_Purchase_104_1')).suggestion.lineId, null);
+        const r = await row('qb_Purchase_104_1');
+        assert.equal(r.pick.lineId, null);
+        assert.equal(r.pick.held, 'Neither its history nor Jev settled on a line');
     });
 
     test('a charge already asked about is not asked again until it changes', async () => {

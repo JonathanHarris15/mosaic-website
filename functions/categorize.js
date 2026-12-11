@@ -4,16 +4,20 @@
  * After each QuickBooks sync:
  *   1. every charge whose line a person placed (in QuickBooks, by account
  *      number) joins its vendor's history;
- *   2. every charge that Needs a look and hasn't been asked about goes
- *      through CategorizeCore: history, then Jev, under the dollar limit.
- *      Filed rows change line here, and the Ledger trigger writes the line
- *      back to QuickBooks like any other line change.
+ *   2. every charge that Needs a look goes through CategorizeCore: a habit
+ *      in its vendor's history, else Jev, under the dollar limit. A filed
+ *      row changes line here, and the Ledger trigger writes the line back to
+ *      QuickBooks like any other. A row not filed gets its pick.
+ * Jev is asked about a charge once per version of it (CategorizeCore.decided);
+ * a habit is checked every sync, so one that forms later still files it.
+ * When Jev has no answer (no key, refusal, timeout) nothing is written: the
+ * row waits in Needs a look and is asked about again next sync.
+ *
  * And whenever a person picks a line on the Ledger, that pick joins the
  * vendor's history at once (recordPick, from the Ledger trigger).
  *
- * Jev is TypeSafe's `jev-latest`, called as liturgy-translate.js does. No
- * key, a refusal, a timeout or nonsense all mean "Jev has nothing": rows
- * wait in Needs a look and the sync carries on.
+ * Every write is a transaction that re-reads what it changes, so a person's
+ * pick made while a sync runs is never overwritten.
  *
  * Where things live:
  *   finance_settings/main               autoFileLimitCents, jevConfidence,
@@ -27,13 +31,10 @@
 
 const C = require("./shared/categorize-core.js");
 const {vendorKey} = require("./shared/vendor-core.js");
+const {askJev} = require("./jev-client.js");
 
-const JEV_MODEL = "jev-latest";
-const JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone";
 // Charges put to Jev in one call.
 const JEV_BATCH = 25;
-const JEV_TIMEOUT_MS = 30 * 1000;
-const BATCH = 400;
 
 /**
  * @typedef {{db: *, fetch: *, now: () => Date, jevKey?: string}} CatDeps
@@ -41,58 +42,63 @@ const BATCH = 400;
 
 /**
  * @param {CatDeps} deps
+ * @param {string} key
  * @return {*}
  */
-function historyCol(deps) {
-  return deps.db.collection("finance_vendor_history");
+function historyRef(deps, key) {
+  return deps.db.collection("finance_vendor_history").doc(key);
 }
 
 /**
- * Put a batch of charges to Jev. Never throws: null when Jev has nothing.
+ * Add filings to one vendor's history, inside a transaction.
  * @param {CatDeps} deps
- * @param {{state: *, questions: *}} built
- * @return {Promise<?Record<string, *>>} answers by question id
+ * @param {string} key vendorKey
+ * @param {string} who the vendor's name as last seen
+ * @param {Array<*>} filings
+ * @return {Promise<void>}
  */
-async function askJev(deps, built) {
-  if (!deps.jevKey) return null;
-  try {
-    const res = await deps.fetch(JEV_ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Authorization": "Bearer " + deps.jevKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: JEV_MODEL, state: built.state, questions: built.questions,
-      }),
-      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ?
-        AbortSignal.timeout(JEV_TIMEOUT_MS) : undefined,
-    });
-    if (!res.ok) {
-      console.warn("categorize: TypeSafe responded " + res.status);
-      return null;
-    }
-    const data = await res.json();
-    const answers = data && data.answers;
-    return answers && typeof answers === "object" ? answers : null;
-  } catch (err) {
-    const e = /** @type {*} */ (err);
-    console.warn("categorize: " + ((e && e.message) || e));
-    return null;
-  }
+async function addToHistory(deps, key, who, filings) {
+  const ref = historyRef(deps, key);
+  await deps.db.runTransaction(async (/** @type {*} */ tx) => {
+    const snap = await tx.get(ref);
+    const was = snap.exists ? snap.data() : {who, filings: []};
+    let list = was.filings || [];
+    for (const f of filings) list = C.addFiling(list, f);
+    tx.set(ref, {who: was.who || who, filings: list});
+  });
 }
 
 /**
- * Every vendor's history, by key.
+ * Every vendor's filings, by key.
  * @param {CatDeps} deps
- * @return {Promise<Map<string, *>>}
+ * @return {Promise<Map<string, Array<*>>>}
  */
 async function readHistory(deps) {
-  const snap = await historyCol(deps).get();
-  /** @type {Map<string, *>} */
+  const snap = await deps.db.collection("finance_vendor_history").get();
+  /** @type {Map<string, Array<*>>} */
   const out = new Map();
-  for (const d of snap.docs) out.set(d.id, d.data());
+  for (const d of snap.docs) out.set(d.id, d.data().filings || []);
   return out;
+}
+
+/**
+ * Set a row's categorizer fields if it is still the charge that was
+ * decided and still nobody's but the categorizer's.
+ * @param {CatDeps} deps
+ * @param {string} id
+ * @param {*} row as decided
+ * @param {*} patch
+ * @return {Promise<boolean>} whether it was written
+ */
+async function writeDecision(deps, id, row, patch) {
+  const ref = deps.db.collection("finance_ledger").doc(id);
+  return deps.db.runTransaction(async (/** @type {*} */ tx) => {
+    const snap = await tx.get(ref);
+    const now = snap.exists ? snap.data() : null;
+    if (!C.wants(now) || C.signature(now) !== C.signature(row)) return false;
+    tx.update(ref, Object.assign({}, patch, {updatedAt: deps.now()}));
+    return true;
+  });
 }
 
 /**
@@ -100,85 +106,79 @@ async function readHistory(deps) {
  * @param {CatDeps} deps
  * @param {Map<string, *>} rows every QuickBooks row, by id, as now stored
  * @param {Array<*>} lines finance_lines with ids
- * @return {Promise<{filed: number, asked: number}>}
+ * @return {Promise<{filed: number}>}
  */
 async function afterSync(deps, rows, lines) {
   const mainSnap = await deps.db.collection("finance_settings").doc("main")
       .get();
   const settings = C.settingsOf(mainSnap.exists ? mainSnap.data() : {});
   const history = await readHistory(deps);
-  /** @type {Set<string>} */
-  const touched = new Set();
+  const filingsOf = (/** @type {*} */ row) =>
+    history.get(vendorKey(row.who)) || [];
 
   // 1. What QuickBooks says a person filed joins history.
+  /** @type {Map<string, {who: string, filings: Array<*>}>} */
+  const learned = new Map();
   for (const [id, row] of rows) {
     const filing = C.filingOf(id, row);
-    if (!filing) continue;
-    const key = vendorKey(row.who);
-    if (!key) continue;
-    const was = history.get(key) || {who: row.who, filings: []};
-    const before = JSON.stringify(was.filings);
-    const filings = C.addFiling(was.filings, filing);
-    if (JSON.stringify(filings) === before) continue;
-    history.set(key, {who: was.who || row.who, filings});
-    touched.add(key);
+    const key = filing ? vendorKey(row.who) : "";
+    if (!filing || !key) continue;
+    const known = history.get(key) || [];
+    const same = known.find((f) => f.rowId === id);
+    if (same && same.lineId === filing.lineId && same.date === filing.date) {
+      continue;
+    }
+    history.set(key, C.addFiling(known, filing));
+    /** @type {{who: string, filings: Array<*>}} */
+    const batch = learned.get(key) || {who: row.who, filings: []};
+    batch.filings.push(filing);
+    learned.set(key, batch);
+  }
+  for (const [key, l] of learned) {
+    await addToHistory(deps, key, l.who, l.filings);
   }
 
-  // 2. Charges that need a look: history first, then Jev for the rest.
-  const wanted = [...rows].filter(([, r]) => C.wants(r));
-  /** @type {Map<string, *>} */
-  const jevPicks = new Map();
-  const forJev = wanted.filter(([, r]) => {
-    const h = history.get(vendorKey(r.who));
-    return !C.historyPick(h ? h.filings : [], lines, settings);
-  });
-  let asked = 0;
+  // 2. Charges that need a look: a habit decides now; the rest go to Jev,
+  // once per version of the charge.
+  /** @type {Array<{id: string, row: *, jev: ?*}>} */
+  const decisions = [];
+  /** @type {Array<[string, *]>} */
+  const forJev = [];
+  for (const [id, row] of rows) {
+    if (!C.wants(row)) continue;
+    const habit = C.historyPick(filingsOf(row), lines, settings);
+    const stale = !C.decided(row) ||
+      (habit && (row.pick.source !== "habit" ||
+        row.pick.lineId !== habit.lineId));
+    if (habit && stale) decisions.push({id, row, jev: null});
+    else if (!habit && !C.decided(row)) forJev.push([id, row]);
+  }
   const pickable = C.pickableLines(lines);
   for (let i = 0; i < forJev.length && pickable.length; i += JEV_BATCH) {
-    const items = forJev.slice(i, i + JEV_BATCH).map(([id, row]) => {
-      const h = history.get(vendorKey(row.who));
-      return {id, row, filings: h ? h.filings : []};
-    });
-    const answers = await askJev(deps, C.jevQuestions(items, lines));
-    if (!answers) continue;
-    asked += items.length;
+    const items = forJev.slice(i, i + JEV_BATCH)
+        .map(([id, row]) => ({id, row, filings: filingsOf(row)}));
+    const reply = await askJev(deps.jevKey || "",
+        C.jevQuestions(items, lines),
+        {fetch: deps.fetch, label: "categorize"});
+    if (!reply) continue;
     for (const it of items) {
-      const pick = C.readJev(answers[C.questionId(it.id)], pickable);
-      if (pick) jevPicks.set(it.id, pick);
+      decisions.push({id: it.id, row: it.row,
+        jev: C.readJev(reply.answers[C.questionId(it.id)], pickable)});
     }
   }
 
-  const stamp = deps.now();
-  /** @type {Array<{ref: *, data: *, merge?: boolean}>} */
-  const ops = [];
   let filed = 0;
-  for (const [id, row] of wanted) {
-    const h = history.get(vendorKey(row.who));
-    const verdict = C.decide(row, {
-      filings: h ? h.filings : [], lines, settings,
-      jev: jevPicks.get(id) || null,
-    });
-    const suggestion = verdict.suggestion ?
-      Object.assign({}, verdict.suggestion, {for: C.signature(row)}) :
-      {for: C.signature(row), lineId: null};
-    const patch = Object.assign({}, verdict, {suggestion, updatedAt: stamp});
-    if (!verdict.needsLook) filed++;
-    rows.set(id, Object.assign({}, row, patch));
-    ops.push({ref: deps.db.collection("finance_ledger").doc(id), data: patch});
+  for (const d of decisions) {
+    const verdict = C.decide(d.row,
+        {filings: filingsOf(d.row), lines, settings, jev: d.jev});
+    const patch = verdict.pick ?
+      {pick: Object.assign({}, verdict.pick, {for: C.signature(d.row)})} :
+      verdict;
+    if (!await writeDecision(deps, d.id, d.row, patch)) continue;
+    rows.set(d.id, Object.assign({}, d.row, patch));
+    if (!verdict.pick) filed++;
   }
-  for (const key of touched) {
-    ops.push({ref: historyCol(deps).doc(key), data: history.get(key),
-      merge: false});
-  }
-  for (let i = 0; i < ops.length; i += BATCH) {
-    const batch = deps.db.batch();
-    for (const o of ops.slice(i, i + BATCH)) {
-      if (o.merge === false) batch.set(o.ref, o.data);
-      else batch.update(o.ref, o.data);
-    }
-    await batch.commit();
-  }
-  return {filed, asked};
+  return {filed};
 }
 
 /**
@@ -197,13 +197,7 @@ async function recordPick(deps, rowId, before, after) {
   const filing = C.filingOf(rowId, after);
   const key = filing ? vendorKey(after.who) : "";
   if (!filing || !key) return false;
-  const ref = historyCol(deps).doc(key);
-  await deps.db.runTransaction(async (/** @type {*} */ tx) => {
-    const snap = await tx.get(ref);
-    const was = snap.exists ? snap.data() : {who: after.who, filings: []};
-    tx.set(ref, {who: was.who || after.who,
-      filings: C.addFiling(was.filings, filing)});
-  });
+  await addToHistory(deps, key, after.who, [filing]);
   return true;
 }
 

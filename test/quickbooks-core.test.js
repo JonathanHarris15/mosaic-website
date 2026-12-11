@@ -314,25 +314,25 @@ test('a needs-a-look charge says it has no line source; a matched one says accou
 test('a line the categorizer filed waits for QuickBooks like a person\'s pick', () => {
     const unmatched = byId(Q.rowsFor('Bill', F.BILL_SPLIT, ctx())).qb_Bill_202_3;
     const filed = Object.assign({}, unmatched, {
-        lineId: 'l3120', needsLook: false, lineSource: 'history', linePast: 4,
+        lineId: 'l3120', needsLook: false, lineSource: 'habit', linePast: 4,
         lineReason: 'The last 4 charges from Northside Hall went to 3120 Office Supplies',
     });
     const {row} = Q.mergeRow(filed, unmatched);
     assert.equal(row.lineId, 'l3120');
-    assert.equal(row.lineSource, 'history');
+    assert.equal(row.lineSource, 'habit');
     assert.equal(Q.placeAgain(filed, F.LINES), null);
     // Saved, QuickBooks now agrees: the label stays.
     const saved = Object.assign({}, filed, {writeBack: {state: 'saved', lineId: 'l3120'}});
     const agrees = Object.assign({}, unmatched, {lineId: 'l3120', needsLook: false, lineSource: 'account'});
     const kept = Q.mergeRow(saved, agrees);
-    assert.equal(kept.row.lineSource, 'history');
+    assert.equal(kept.row.lineSource, 'habit');
     assert.equal(kept.row.linePast, 4);
 });
 
 test('a line the categorizer filed is written back; a sync placing by account is not', () => {
     const before = byId(Q.rowsFor('Bill', F.BILL_SPLIT, ctx())).qb_Bill_202_3;
     assert.equal(Q.needsWriteBack(before, Object.assign({}, before, {lineId: 'l3120', lineSource: 'jev'})), true);
-    assert.equal(Q.needsWriteBack(before, Object.assign({}, before, {lineId: 'l3120', lineSource: 'history'})), true);
+    assert.equal(Q.needsWriteBack(before, Object.assign({}, before, {lineId: 'l3120', lineSource: 'habit'})), true);
     assert.equal(Q.needsWriteBack(before, Object.assign({}, before, {lineId: 'l3120', lineSource: 'account'})), false);
 });
 

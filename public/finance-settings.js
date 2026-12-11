@@ -301,6 +301,11 @@
                 </section>`;
         }
 
+        /** @param {{text: string, bad?: boolean}} n */
+        function notice(n) {
+            return `<div class="m-notice${n.bad ? ' m-notice--error' : ' m-notice--info'}" role="status">${icon(n.bad ? 'error' : 'check_circle')}<div class="m-notice__body"><p class="m-notice__text">${esc(n.text)}</p></div></div>`;
+        }
+
         function drawAuto() {
             const a = s.auto;
             const n = s.autoNotice;
@@ -314,18 +319,18 @@
                         <div class="cat-fields">
                             <label class="m-field">
                                 <span class="m-label">Never file by itself over</span>
-                                <span class="cat-affix"><span aria-hidden="true">$</span><input class="m-input" inputmode="decimal" data-auto="limitDollars" value="${esc(a.limitDollars)}" aria-label="Dollar limit" /></span>
+                                <span class="cat-affix"><span aria-hidden="true">$</span><input class="m-input" inputmode="decimal" data-auto="limitDollars" value="${esc(a.limitDollars)}" /></span>
                             </label>
                             <label class="m-field">
                                 <span class="m-label">Jev files when at least</span>
-                                <span class="cat-affix"><input class="m-input" inputmode="decimal" data-auto="confidencePercent" value="${esc(a.confidencePercent)}" aria-label="Jev's confidence, percent" /><span aria-hidden="true">% sure</span></span>
+                                <span class="cat-affix"><input class="m-input" inputmode="decimal" data-auto="confidencePercent" value="${esc(a.confidencePercent)}" /><span aria-hidden="true">% sure</span></span>
                             </label>
                             <label class="m-field">
                                 <span class="m-label">A habit is the vendor's last</span>
-                                <span class="cat-affix"><input class="m-input" inputmode="numeric" data-auto="historyMin" value="${esc(a.historyMin)}" aria-label="Past charges" /><span aria-hidden="true">charges</span></span>
+                                <span class="cat-affix"><input class="m-input" inputmode="numeric" data-auto="historyMin" value="${esc(a.historyMin)}" /><span aria-hidden="true">charges</span></span>
                             </label>
                         </div>
-                        ${n ? `<p class="cat-notice${n.bad ? ' cat-notice--bad' : ''}" role="status">${icon(n.bad ? 'error' : 'check_circle')}${esc(n.text)}</p>` : ''}
+                        ${n ? notice(n) : ''}
                         <div class="qb-acts">
                             <button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="save-auto" ${s.busy ? 'disabled' : ''}>${s.busy === 'auto' ? '<span class="m-spinner"></span> Saving…' : 'Save'}</button>
                         </div>
@@ -341,7 +346,7 @@
             const connected = s.status && s.status.state === 'connected';
             root.innerHTML = `
                 <div class="qb-page">
-                    ${s.notice ? `<div class="m-notice${s.notice.bad ? ' m-notice--error' : ' m-notice--info'}" role="status">${icon(s.notice.bad ? 'error' : 'check_circle')}<div class="m-notice__body"><p class="m-notice__text">${esc(s.notice.text)}</p></div></div>` : ''}
+                    ${s.notice ? notice(s.notice) : ''}
                     <section class="m-section qb-section">
                         <h2 class="m-section__title">Connected accounts</h2>
                         <div class="m-card qb-card">${connected ? drawConnected() : drawNotConnected()}</div>

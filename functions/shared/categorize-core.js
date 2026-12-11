@@ -13,13 +13,14 @@
 // goes through two steps, both under the church's dollar limit:
 //
 //   1. History: the vendor's last N filings (N = historyMin, 3 to start) all
-//      went to one line that can still take charges. Filed, "auto · 17 past".
+//      went to one line that can still take charges: a habit. Filed,
+//      "auto · 17 past" (lineSource 'habit').
 //   2. Jev (the app's AI assistant) picks a line. At or above the confidence
 //      setting (90% to start), filed, "auto · Jev 92%".
 //
 // Anything over the limit, and anything neither step is sure of, stays in
-// Needs a look with the best pick and a one-line reason, ready to accept in
-// one click. The limit beats every confidence: a big charge always gets a
+// Needs a look with its pick (row.pick: the best line, why, and why it
+// wasn't filed), ready to accept in one click. The limit beats every confidence: a big charge always gets a
 // person's eyes.
 //
 // Vendor history is the filings a person made: a line picked here, or an
@@ -40,7 +41,7 @@
     /** @typedef {{rowId: string, lineId: string, date: string, source: string}} Filing */
     /** @typedef {{autoFileLimitCents: number, jevConfidence: number, historyMin: number}} Settings */
     /** @typedef {{lineId: string, confidence: number}} JevPick */
-    /** @typedef {{lineId: string, source: string, confidence: ?number, past: ?number, reason: string}} Suggestion */
+    /** @typedef {{lineId: ?string, source: ?string, confidence: ?number, past: ?number, reason: string, held: string, for?: string}} Pick */
 
     const DEFAULTS = Object.freeze({autoFileLimitCents: 15000, jevConfidence: 0.9, historyMin: 3});
     // Kept per vendor: plenty for a run of filings, small enough for one document.
@@ -49,6 +50,8 @@
     const JEV_PAST = 10;
     // The lowest confidence a church may let Jev file at.
     const MIN_CONFIDENCE = 0.5;
+    // How many past charges in a row can make a habit.
+    const HABIT_RANGE = Object.freeze({min: 3, max: 20});
 
     /**
      * The categorizer's settings from finance_settings/main, defaults for
@@ -62,7 +65,7 @@
             ? m.autoFileLimitCents : DEFAULTS.autoFileLimitCents;
         const conf = typeof m.jevConfidence === 'number' && m.jevConfidence >= MIN_CONFIDENCE && m.jevConfidence <= 1
             ? m.jevConfidence : DEFAULTS.jevConfidence;
-        const min = Number.isInteger(m.historyMin) && m.historyMin >= 2 && m.historyMin <= HISTORY_KEEP
+        const min = Number.isInteger(m.historyMin) && m.historyMin >= HABIT_RANGE.min && m.historyMin <= HABIT_RANGE.max
             ? m.historyMin : DEFAULTS.historyMin;
         return {autoFileLimitCents: limit, jevConfidence: conf, historyMin: min};
     }
@@ -81,8 +84,8 @@
             return {ok: false, error: `Jev's confidence is a percent from ${MIN_CONFIDENCE * 100} to 100.`};
         }
         const min = Number(String(form.historyMin || '').trim());
-        if (!Number.isInteger(min) || min < 2 || min > 20) {
-            return {ok: false, error: 'Past charges is a whole number from 2 to 20.'};
+        if (!Number.isInteger(min) || min < HABIT_RANGE.min || min > HABIT_RANGE.max) {
+            return {ok: false, error: `Past charges is a whole number from ${HABIT_RANGE.min} to ${HABIT_RANGE.max}.`};
         }
         return {ok: true, patch: {
             autoFileLimitCents: Math.round(Number(dollars) * 100),
@@ -149,20 +152,19 @@
 
     /**
      * Whether a row is the categorizer's to decide: a QuickBooks charge that
-     * Needs a look, nobody has touched, and hasn't been asked about as it is.
+     * Needs a look and nobody has touched.
      * @param {*} row
      * @return {boolean}
      */
     function wants(row) {
         if (!row || row.kind !== 'spending' || row.source !== 'quickbooks') return false;
         if (!row.needsLook || row.lineByHand === true) return false;
-        if (row.quickbooks && row.quickbooks.deleted) return false;
-        return !(row.suggestion && row.suggestion.for === signature(row));
+        return !(row.quickbooks && row.quickbooks.deleted);
     }
 
     /**
      * What makes a charge the same charge for the categorizer: a change to
-     * any of these asks again.
+     * any of these decides it again.
      * @param {*} row
      * @return {string}
      */
@@ -172,45 +174,54 @@
     }
 
     /**
-     * Decide one charge.
+     * Whether the row's pick was made for the charge as it is now, so Jev
+     * needn't be asked again.
+     * @param {*} row
+     * @return {boolean}
+     */
+    function decided(row) {
+        return !!(row && row.pick && row.pick.for === signature(row));
+    }
+
+    /**
+     * Decide one charge. Filed: its line fields. Not filed: only its pick, so
+     * the row keeps the reason it Needs a look and a sync doesn't undo the pick.
      * @param {*} row as stored, Needs a look
      * @param {{filings: Filing[], lines: BudgetLine[], settings: Settings, jev?: ?JevPick}} ctx
-     * @return {{lineId: ?string, needsLook: boolean, lineSource: ?string, lineConfidence: ?number,
-     *   linePast: ?number, lineReason: string, suggestion: ?Suggestion}} the row's fields
+     * @return {{lineId?: string, needsLook?: false, lineSource?: string, lineConfidence?: ?number,
+     *   linePast?: ?number, lineReason?: string, pick: ?Pick}} fields to set on the row: the line
+     *   fields and no pick when filed, else only the pick
      */
     function decide(row, ctx) {
         const {settings} = ctx;
         const byId = new Map(pickableLines(ctx.lines).map((l) => [l.id, l]));
         const over = Math.abs(Number(row.grossCents) || 0) > settings.autoFileLimitCents;
-        const history = historyPick(ctx.filings, ctx.lines, settings);
+        const habit = historyPick(ctx.filings, ctx.lines, settings);
         const jev = ctx.jev && byId.has(ctx.jev.lineId) ? ctx.jev : null;
 
-        /** @type {?Suggestion} */
-        let pick = null;
-        if (history) {
-            const line = /** @type {BudgetLine} */ (byId.get(history.lineId));
-            pick = {lineId: history.lineId, source: 'history', confidence: null, past: history.past,
-                reason: `The last ${history.past} charges from ${row.who} went to ${lineName(line)}`};
+        /** @type {Pick} */
+        let pick = {lineId: null, source: null, confidence: null, past: null, reason: '', held: ''};
+        if (habit) {
+            const line = /** @type {BudgetLine} */ (byId.get(habit.lineId));
+            pick = {lineId: habit.lineId, source: 'habit', confidence: null, past: habit.past, held: '',
+                reason: `The last ${habit.past} charges from ${row.who} went to ${lineName(line)}`};
         } else if (jev) {
             const line = /** @type {BudgetLine} */ (byId.get(jev.lineId));
-            pick = {lineId: jev.lineId, source: 'jev', confidence: jev.confidence, past: null,
+            pick = {lineId: jev.lineId, source: 'jev', confidence: jev.confidence, past: null, held: '',
                 reason: `Jev thinks ${lineName(line)} (${percent(jev.confidence)}% sure)`};
         }
-        const sure = !!pick && (pick.source === 'history' || (pick.confidence || 0) >= settings.jevConfidence);
-        if (pick && sure && !over) {
+        const sure = pick.source === 'habit' || (pick.source === 'jev' && (pick.confidence || 0) >= settings.jevConfidence);
+        if (sure && !over && pick.lineId) {
             return {
-                lineId: pick.lineId, needsLook: false, lineSource: pick.source,
-                lineConfidence: pick.confidence, linePast: pick.past,
-                lineReason: pick.reason, suggestion: null,
+                lineId: pick.lineId, needsLook: false, lineSource: /** @type {string} */ (pick.source),
+                lineConfidence: pick.confidence, linePast: pick.past, lineReason: pick.reason, pick: null,
             };
         }
-        let why = String(row.lineReason || '');
-        if (over) why = `Over the ${dollars(settings.autoFileLimitCents)} limit for filing by itself`;
-        else if (pick) why = `Jev is ${percent(pick.confidence || 0)}% sure; it files by itself at ${percent(settings.jevConfidence)}%`;
-        return {
-            lineId: null, needsLook: true, lineSource: null, lineConfidence: null, linePast: null,
-            lineReason: why, suggestion: pick,
-        };
+        if (over) pick.held = `Over the ${dollars(settings.autoFileLimitCents)} limit for filing by itself`;
+        else if (pick.source === 'jev') {
+            pick.held = `Jev is ${percent(pick.confidence || 0)}% sure; it files by itself at ${percent(settings.jevConfidence)}%`;
+        } else pick.held = 'Neither its history nor Jev settled on a line';
+        return {pick};
     }
 
     /**
@@ -234,11 +245,6 @@
     /** @param {string} rowId @return {string} */
     function questionId(rowId) {
         return 'row_' + rowId;
-    }
-
-    /** @param {string} qid @return {string} */
-    function questionRow(qid) {
-        return String(qid).replace(/^row_/, '');
     }
 
     /**
@@ -319,7 +325,7 @@
      */
     function rowLabel(row) {
         if (!row || row.lineByHand === true || row.needsLook) return '';
-        if (row.lineSource === 'history' && row.linePast) return `auto · ${row.linePast} past`;
+        if (row.lineSource === 'habit' && row.linePast) return `auto · ${row.linePast} past`;
         if (row.lineSource === 'jev' && typeof row.lineConfidence === 'number') {
             return `auto · Jev ${percent(row.lineConfidence)}%`;
         }
@@ -328,8 +334,8 @@
 
     const CategorizeCore = {
         DEFAULTS, HISTORY_KEEP,
-        settingsOf, settingsPatch, pickableLines, historyPick, wants, signature, decide,
-        readJev, questionId, questionRow, jevQuestions, filingOf, addFiling, rowLabel,
+        settingsOf, settingsPatch, pickableLines, historyPick, wants, signature, decided, decide,
+        readJev, questionId, jevQuestions, filingOf, addFiling, rowLabel,
     };
 
     if (typeof module !== 'undefined' && module.exports) {
