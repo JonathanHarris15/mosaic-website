@@ -1,5 +1,5 @@
 // A fake Firestore over a flat map of document paths, enough for the finance
-// callables' unit tests (MOS-26, MOS-27): doc get/set/update/delete,
+// callables' unit tests (MOS-26, MOS-27): doc get/set (with merge)/update/delete,
 // collection get, where('==' | '>=' | '<=' | '!=') get, transactions and
 // batches. Every write is kept in `writes` as [kind, path], so a test can say
 // nothing was written. Not a test file: it has no tests of its own.
@@ -34,7 +34,7 @@ function fakeDb(docs) {
             id: path.split('/').pop(),
             path,
             get: async () => snap(path),
-            set: async (/** @type {*} */ data) => apply('set', path, data),
+            set: async (/** @type {*} */ data, /** @type {*} */ opts) => apply(opts && opts.merge ? 'update' : 'set', path, data),
             update: async (/** @type {*} */ data) => {
                 if (!store.has(path)) throw Object.assign(new Error('No document to update'), { code: 5 });
                 apply('update', path, data);

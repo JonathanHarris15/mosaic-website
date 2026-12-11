@@ -4681,6 +4681,56 @@ exports.financeEntry = onCall(
     },
 );
 
+// MOS-34, ADR 0087. Year-end statements: preview one, make a year's PDFs,
+// zip them, set the letter's logo. finance.full only. The PDFs are kept under
+// finance/ in Storage, which storage.rules open to finance.full alone; the
+// Admin SDK writes them with no download token, so the only way to a file is
+// a signed-in download that the rules check.
+const {financeStatements: financeStatementsCore} =
+  require("./finance-statements");
+
+/**
+ * Storage for the statements, behind the small interface the module takes.
+ * @return {*} Files (functions/finance-statements.js)
+ */
+function statementFiles() {
+  const bucket = admin.storage().bucket(firebaseProject.storageBucket);
+  return {
+    save: (/** @type {string} */ path, /** @type {*} */ bytes,
+        /** @type {string} */ contentType) =>
+      bucket.file(path).save(Buffer.from(bytes),
+          {contentType, resumable: false}),
+    read: async (/** @type {string} */ path) => {
+      const file = bucket.file(path);
+      const [exists] = await file.exists();
+      if (!exists) return null;
+      const [bytes] = await file.download();
+      return bytes;
+    },
+    remove: (/** @type {string} */ path) =>
+      bucket.file(path).delete({ignoreNotFound: true}).then(() => undefined),
+  };
+}
+
+exports.financeStatements = onCall(
+    {cors: true, region: "us-central1", timeoutSeconds: 300,
+      memory: "1GiB"},
+    async (request) => {
+      try {
+        return await financeStatementsCore(
+            {db: admin.firestore(), files: statementFiles()},
+            request.auth, request.data || {});
+      } catch (err) {
+        const e = /** @type {*} */ (err);
+        if (e && ["unauthenticated", "permission-denied", "invalid-argument",
+          "not-found", "failed-precondition"].includes(e.code)) {
+          throw new HttpsError(e.code, e.message);
+        }
+        throw err;
+      }
+    },
+);
+
 // MOS-25. Each morning, write the repeating transfers between Funds that
 // fell due (finance_repeating_transfers → finance_transfers). Ids are
 // repeatingId_date, so a second run writes nothing new.

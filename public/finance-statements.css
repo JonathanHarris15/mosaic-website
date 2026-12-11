@@ -1,0 +1,78 @@
+/* The Statements tab of the Finance page (MOS-34). The Givers tab's shape:
+   the list on the left, a side card on the right with the picked giver's
+   statement, or the letter itself. The preview is drawn as paper: Times, the
+   way the PDF prints. Everything else comes from mosaic.css. */
+
+#finance-statements-panel > .m-notice { margin-bottom: var(--space-sm); }
+.stm-bar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-sm); }
+.stm-bar__fill { flex: 1 1 auto; }
+.stm-year { display: grid; gap: 2px; }
+.stm-year .m-select { min-width: 96px; }
+.stm-search { flex: 0 1 300px; min-width: 200px; }
+.stm-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--outline-variant); background: var(--surface-container-lowest); color: var(--on-surface-variant); font: 600 14px var(--font-sans); cursor: pointer; }
+.stm-chip .material-symbols-outlined { font-size: 18px; }
+.stm-chip b { font-variant-numeric: tabular-nums; }
+.stm-chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.stm-summary { margin: 0 0 var(--space-md); font-size: 14.5px; color: var(--on-surface-variant); }
+.stm-summary b { color: var(--on-surface); }
+.stm-warn { color: var(--error); font-weight: 600; }
+
+.stm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: var(--space-md); align-items: start; }
+.stm-list { min-width: 0; }
+.stm-head { display: grid; grid-template-columns: minmax(0, 1fr) 160px 110px; padding: 0 14px 6px; font-size: 13px; color: var(--on-surface-variant); border-bottom: 1.5px solid var(--on-surface); margin-bottom: 8px; }
+.stm-head span:last-child { text-align: right; }
+.stm-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 110px; min-height: 58px; gap: 0; }
+.stm-row .m-row__title { font-size: 16px; font-weight: 500; }
+.stm-row:focus-visible { outline: 2px solid var(--tertiary); outline-offset: -2px; }
+.stm-money { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.stm-state { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; color: var(--on-surface-variant); white-space: nowrap; }
+.stm-state .material-symbols-outlined { font-size: 17px; }
+.stm-state--made { color: var(--on-surface); }
+.stm-state--made .material-symbols-outlined { color: var(--primary); }
+.stm-state--fix { color: var(--error); font-weight: 600; }
+.stm-none { padding: 14px 16px; color: var(--on-surface-variant); font-size: 14px; font-style: italic; }
+
+.stm-side { display: grid; gap: var(--space-sm); }
+.stm-panel { display: grid; gap: 14px; }
+.stm-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.stm-kicker { font-size: 13px; color: var(--on-surface-variant); }
+.stm-title { margin: 2px 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.stm-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--on-surface-variant); }
+.stm-hint code { font-size: 12px; padding: 0 3px; border-radius: 4px; background: var(--surface-container); color: var(--on-surface); }
+.stm-err { display: block; font-size: 13px; color: var(--error); }
+.stm-err--soft { color: var(--on-surface-variant); font-style: italic; }
+.stm-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stm-address { min-height: 56px; height: auto; padding-top: 8px; resize: vertical; }
+.stm-body { min-height: 260px; height: auto; padding-top: 8px; resize: vertical; font-size: 14px; line-height: 1.45; }
+.stm-logo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }
+.stm-logo > .material-symbols-outlined { color: var(--on-surface-variant); }
+.stm-upload { cursor: pointer; }
+.stm-fix { display: flex; gap: 10px; padding: 12px; border-radius: var(--radius-lg); background: var(--error-container); color: var(--on-error-container); font-size: 14px; line-height: 1.45; }
+.stm-fix > .material-symbols-outlined { font-size: 20px; }
+.stm-sub { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--outline-variant); }
+.stm-sub h4 { margin: 0; font-size: 14px; font-weight: 600; }
+
+/* The letter as it prints: Letter paper, Times, the gift list centered. */
+.stm-paper { padding: 28px 30px 32px; background: #fff; color: #1a1a1f; border: 1px solid var(--outline-variant); border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); font: 12.5px/1.45 "Times New Roman", Times, serif; max-height: 640px; overflow: auto; }
+.stm-paper p { margin: 0 0 11px; }
+.stm-paper__logo { display: block; height: 56px; width: auto; margin-bottom: 12px; }
+.stm-paper__gifts { margin: 0 auto 11px; border-collapse: collapse; }
+.stm-paper__gifts td { padding: 0 12px; }
+.stm-paper__gifts .stm-num { text-align: right; font-variant-numeric: tabular-nums; }
+.stm-paper__total td { font-weight: 700; border-top: 1px solid #1a1a1f; }
+
+@media (max-width: 1023px) {
+    .stm-layout { grid-template-columns: minmax(0, 1fr); }
+    .stm-layout--picked .stm-side { order: -1; }
+}
+@media (min-width: 1024px) {
+    .stm-side { position: sticky; top: 16px; }
+}
+@media (max-width: 599px) {
+    .stm-search { flex: 1 1 100%; }
+    .stm-head { display: none; }
+    .stm-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .stm-row .stm-state { grid-column: 1; grid-row: 2; }
+    .stm-row .stm-money { grid-column: 2; grid-row: 1; }
+    .stm-paper { padding: 18px 16px; font-size: 12px; }
+}
