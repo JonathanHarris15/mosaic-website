@@ -142,6 +142,11 @@ describe('the state of a date', () => {
 });
 
 describe('the Upcoming list', () => {
+    test('the next two months show even early in a month', () => {
+        const list = Core.upcoming([scheduled({ start: '2026-12-02' })], [], '2026-12-02');
+        assert.deepEqual(list.map((o) => o.date), ['2027-01-01', '2027-02-01']);
+    });
+
     test('a monthly $250 payment on the 1st shows the next two months, with its pay link', () => {
         const list = Core.upcoming([scheduled({ start: '2026-12-11' })], [], '2026-12-11');
         assert.deepEqual(list.map((o) => [o.date, o.status]), [['2027-01-01', 'upcoming'], ['2027-02-01', 'upcoming']]);
@@ -165,7 +170,7 @@ describe('spotting a repeating charge', () => {
 
     test('three monthly $19.99 Adobe charges make a "Track it?" suggestion', () => {
         const rows = [adobe('2026-09-14'), adobe('2026-10-14'), adobe('2026-11-14')];
-        const found = Core.detectRepeating(rows, [], [], '2026-12-11');
+        const found = Core.repeatingCharges(rows, [], [], '2026-12-11');
         assert.equal(found.length, 1);
         assert.deepEqual(found[0], {
             vendorKey: 'adobe', payee: 'Adobe Inc.', cents: 1999, lineId: 'l-software',
@@ -175,57 +180,57 @@ describe('spotting a repeating charge', () => {
 
     test('a yearly one is spotted too', () => {
         const rows = [adobe('2024-03-02', 9900), adobe('2025-03-03', 9900), adobe('2026-03-02', 10400)];
-        const found = Core.detectRepeating(rows, [], [], '2026-12-11');
+        const found = Core.repeatingCharges(rows, [], [], '2026-12-11');
         assert.equal(found.length, 1);
         assert.deepEqual([found[0].every, found[0].rule, found[0].cents], ['year', { day: 2, months: [3] }, 10400]);
     });
 
     test('a vendor charged at odd times is not', () => {
         const rows = [adobe('2026-07-03'), adobe('2026-07-20'), adobe('2026-10-14'), adobe('2026-11-30')];
-        assert.deepEqual(Core.detectRepeating(rows, [], [], '2026-12-11'), []);
+        assert.deepEqual(Core.repeatingCharges(rows, [], [], '2026-12-11'), []);
     });
 
     test('two charges are not enough', () => {
-        assert.deepEqual(Core.detectRepeating([adobe('2026-10-14'), adobe('2026-11-14')], [], [], '2026-12-11'), []);
+        assert.deepEqual(Core.repeatingCharges([adobe('2026-10-14'), adobe('2026-11-14')], [], [], '2026-12-11'), []);
     });
 
     test('the amount must hold steady', () => {
         const rows = [adobe('2026-09-14', 1999), adobe('2026-10-14', 6000), adobe('2026-11-14', 1999)];
-        assert.deepEqual(Core.detectRepeating(rows, [], [], '2026-12-11'), []);
+        assert.deepEqual(Core.repeatingCharges(rows, [], [], '2026-12-11'), []);
     });
 
     test('a price rise starts the count again from the newest charges', () => {
         const rows = [adobe('2026-06-14', 999), adobe('2026-07-14', 999),
             adobe('2026-08-14'), adobe('2026-09-14'), adobe('2026-10-14'), adobe('2026-11-14')];
-        const found = Core.detectRepeating(rows, [], [], '2026-12-11');
+        const found = Core.repeatingCharges(rows, [], [], '2026-12-11');
         assert.deepEqual([found[0].cents, found[0].count], [1999, 4]);
     });
 
     test('one that stopped long ago is not offered', () => {
         const rows = [adobe('2026-01-14'), adobe('2026-02-14'), adobe('2026-03-14')];
-        assert.deepEqual(Core.detectRepeating(rows, [], [], '2026-12-11'), []);
+        assert.deepEqual(Core.repeatingCharges(rows, [], [], '2026-12-11'), []);
     });
 
     test('nor one already tracked, nor one dismissed', () => {
         const rows = [adobe('2026-09-14'), adobe('2026-10-14'), adobe('2026-11-14')];
-        assert.deepEqual(Core.detectRepeating(rows, [scheduled({ vendorKey: 'adobe' })], [], '2026-12-11'), []);
-        assert.deepEqual(Core.detectRepeating(rows, [], ['adobe'], '2026-12-11'), []);
+        assert.deepEqual(Core.repeatingCharges(rows, [scheduled({ vendorKey: 'adobe' })], [], '2026-12-11'), []);
+        assert.deepEqual(Core.repeatingCharges(rows, [], ['adobe'], '2026-12-11'), []);
     });
 
     test('a tracked payment that has ended no longer hides it', () => {
         const rows = [adobe('2026-09-14'), adobe('2026-10-14'), adobe('2026-11-14')];
-        assert.equal(Core.detectRepeating(rows, [scheduled({ vendorKey: 'adobe', end: '2026-06-01' })], [], '2026-12-11').length, 1);
+        assert.equal(Core.repeatingCharges(rows, [scheduled({ vendorKey: 'adobe', end: '2026-06-01' })], [], '2026-12-11').length, 1);
     });
 
     test('money back and deposits are never counted', () => {
         const rows = [adobe('2026-09-14'), adobe('2026-10-14'), Object.assign(adobe('2026-11-14'), { direction: 'in' })];
-        assert.deepEqual(Core.detectRepeating(rows, [], [], '2026-12-11'), []);
+        assert.deepEqual(Core.repeatingCharges(rows, [], [], '2026-12-11'), []);
     });
 
     test('accepting one makes a scheduled payment from it', () => {
         const rows = [adobe('2026-09-14'), adobe('2026-10-14'), adobe('2026-11-14')];
-        const [found] = Core.detectRepeating(rows, [], [], '2026-12-11');
-        assert.deepEqual(Core.fromSuggestion(found, '2026-12-11'), {
+        const [found] = Core.repeatingCharges(rows, [], [], '2026-12-11');
+        assert.deepEqual(Core.fromRepeatingCharge(found, '2026-12-11'), {
             payee: 'Adobe Inc.', cents: 1999, lineId: 'l-software', rule: { day: 14 },
             method: 'autopay', payLink: '', note: '', start: '2026-12-11', end: null,
         });
@@ -249,6 +254,14 @@ describe('yearly totals', () => {
             { lineId: 'l-software', cents: 11994 },
         ]);
         assert.equal(totals.total, 361994);
+    });
+
+    test('a skipped date doesn\'t count', () => {
+        const s = scheduled({ id: 'a' });
+        const marks = [{ id: 'a_2027-03-01', scheduledId: 'a', date: '2027-03-01', state: 'skipped', by: 'hand' }];
+        const totals = Core.yearlyTotals([s], { start: '2027-01-01', end: '2027-12-31' }, marks);
+        assert.equal(totals.total, 11 * 25000);
+        assert.equal(totals.byPayee[0].count, 11);
     });
 });
 

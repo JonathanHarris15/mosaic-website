@@ -48,7 +48,7 @@
     /** @typedef {{id: string, scheduledId: string, date: string, state: string, by: string, rowId?: string}} Mark */
     /** @typedef {{id: string, kind: string, direction: string, who: string, netCents: number, date: string, lineId: ?string}} Row */
     /** @typedef {'paid'|'skipped'|'upcoming'|'due'|'missed'} Status */
-    /** @typedef {{vendorKey: string, payee: string, cents: number, lineId: ?string, rule: Rule, every: 'month'|'year', count: number, lastDate: string}} Suggestion */
+    /** @typedef {{vendorKey: string, payee: string, cents: number, lineId: ?string, rule: Rule, every: 'month'|'year', count: number, lastDate: string}} RepeatingCharge */
 
     const METHODS = Object.freeze(['link', 'autopay', 'check']);
 
@@ -58,8 +58,11 @@
     const MATCH_SHARE = 0.10;
     const MATCH_CENTS = 500;
 
-    /** How far either side of today the Upcoming list looks. */
-    const UPCOMING_DAYS = 60;
+    /** How far back the Upcoming list keeps a missed or due date. */
+    const UPCOMING_BACK_DAYS = 60;
+    /** How far ahead it looks: enough for the next two of a monthly payment
+     * whatever day of the month today is (Dec 2 to Feb 1 is 61 days). */
+    const UPCOMING_AHEAD_DAYS = 62;
     /** A paid or skipped date stays on the Upcoming list this long. */
     const DONE_SHOWN_DAYS = 14;
 
@@ -192,7 +195,7 @@
 
     /**
      * What's due around today, in date order: missed and due dates from the
-     * last 60 days, everything in the next 60, and paid or skipped ones for
+     * last 60 days, everything in the next two months, and paid or skipped ones for
      * two weeks after their date.
      * @param {Scheduled[]} scheduled
      * @param {Mark[]} marks
@@ -206,7 +209,7 @@
         /** @type {Array<{scheduled: Scheduled, date: string, status: Status, mark: ?Mark}>} */
         const out = [];
         for (const s of scheduled) {
-            for (const date of occurrences(s, addDays(today, -UPCOMING_DAYS), addDays(today, UPCOMING_DAYS))) {
+            for (const date of occurrences(s, addDays(today, -UPCOMING_BACK_DAYS), addDays(today, UPCOMING_AHEAD_DAYS))) {
                 const mark = byId.get(markId(s.id, date)) || null;
                 const st = status(date, mark, today);
                 if ((st === 'paid' || st === 'skipped') && date < doneFrom) continue;
@@ -233,9 +236,9 @@
      * @param {Scheduled[]} scheduled
      * @param {string[]} dismissed vendor keys
      * @param {string} today
-     * @return {Suggestion[]} largest first
+     * @return {RepeatingCharge[]} largest first
      */
-    function detectRepeating(rows, scheduled, dismissed, today) {
+    function repeatingCharges(rows, scheduled, dismissed, today) {
         const skip = new Set(dismissed);
         for (const s of scheduled) if (!s.end || s.end >= today) skip.add(s.vendorKey);
 
@@ -249,7 +252,7 @@
             /** @type {Row[]} */ (byVendor.get(key)).push(row);
         }
 
-        /** @type {Suggestion[]} */
+        /** @type {RepeatingCharge[]} */
         const out = [];
         for (const [key, list] of byVendor) {
             if (list.length < REPEAT_MIN) continue;
@@ -284,11 +287,11 @@
 
     /**
      * The Scheduled payment accepting a suggestion makes: an autopay from today.
-     * @param {Suggestion} sug
+     * @param {RepeatingCharge} sug
      * @param {string} today
      * @return {Omit<Scheduled, 'id'|'vendorKey'>}
      */
-    function fromSuggestion(sug, today) {
+    function fromRepeatingCharge(sug, today) {
         return {
             payee: sug.payee, cents: sug.cents, lineId: /** @type {string} */ (sug.lineId), rule: sug.rule,
             method: 'autopay', payLink: '', note: '', start: today, end: null,
@@ -299,20 +302,22 @@
 
     /**
      * What the church pays in a stretch (a financial year), by payee and by
-     * line, largest first. Every date counts, paid or not: it is what the
-     * church has committed to.
+     * line, largest first. Every date counts, paid or still to come, except
+     * one marked skipped: that money isn't going out.
      * @param {Scheduled[]} scheduled
      * @param {{start: string, end: string}} range
+     * @param {Mark[]} [marks]
      * @return {{byPayee: Array<{vendorKey: string, payee: string, cents: number, count: number}>, byLine: Array<{lineId: string, cents: number}>, total: number}}
      */
-    function yearlyTotals(scheduled, range) {
+    function yearlyTotals(scheduled, range, marks) {
+        const skipped = new Set((marks || []).filter((m) => m.state === 'skipped').map((m) => m.id));
         /** @type {Map<string, {vendorKey: string, payee: string, cents: number, count: number}>} */
         const payees = new Map();
         /** @type {Map<string, number>} */
         const lines = new Map();
         let total = 0;
         for (const s of scheduled) {
-            const n = occurrences(s, range.start, range.end).length;
+            const n = occurrences(s, range.start, range.end).filter((d) => !skipped.has(markId(s.id, d))).length;
             if (!n) continue;
             const cents = n * s.cents;
             const key = s.vendorKey || s.payee;
@@ -383,8 +388,8 @@
         matchMarks,
         status,
         upcoming,
-        detectRepeating,
-        fromSuggestion,
+        repeatingCharges,
+        fromRepeatingCharge,
         yearlyTotals,
         scheduledErrors,
         errorWords,

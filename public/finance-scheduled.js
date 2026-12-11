@@ -131,7 +131,7 @@
                 <div class="budget-sechead"><h2 class="m-section__title">Scheduled payments</h2><span class="funds-asof">Today, ${shortDate(s.day, true)}</span></div>
                 ${notice}
                 <div class="budget-layout">
-                    <div class="budget-list">${upcomingList()}${canEdit ? suggestionList() : ''}${allList()}</div>
+                    <div class="budget-list">${upcomingList()}${canEdit ? repeatingList() : ''}${allList()}</div>
                     <aside class="budget-side" aria-label="Scheduled payments">${side()}</aside>
                 </div></section>`;
         }
@@ -167,7 +167,9 @@
                     // Paying ahead is found in QuickBooks like any other; a
                     // date still to come only needs skipping, say on a furlough.
                     acts = (o.status === 'upcoming' ? '' : markBtn('paid', 'Mark paid')) + markBtn('skipped', 'Skip');
-                } else if (canEdit && o.mark) {
+                } else if (canEdit && o.mark && o.mark.by === 'hand') {
+                    // A QuickBooks match is the charge itself; undoing it would
+                    // only be matched again by the next sync.
                     acts = `<button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="unmark" data-mark="${esc(o.mark.id)}" aria-label="Undo ${o.status}" title="Undo">${icon('undo')}</button>`;
                 }
                 // A row with a Pay button or two marks takes a line of its own on a phone.
@@ -179,11 +181,11 @@
                     <span class="budget-amt">${money(x.cents)}</span>
                     <span class="sched-acts">${pay}${acts}</span></div>`;
             }).join('');
-            return `<div><h3 class="funds-subhead">Coming up</h3><div class="m-card-list">${rows || '<div class="budget-none">Nothing due in the next 60 days.</div>'}</div></div>`;
+            return `<div><h3 class="funds-subhead">Coming up</h3><div class="m-card-list">${rows || '<div class="budget-none">Nothing due in the next two months.</div>'}</div></div>`;
         }
 
-        function suggestionList() {
-            const found = Core.detectRepeating(data().spending, data().scheduled, data().dismissed, s.day);
+        function repeatingList() {
+            const found = Core.repeatingCharges(data().spending, data().scheduled, data().dismissed, s.day);
             if (!found.length) return '';
             const cards = found.map((/** @type {*} */ g) => `<div class="sched-suggest">
                 ${icon('autorenew')}
@@ -200,7 +202,7 @@
             const shown = s.showEnded ? data().scheduled : live();
             const ended = data().scheduled.length - live().length;
             const rows = shown.map((x) => {
-                const yearly = Core.yearlyTotals([x], range).total;
+                const yearly = Core.yearlyTotals([x], range, data().marks).total;
                 const picked = s.side && s.side.kind === 'edit' && s.side.id === x.id;
                 const act = canEdit ? ` role="button" tabindex="0" data-act="pick" data-id="${x.id}" aria-pressed="${picked}"` : '';
                 const over = x.end && x.end < s.day;
@@ -230,7 +232,7 @@
         function totalsCard() {
             const year = fyYear();
             const range = Budget.fyRange(year, data().startMonth);
-            const t = Core.yearlyTotals(data().scheduled, range);
+            const t = Core.yearlyTotals(data().scheduled, range, data().marks);
             const payees = t.byPayee.map((/** @type {*} */ p) => `<li><span>${esc(p.payee)} <span class="sched-times">×${p.count}</span></span><b>${Budget.formatMoney(p.cents)}</b></li>`).join('');
             const lines = t.byLine.map((/** @type {*} */ l) => `<li><span>${esc(lineName(l.lineId))}</span><b>${Budget.formatMoney(l.cents)}</b></li>`).join('');
             return `<div class="m-card budget-panel sched-totals">
@@ -238,7 +240,7 @@
                 <div class="sched-total"><span>Committed this year</span><b>${Budget.formatMoney(t.total)}</b></div>
                 ${payees ? `<div class="m-field"><span class="m-label">By payee</span><ul class="sched-sums">${payees}</ul></div>
                 <div class="m-field"><span class="m-label">By budget line</span><ul class="sched-sums">${lines}</ul></div>` : '<p class="budget-hint">Nothing scheduled this year yet.</p>'}
-                <p class="budget-hint">Every date in the year counts, paid or not.</p></div>`;
+                <p class="budget-hint">Every date in the year counts, paid or still to come. Skipped ones don't.</p></div>`;
         }
 
         /** @param {(k: string, t: string) => string} head */
@@ -304,7 +306,7 @@
         }
 
         /** @param {string} key */
-        const suggestion = (key) => Core.detectRepeating(data().spending, data().scheduled, data().dismissed, s.day)
+        const suggestion = (key) => Core.repeatingCharges(data().spending, data().scheduled, data().dismissed, s.day)
             .find((/** @type {*} */ g) => g.vendorKey === key);
 
         root.addEventListener('click', (/** @type {*} */ e) => {
@@ -331,7 +333,7 @@
                 case 'track': {
                     const g = suggestion(el.dataset.key);
                     if (!g) break;
-                    const made = Core.fromSuggestion(g, s.day);
+                    const made = Core.fromRepeatingCharge(g, s.day);
                     // With no line (its charges still need a look), the form opens to pick one.
                     if (!made.lineId) { s.side = { kind: 'new', prefill: made }; break; }
                     run(async () => {
