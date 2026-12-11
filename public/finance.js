@@ -24,7 +24,8 @@ function financePage() {
         tab: '',
         seesLiveTotals: false,
         editsBudget: false,
-        budgetMounted: false,
+        /** @type {Record<string, boolean>} tab id → drawn once */
+        mounted: {},
 
         get inShell() {
             return new URLSearchParams(location.search).get('shell') === 'mobile';
@@ -48,27 +49,30 @@ function financePage() {
         },
 
         // A tab built by its own ticket draws itself into its panel the
-        // first time it opens. Budget (MOS-24) and its Funds (MOS-25): the
+        // first time it opens. Budget (MOS-24) and Funds (MOS-25): the
         // treasurer edits through the collections, an elder reads through
         // financeTotals.
         mountTab() {
-            if (this.tab !== 'budget' || this.budgetMounted) return;
-            const self = /** @type {any} */ (this);
             const w = /** @type {any} */ (window);
+            /** @type {Record<string, [string, *]>} */
+            const built = {
+                budget: ['finance-budget-panel', w.FinanceBudgetTab],
+                funds: ['finance-funds-panel', w.FinanceFundsSection],
+            };
+            const tab = this.tab;
+            if (!built[tab] || this.mounted[tab]) return;
+            const self = /** @type {any} */ (this);
             self.$nextTick(() => {
-                const el = document.getElementById('finance-budget-panel');
-                if (!el || this.budgetMounted) return;
-                this.budgetMounted = true;
-                const opts = {
+                const [panelId, view] = built[tab];
+                const el = document.getElementById(panelId);
+                if (!el || this.mounted[tab]) return;
+                this.mounted[tab] = true;
+                view.mount(el, {
                     db: w.firebase.firestore(),
                     functions: w.firebase.app().functions('us-central1'),
                     canEdit: this.editsBudget,
                     uid: auth.currentUser && auth.currentUser.uid,
-                };
-                // Funds (MOS-25) sit above the budget lines: same two doors.
-                const funds = document.getElementById('finance-funds-panel');
-                if (funds) w.FinanceFundsSection.mount(funds, opts);
-                w.FinanceBudgetTab.mount(el, opts);
+                });
             });
         },
 

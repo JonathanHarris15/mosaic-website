@@ -1,7 +1,7 @@
 const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert');
 
-// MOS-25 — the Funds section's writes against a real Firestore. The rules are a
+// MOS-25 — the Funds tab's writes against a real Firestore. The rules are a
 // separate test (finance-funds-rules.test.js); here they're off, so this pins
 // what the store itself refuses and what it writes. Names and amounts invented.
 

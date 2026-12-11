@@ -1,4 +1,4 @@
-// Funds Store — the Funds section's reads and writes (MOS-25).
+// Funds Store — the Funds tab's reads and writes (MOS-25).
 //
 // finance_funds/{id}               name, startingBalanceCents, startDate, closed
 // finance_transfers/{id}           from, to, cents, date, note, repeatingId, enteredBy, enteredAt

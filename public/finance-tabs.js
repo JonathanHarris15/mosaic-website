@@ -1,9 +1,10 @@
-// Finance page tabs — which of the five an account gets (MOS-23, ADR 0087).
+// Finance page tabs — which of the six an account gets (MOS-23, ADR 0087).
 //
 // Ledger, Givers and Statements show names and amounts, so they need
 // finance.full, the same key the rules ask for. Budget shows lines and sums,
 // never a name: finance.full edits it, finance.reports reads it through the
-// financeTotals function (MOS-24). Reports is open to any finance key: an
+// financeTotals function (MOS-24). Funds is the same: balances, never a name
+// (MOS-25). Reports is open to any finance key: an
 // elder sees live totals there, a member the published report, and which one
 // is decided by a Cloud Function, never by this list.
 //
@@ -22,6 +23,7 @@
     const TABS = Object.freeze([
         {id: 'ledger', label: 'Ledger', symbol: 'receipt_long', needs: 'full'},
         {id: 'budget', label: 'Budget', symbol: 'account_tree', needs: 'reports'},
+        {id: 'funds', label: 'Funds', symbol: 'savings', needs: 'reports'},
         {id: 'givers', label: 'Givers', symbol: 'volunteer_activism', needs: 'full'},
         {id: 'statements', label: 'Statements', symbol: 'description', needs: 'full'},
         {id: 'reports', label: 'Reports', symbol: 'monitoring', needs: 'any'},

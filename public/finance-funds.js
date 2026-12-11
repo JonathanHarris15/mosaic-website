@@ -1,9 +1,9 @@
-// The Funds section of the Budget tab (MOS-25).
+// The Funds tab of the Finance page (MOS-25).
 //
-// Funds are envelopes inside the one bank account. This section lists each
+// Funds are envelopes inside the one bank account. This tab lists each
 // fund's balance today, General first; the bank balance it is worked out
 // from; repeating transfers; and recent transfers. A side card, the same
-// pattern as the budget lines below it, does one thing at a time: move money,
+// pattern as the Budget tab's lines, does one thing at a time: move money,
 // start a repeating transfer, make a fund, change one, or type the bank balance.
 //
 // Two audiences, two doors (ADR 0087):

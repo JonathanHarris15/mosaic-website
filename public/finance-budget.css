@@ -109,7 +109,7 @@
     .budget-num { flex-basis: 38px; }
 }
 
-/* Funds (MOS-25): the section above the budget lines. Same rows, side card and
+/* Funds (MOS-25): its own tab, drawn like the Budget tab. Same rows, side card and
    ruled head as the lines; these are the few pieces only Funds has. */
 .funds { margin-bottom: var(--space-lg); }
 .funds-asof { font-size: 13px; color: var(--on-surface-variant); }
