@@ -4507,3 +4507,22 @@ exports.financeTotals = onCall(
       }
     },
 );
+
+// MOS-25. Each morning, write the repeating transfers between Funds that
+// fell due (finance_transfer_schedules → finance_transfers). Ids are
+// scheduleId_date, so a second run writes nothing new.
+const {writeDueTransfers} = require("./fund-transfers");
+
+exports.writeRepeatingTransfers = onSchedule(
+    {
+      schedule: "every day 05:00",
+      timeZone: pr.CHURCH_TIMEZONE,
+      region: "us-central1",
+    },
+    async () => {
+      const db = admin.firestore();
+      const today = pr.churchDateParts(new Date()).date;
+      const n = await writeDueTransfers(db, today);
+      if (n) log(`writeRepeatingTransfers: wrote ${n} transfer(s).`);
+    },
+);
