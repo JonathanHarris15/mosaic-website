@@ -7,6 +7,7 @@
 /** @type {readonly string[]} */
 const ALLOWLIST_SORTED = [
     'access-diff.js',
+    'backfill-finance-keys.js',
     'backfill-involvement-series.js',
     'backfill-name-parts.js',
     'backfill-occurrence-visibility.js',
