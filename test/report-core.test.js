@@ -80,8 +80,8 @@ test('where things stand: net, money set aside from General, cash in bank by fun
     const m = Report.build(books(Q3));
     assert.deepEqual(m.net, { period: 473000, ytd: 2093000 });
     // In from General less back to General; fund to fund is neither.
-    assert.deepEqual(m.savings.period, { actual: 250000, planned: 300000, difference: -50000 });
-    assert.deepEqual(m.savings.ytd, { actual: 850000, planned: 900000, difference: -50000 });
+    assert.deepEqual(m.setAside.period, { actual: 250000, planned: 300000, difference: -50000 });
+    assert.deepEqual(m.setAside.ytd, { actual: 850000, planned: 900000, difference: -50000 });
     assert.deepEqual(m.cash, {
         asOf: '2026-09-30',
         bank: { cents: 9000000, asOf: '2026-09-28' },
@@ -170,11 +170,14 @@ test('changed: a published copy against the live model, ignoring the day it was 
     assert.equal(Report.changed(before, Report.build(more)), true);
 });
 
-test('quarter, month and year ranges for the picker', () => {
-    assert.deepEqual(Report.quarterOf(2027, 2, 1), { start: '2027-04-01', end: '2027-06-30' });
+test('month ranges for the picker, and what kind a range is', () => {
     assert.deepEqual(Report.monthOf(2026, 2), { start: '2026-02-01', end: '2026-02-28' });
     assert.deepEqual(Report.isRange({ start: '2026-01-01', end: '2026-01-01' }), true);
     assert.deepEqual(Report.isRange({ start: '2026-01-02', end: '2026-01-01' }), false);
+    assert.equal(Report.rangeKind({ start: '2026-07-01', end: '2026-09-30' }, 1), 'quarter');
+    assert.equal(Report.rangeKind({ start: '2026-07-01', end: '2027-06-30' }, 7), 'year');
+    assert.equal(Report.rangeKind({ start: '2026-02-01', end: '2026-02-28' }, 1), 'month');
+    assert.equal(Report.rangeKind({ start: '2026-02-01', end: '2026-02-27' }, 1), 'custom');
 });
 
 test('the report opens on the last quarter that has ended', () => {
@@ -182,4 +185,29 @@ test('the report opens on the last quarter that has ended', () => {
     assert.deepEqual(Report.lastQuarter('2026-09-30', 1), { start: '2026-07-01', end: '2026-09-30' });
     assert.deepEqual(Report.lastQuarter('2026-02-10', 1), { start: '2025-10-01', end: '2025-12-31' });
     assert.deepEqual(Report.lastQuarter('2026-08-10', 7), { start: '2026-04-01', end: '2026-06-30' });
+});
+
+test('the model says what kind of range it is and how far spending was posted', () => {
+    const m = Report.build(books(Q3, { postedThrough: '2026-10-28' }));
+    assert.equal(m.kind, 'quarter');
+    assert.equal(m.postedThrough, '2026-10-28');
+});
+
+test('a line only registrations reach hands its plan to the Registrations row', () => {
+    const budgets = { 2026: Object.assign({}, BUDGET_2026, { amounts: Object.assign({}, BUDGET_2026.amounts, { l6500: 120000 }) }) };
+    const m = Report.build(books(Q3, { budgets }));
+    assert.equal(row(m.revenue.rows, 6500), null);
+    const reg = m.revenue.rows[m.revenue.rows.length - 1];
+    assert.deepEqual(reg.period, { actual: 35000, planned: 30000, difference: 5000 });
+    assert.deepEqual(reg.ytd, { actual: 35000, planned: 90000, difference: -55000 });
+    assert.equal(m.revenue.total.period.planned, 2380000);
+});
+
+test('changed ignores key order, the prepared day, and the day cash was read on', () => {
+    const a = Report.build(books({ start: '2026-10-01', end: '2026-12-31' }, { today: '2026-10-20' }));
+    const b = Report.build(books({ start: '2026-10-01', end: '2026-12-31' }, { today: '2026-10-21' }));
+    assert.notEqual(a.cash.asOf, b.cash.asOf);
+    assert.equal(Report.changed(a, b), false);
+    const reordered = Object.fromEntries(Object.entries(a).reverse());
+    assert.equal(Report.changed(/** @type {*} */ (reordered), b), false);
 });

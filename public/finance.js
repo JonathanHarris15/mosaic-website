@@ -2,7 +2,7 @@
 // what will live there until its own ticket builds it.
 
 // What each tab will hold until its ticket builds it, keyed by tab id.
-/** @type {Readonly<Record<string, string | {live: string, published: string}>>} */
+/** @type {Readonly<Record<string, string>>} */
 const FINANCE_TAB_LINES = Object.freeze({
     statements: 'Year-end giving statements will be made here, ready to download.',
 });
@@ -47,10 +47,7 @@ function financePage() {
 
         get current() {
             const tab = this.tabs.find((t) => t.id === this.tab) || {symbol: '', id: ''};
-            const said = FINANCE_TAB_LINES[tab.id] || '';
-            const line = typeof said === 'string' ? said
-                : (this.seesLiveTotals ? said.live : said.published);
-            return {symbol: tab.symbol, line};
+            return {symbol: tab.symbol, line: FINANCE_TAB_LINES[tab.id] || ''};
         },
 
         /** @param {string} id */

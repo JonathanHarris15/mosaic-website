@@ -33,3 +33,6 @@
     .qb-card { padding: 16px; }
 }
 .qb-failed .m-row__sub, .qb-failed .m-row__title { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* MOS-33. The church name for report headings. */
+.settings-hint { font-size: 13px; color: var(--on-surface-variant); }

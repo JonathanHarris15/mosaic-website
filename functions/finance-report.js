@@ -92,6 +92,7 @@ async function loadBooks(db) {
   for (const d of budgets.docs) byYear[Number(d.id)] = d.data();
   return {
     startMonth: Number.isInteger(s.fyStartMonth) ? s.fyStartMonth : 1,
+    churchName: typeof s.churchName === "string" ? s.churchName.trim() : "",
     years: Object.keys(byYear).map(Number).sort((a, b) => a - b),
     postedThrough: (qb.exists && qb.data().postedThrough) || null,
     lines: docs(lines).map((l) => ({
@@ -150,7 +151,8 @@ function current(all) {
  *   range: the last quarter that has ended
  * @param {string} [today] YYYY-MM-DD, injected in tests
  * @param {Date} [now] injected in tests
- * @return {Promise<*>} build: {model, startMonth, years, postedThrough,
+ * @return {Promise<*>} build: {model, startMonth, churchName, years,
+ *   postedThrough,
  *   published: ?{id, publishedAt, changed}}; publish: {id, label,
  *   publishedAt}
  */
@@ -177,7 +179,7 @@ async function financeReport(db, authCtx, data, today, now) {
   const model = Report.build(Object.assign({}, books, {range, today: day}));
   const sameRange = docs(publishedSnap).filter((p) =>
     p.range && p.range.start === range.start && p.range.end === range.end);
-  const live = current(sameRange)[0] || null;
+  const standing = current(sameRange)[0] || null;
 
   if (action === "publish") {
     const at = (now || new Date()).toISOString();
@@ -189,7 +191,7 @@ async function financeReport(db, authCtx, data, today, now) {
       }
     }
     batch.set(ref, {
-      range, label: model.label, model,
+      range, label: model.label, model, churchName: books.churchName,
       publishedBy: authCtx.uid, publishedAt: at, superseded: false,
     });
     await batch.commit();
@@ -199,12 +201,13 @@ async function financeReport(db, authCtx, data, today, now) {
   return {
     model,
     startMonth: books.startMonth,
+    churchName: books.churchName,
     years: books.years,
     postedThrough: books.postedThrough,
-    published: live ? {
-      id: live.id,
-      publishedAt: live.publishedAt,
-      changed: Report.changed(live.model, model),
+    published: standing ? {
+      id: standing.id,
+      publishedAt: standing.publishedAt,
+      changed: Report.changed(standing.model, model),
     } : null,
   };
 }
@@ -241,6 +244,7 @@ async function publishedReports(db, authCtx, data) {
       label: pick.label,
       range: pick.range,
       publishedAt: pick.publishedAt,
+      churchName: pick.churchName || "",
       superseded: pick.superseded === true,
       model: staff ? pick.model : Report.memberView(pick.model),
     } : null,

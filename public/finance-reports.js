@@ -27,8 +27,6 @@
     const Report = /** @type {*} */ (global).ReportCore;
     const Funds = /** @type {*} */ (global).FundsCore;
 
-    /** The church the report is printed for. One church today (ADR 0088 makes it many later). */
-    const CHURCH_NAME = 'Mosaic Church';
     const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     /** @param {*} s @return {string} */
@@ -39,18 +37,20 @@
     }
     const icon = (/** @type {string} */ name) => `<span class="material-symbols-outlined" aria-hidden="true">${name}</span>`;
 
-    /** @param {string} iso @param {boolean} [year] */
-    function day(iso, year) {
+    /** @param {string} iso @param {{withYear?: boolean}} [o] */
+    function day(iso, o) {
         const [y, m, d] = iso.split('-').map(Number);
-        return year === false ? `${Budget.MONTH_NAMES[m - 1]} ${d}` : `${Budget.MONTH_NAMES[m - 1]} ${d}, ${y}`;
+        return o && o.withYear === false ? `${Budget.MONTH_NAMES[m - 1]} ${d}` : `${Budget.MONTH_NAMES[m - 1]} ${d}, ${y}`;
     }
+    /** The church's own day a moment fell on. @param {string} stamp ISO time */
+    const churchDay = (stamp) => Funds.churchToday(new Date(stamp));
     /** @param {string} iso */
     const shortDay = (iso) => { const [y, m, d] = iso.split('-').map(Number); return `${SHORT[m - 1]} ${d}, ${y}`; };
 
     /** @param {{start: string, end: string}} r */
     function rangeWords(r) {
         const sameYear = r.start.slice(0, 4) === r.end.slice(0, 4);
-        return `${day(r.start, !sameYear ? undefined : false)} – ${day(r.end)}`;
+        return `${day(r.start, { withYear: !sameYear })} – ${day(r.end)}`;
     }
 
     /** @param {?number} cents */
@@ -59,7 +59,7 @@
     /**
      * A difference in plain words. Revenue: more than planned is good (+).
      * Expenses: say over or under.
-     * @param {?number} d actual less planned @param {'revenue'|'expenses'|'savings'} side
+     * @param {?number} d actual less planned @param {'revenue'|'expenses'} side
      */
     function diff(d, side) {
         if (d == null) return '<span class="report-quiet">—</span>';
@@ -104,7 +104,7 @@
             try {
                 s.reply = await call('financeReport', range ? { range } : {});
                 s.shown = s.reply.model;
-                s.pick = kindOf(s.shown.range);
+                s.pick = s.shown.kind;
                 s.error = null;
             } catch (err) {
                 s.error = /** @type {*} */ (err).message || 'The report couldn\'t be loaded.';
@@ -124,25 +124,13 @@
                 s.shown = r.report && r.report.model;
                 s.error = null;
             } catch (err) {
-                s.error = 'The reports couldn\'t be loaded.';
+                s.error = /** @type {*} */ (err).message || 'The reports couldn\'t be loaded.';
             }
             s.loading = false;
             draw();
         }
 
         const startMonth = () => (s.reply && s.reply.startMonth) || 1;
-
-        /** @param {{start: string, end: string}} r */
-        function kindOf(r) {
-            const p = Budget.periodOf(r.start, startMonth());
-            const fy = Budget.fyRange(p.year, startMonth());
-            if (fy.start === r.start && fy.end === r.end) return 'year';
-            const q = Budget.quarterRange(p.year, p.quarter, startMonth());
-            if (q.start === r.start && q.end === r.end) return 'quarter';
-            const [y, m] = r.start.split('-').map(Number);
-            const mo = Report.monthOf(y, m);
-            return mo.start === r.start && mo.end === r.end ? 'month' : 'custom';
-        }
 
         /** The financial year the shown range falls in. */
         const shownYear = () => Budget.periodOf(s.shown.range.start, startMonth()).year;
@@ -211,7 +199,7 @@
                 <span class="report-fill"></span>
                 ${detail}
                 <button type="button" class="m-btn m-btn--secondary" data-act="print">${icon('print')}Print / PDF</button>
-                ${canPublish ? `<button type="button" class="m-btn m-btn--primary" data-act="publish"${s.busy ? ' disabled' : ''}>${icon('publish')}Publish ${esc(s.shown.label.replace(/^FY\d+ /, ''))}${s.reply.published ? ' again' : ''}</button>` : ''}
+                ${canPublish ? `<button type="button" class="m-btn m-btn--primary" data-act="publish"${s.busy ? ' disabled' : ''}>${icon('publish')}Publish ${esc(s.shown.kind === 'quarter' ? 'Q' + Budget.periodOf(s.shown.range.start, startMonth()).quarter : s.shown.label)}${s.reply.published ? ' again' : ''}</button>` : ''}
             </div>
             ${s.confirmPublish ? confirmBox() : ''}`;
         }
@@ -234,8 +222,8 @@
             if (r.postedThrough) bits.push(`${icon('event_available')}<span>Spending posted through ${shortDay(r.postedThrough)}</span>`);
             if (r.published) {
                 bits.push(r.published.changed
-                    ? `<span class="report-changed">${icon('update')}Published ${shortDay(r.published.publishedAt.slice(0, 10))}. The figures have changed since; publish again to update what members see.</span>`
-                    : `${icon('check_circle')}<span>Published to members ${shortDay(r.published.publishedAt.slice(0, 10))}</span>`);
+                    ? `<span class="report-changed">${icon('update')}Published ${shortDay(churchDay(r.published.publishedAt))}. The figures have changed since; publish again to update what members see.</span>`
+                    : `${icon('check_circle')}<span>Published to members ${shortDay(churchDay(r.published.publishedAt))}</span>`);
             } else if (canPublish) {
                 bits.push(`${icon('visibility_off')}<span>Not published to members</span>`);
             }
@@ -252,22 +240,24 @@
 
         /** @param {*} m the model */
         function paper(m) {
-            const prepared = live ? m.preparedOn : (s.reply.publishedAt || '').slice(0, 10);
+            const prepared = live ? m.preparedOn : churchDay(s.reply.publishedAt);
+            const span = m.kind === 'quarter' ? 'quarter' : 'period';
+            const church = s.reply.churchName ? `${s.reply.churchName} · ` : '';
             const head = (/** @type {string} */ planned) => `<thead>
-                <tr><th colspan="2"></th><th class="report-grp" colspan="3">${m.label.includes('Q') ? 'This quarter' : 'This period'}</th><th class="report-grp report-divl" colspan="3">Year to date</th></tr>
+                <tr><th colspan="2"></th><th class="report-grp" colspan="3">This ${span}</th><th class="report-grp report-divl" colspan="3">Year to date</th></tr>
                 <tr><th class="report-code">Line</th><th></th><th>Actual</th><th>${planned}</th><th>Difference</th><th class="report-divl">Actual</th><th>${planned}</th><th>Difference</th></tr></thead>`;
             const rows = (/** @type {Array<*>} */ list, /** @type {'revenue'|'expenses'} */ side) => list.map((r) => line(r, side)).join('');
             const tot = (/** @type {string} */ name, /** @type {*} */ t, /** @type {'revenue'|'expenses'} */ side) => `<tr class="report-total"><td></td><td>${name}</td>
                 <td>${money(t.period.actual)}</td><td>${money(t.period.planned)}</td><td>${diff(t.period.difference, side)}</td>
                 <td class="report-divl">${money(t.ytd.actual)}</td><td>${money(t.ytd.planned)}</td><td>${diff(t.ytd.difference, side)}</td></tr>`;
             const cash = m.cash;
-            const savings = m.savings;
+            const setAside = m.setAside;
             const funds = cash.funds.filter((/** @type {*} */ f) => f.id !== Funds.GENERAL)
                 .concat(cash.funds.filter((/** @type {*} */ f) => f.id === Funds.GENERAL));
             return `<article class="report-paper" aria-label="${esc(m.label)} budget report">
                 <header class="report-head">
-                    <h2>${esc(CHURCH_NAME)} · ${esc(m.label.replace(/^FY(\d+)/, 'FY $1'))} Budget Report</h2>
-                    <p>${rangeWords(m.range)} · ${live ? 'prepared' : 'published'} ${day(prepared)}</p>
+                    <h2>${esc(church)}${esc(m.label)} Budget Report</h2>
+                    <p>${rangeWords(m.range)} · ${live ? 'prepared' : 'published'} ${day(prepared)}${m.postedThrough ? ` · spending posted through ${day(m.postedThrough)}` : ''}</p>
                 </header>
                 <h3>Revenue</h3>
                 <div class="report-scroll"><table class="report-table">${head('Planned')}<tbody>${rows(m.revenue.rows, 'revenue')}${tot('Total revenue', m.revenue.total, 'revenue')}</tbody></table></div>
@@ -275,9 +265,9 @@
                 <div class="report-scroll"><table class="report-table">${head('Budget')}<tbody>${rows(m.expenses.rows, 'expenses')}${tot('Total expenses', m.expenses.total, 'expenses')}</tbody></table></div>
                 <h3>Where things stand</h3>
                 <div class="report-cards">
-                    <div class="report-card"><span>Net ${m.label.includes('Q') ? 'this quarter' : 'this period'}</span><b class="${m.net.period < 0 ? 'report-bad' : ''}">${signed(m.net.period)}</b><small>Revenue less expenses</small></div>
+                    <div class="report-card"><span>Net this ${span}</span><b class="${m.net.period < 0 ? 'report-bad' : ''}">${signed(m.net.period)}</b><small>Revenue less expenses</small></div>
                     <div class="report-card"><span>Net year to date</span><b class="${m.net.ytd < 0 ? 'report-bad' : ''}">${signed(m.net.ytd)}</b><small>Revenue less expenses</small></div>
-                    <div class="report-card"><span>Set aside from General</span><b>${money(savings.period.actual)}</b><small>${savings.period.planned ? `Savings target ${money(savings.period.planned)} · ` : ''}${money(savings.ytd.actual)} year to date</small></div>
+                    <div class="report-card"><span>Set aside from General</span><b>${money(setAside.period.actual)}</b><small>${setAside.period.planned ? `Savings target ${money(setAside.period.planned)} · ` : ''}${money(setAside.ytd.actual)} year to date</small></div>
                     <div class="report-card"><span>Cash in bank</span><b>${cash.bank ? money(cash.bank.cents) : 'Not known'}</b><small>${cash.bank ? 'As of ' + shortDay(cash.bank.asOf) : 'No bank balance typed in yet'}</small></div>
                 </div>
                 <table class="report-table report-funds"><thead><tr><th>Of the cash in bank</th><th>Balance</th></tr></thead><tbody>

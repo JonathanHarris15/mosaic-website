@@ -272,7 +272,7 @@ async function seedBooks(db) {
     const bank = {cents: 4862517, asOf: '2026-12-08', enteredBy: 'seed-finance-treasurer', enteredAt: 2};
     await db.collection('finance_bank_balances').doc('seed-b1').set({cents: 4710000, asOf: '2026-11-30', enteredBy: 'seed-finance-treasurer', enteredAt: 1});
     await db.collection('finance_bank_balances').doc('seed-b2').set(bank);
-    await db.collection('finance_settings').doc('main').set({fyStartMonth: 1}, {merge: true});
+    await db.collection('finance_settings').doc('main').set({fyStartMonth: 1, churchName: 'Harbor Hill Church'}, {merge: true});
     await seedHistory(db);
 }
 

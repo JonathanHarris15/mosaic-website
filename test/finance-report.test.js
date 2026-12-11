@@ -30,7 +30,7 @@ function church() {
         'users/elder': account(['finance.reports', 'finance.member_report']),
         'users/member': account(['finance.member_report']),
         'users/viewer': account([]),
-        'finance_settings/main': {fyStartMonth: 1},
+        'finance_settings/main': {fyStartMonth: 1, churchName: 'Harbor Hill Church'},
         'finance_settings/quickbooks': {state: 'connected', postedThrough: '2026-10-28'},
         'finance_budgets/2026': Books.BUDGET_2026,
     };
@@ -67,6 +67,8 @@ test('Live totals: finance.reports and up, never a member', async () => {
     assert.equal(reply.startMonth, 1);
     assert.deepEqual(reply.years, [2026]);
     assert.equal(reply.postedThrough, '2026-10-28');
+    assert.equal(reply.model.postedThrough, '2026-10-28', 'printed on the report too');
+    assert.equal(reply.churchName, 'Harbor Hill Church');
     assert.equal(reply.published, null);
 });
 
@@ -100,6 +102,8 @@ test('only the treasurer publishes, and members then read it', async () => {
     const read = await published(db, 'member');
     assert.deepEqual(read.reports.map((/** @type {*} */ r) => r.label), ['FY2026 Q3']);
     assert.equal(read.report.id, done.id);
+    assert.equal(read.report.churchName, 'Harbor Hill Church');
+    assert.equal(read.report.model.postedThrough, '2026-10-28', 'frozen with the copy');
     assert.equal(read.report.model.expenses.total.period.actual, 1997000);
 });
 
