@@ -43,17 +43,17 @@ test('Finance is a drawer destination, so its page wears the hamburger', () => {
     assert.equal(DashboardNav.classifyPage('finance.html').mode, 'drawer');
 });
 
-test('five tabs in order; Budget opens to finance.reports, Reports to any key', () => {
+test('six tabs in order; Budget opens to finance.reports, Reports to any key, Settings to finance.full', () => {
     assert.deepEqual(FinanceTabs.TABS.map((t) => t.id),
-        ['ledger', 'budget', 'givers', 'statements', 'reports']);
+        ['ledger', 'budget', 'givers', 'statements', 'reports', 'settings']);
     assert.deepEqual(FinanceTabs.TABS.map((t) => t.needs),
-        ['full', 'reports', 'full', 'full', 'any']);
+        ['full', 'reports', 'full', 'full', 'any', 'full']);
 });
 
 test('the treasurer and a super admin get every tab', () => {
     for (const account of [treasurer(), saved('super_admin')]) {
         assert.deepEqual(FinanceTabs.tabsFor(account).map((t) => t.id),
-            ['ledger', 'budget', 'givers', 'statements', 'reports']);
+            ['ledger', 'budget', 'givers', 'statements', 'reports', 'settings']);
     }
 });
 
@@ -82,6 +82,7 @@ test('the opening tab is the one in the address when allowed, else the first', (
     assert.equal(FinanceTabs.openingTab(treasurer(), ''), 'ledger');
     assert.equal(FinanceTabs.openingTab(saved('member'), '#ledger'), 'reports');
     assert.equal(FinanceTabs.openingTab(saved('member'), '#nonsense'), 'reports');
+    assert.equal(FinanceTabs.openingTab(saved('elder'), '#settings'), 'budget', 'Settings is the treasurer\'s (MOS-28)');
     assert.equal(FinanceTabs.openingTab(saved('viewer'), '#reports'), null);
 });
 

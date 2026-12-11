@@ -25,6 +25,16 @@ function financePage() {
         seesLiveTotals: false,
         editsBudget: false,
         budgetMounted: false,
+        settingsMounted: false,
+        /** "Spending posted through" from the QuickBooks sync (MOS-28), YYYY-MM-DD. */
+        postedThrough: '',
+
+        get postedThroughWords() {
+            if (!this.postedThrough) return '';
+            const [y, m, d] = this.postedThrough.split('-').map(Number);
+            const Budget = /** @type {any} */ (window).BudgetCore;
+            return `${Budget.MONTH_NAMES[m - 1].slice(0, 3)} ${d}, ${y}`;
+        },
 
         get inShell() {
             return new URLSearchParams(location.search).get('shell') === 'mobile';
@@ -51,9 +61,22 @@ function financePage() {
         // first time it opens. Budget (MOS-24): the treasurer edits through
         // the collections, an elder reads through financeTotals.
         mountTab() {
-            if (this.tab !== 'budget' || this.budgetMounted) return;
             const self = /** @type {any} */ (this);
             const w = /** @type {any} */ (window);
+            // Settings (MOS-28): finance.full only, through the quickbooks* callables.
+            if (this.tab === 'settings' && !this.settingsMounted) {
+                self.$nextTick(() => {
+                    const el = document.getElementById('finance-settings-panel');
+                    if (!el || this.settingsMounted) return;
+                    this.settingsMounted = true;
+                    w.FinanceSettingsTab.mount(el, {
+                        db: w.firebase.firestore(),
+                        functions: w.firebase.app().functions('us-central1'),
+                    });
+                });
+                return;
+            }
+            if (this.tab !== 'budget' || this.budgetMounted) return;
             self.$nextTick(() => {
                 const el = document.getElementById('finance-budget-panel');
                 if (!el || this.budgetMounted) return;
@@ -64,6 +87,15 @@ function financePage() {
                     canEdit: this.editsBudget,
                 });
             });
+        },
+
+        // Read by finance.full only: finance_settings is behind the closed door.
+        async loadPostedThrough() {
+            try {
+                const w = /** @type {any} */ (window);
+                const snap = await w.firebase.firestore().collection('finance_settings').doc('quickbooks').get();
+                this.postedThrough = (snap.exists && snap.data().postedThrough) || '';
+            } catch (e) { /* the stub says less; nothing else depends on it */ }
         },
 
         async init() {
@@ -88,6 +120,7 @@ function financePage() {
                     this.seesLiveTotals = Access.financeFull(userData)
                         || Access.financeReports(userData);
                     this.editsBudget = Access.financeFull(userData);
+                    if (this.editsBudget) this.loadPostedThrough();
                     this.tab = Tabs.openingTab(userData, location.hash) || '';
                 } catch (e) {
                     this.problem = 'Could not check your access. Refresh and try again.';
