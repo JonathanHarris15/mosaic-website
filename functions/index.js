@@ -2,6 +2,7 @@ const {onCall, onRequest, HttpsError} = require("firebase-functions/v2/https");
 const {
   onDocumentWritten,
   onDocumentCreated,
+  onDocumentUpdated,
 } = require("firebase-functions/v2/firestore");
 const {onObjectFinalized} = require("firebase-functions/v2/storage");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
@@ -4505,5 +4506,126 @@ exports.financeTotals = onCall(
         }
         throw err;
       }
+    },
+);
+
+// MOS-28, ADR 0088. Each church connects its own QuickBooks from Finance →
+// Settings. Only Mosaic's Intuit app (one for the product, not per church)
+// is set by a developer, once per deployment:
+//   firebase functions:secrets:set INTUIT_CLIENT_ID
+//   firebase functions:secrets:set INTUIT_CLIENT_SECRET
+// The ghost project holds the app's sandbox keys and talks to Intuit's
+// sandbox; every other deployment talks to production QuickBooks.
+const INTUIT_CLIENT_ID = defineSecret("INTUIT_CLIENT_ID");
+const INTUIT_CLIENT_SECRET = defineSecret("INTUIT_CLIENT_SECRET");
+const {
+  start: quickbooksStartCore,
+  finish: quickbooksFinishCore,
+  disconnect: quickbooksDisconnectCore,
+  sync: quickbooksSyncCore,
+  retry: quickbooksRetryCore,
+  onLedgerChange: quickbooksOnLedgerChange,
+} = require("./quickbooks-sync");
+const {API_PRODUCTION, API_SANDBOX} = require("./quickbooks-client");
+const QB_SECRETS = [INTUIT_CLIENT_ID, INTUIT_CLIENT_SECRET];
+
+/**
+ * The QuickBooks sync's world: this project's Firestore, Intuit, the clock.
+ * @return {*} QbDeps (functions/quickbooks-sync.js)
+ */
+function quickbooksDeps() {
+  const project = process.env.GCLOUD_PROJECT || firebaseProject.projectId;
+  const emulated = process.env.FUNCTIONS_EMULATOR === "true";
+  const sandbox = emulated || project === "mosaic-manager-ghost";
+  const origins = [
+    `https://${project}.web.app`,
+    `https://${project}.firebaseapp.com`,
+  ];
+  if (emulated) origins.push("http://localhost:5005", "http://127.0.0.1:5005");
+  return {
+    db: admin.firestore(),
+    fetch: (/** @type {*} */ url, /** @type {*} */ init) => fetch(url, init),
+    now: () => new Date(),
+    app: {
+      clientId: INTUIT_CLIENT_ID.value(),
+      clientSecret: INTUIT_CLIENT_SECRET.value(),
+    },
+    apiBase: sandbox ? API_SANDBOX : API_PRODUCTION,
+    allowedOrigins: origins,
+  };
+}
+
+/**
+ * A QuickBooks callable: refusals pass through in plain words.
+ * @param {Function} body given the request
+ * @return {*} the callable
+ */
+function quickbooksCallable(body) {
+  return onCall(
+      {cors: true, region: "us-central1", secrets: QB_SECRETS},
+      async (request) => {
+        try {
+          return await body(request);
+        } catch (e) {
+          const err = /** @type {*} */ (e);
+          const codes = ["unauthenticated", "permission-denied",
+            "invalid-argument", "failed-precondition", "unavailable"];
+          if (err && codes.includes(err.code)) {
+            throw new HttpsError(err.code, err.message);
+          }
+          log("quickbooks: " + ((err && err.message) || err));
+          throw new HttpsError("internal",
+              (err && err.message) || "QuickBooks did not answer.");
+        }
+      },
+  );
+}
+
+exports.quickbooksStart = quickbooksCallable((/** @type {*} */ request) =>
+  quickbooksStartCore(quickbooksDeps(), request.auth, request.data || {}));
+
+exports.quickbooksFinish = quickbooksCallable((/** @type {*} */ request) =>
+  quickbooksFinishCore(quickbooksDeps(), request.auth, request.data || {}));
+
+exports.quickbooksDisconnect = quickbooksCallable((/** @type {*} */ request) =>
+  quickbooksDisconnectCore(quickbooksDeps(), request.auth));
+
+// The Refresh button.
+exports.quickbooksSync = quickbooksCallable((/** @type {*} */ request) =>
+  quickbooksSyncCore(quickbooksDeps(), {authCtx: request.auth || null}));
+
+// The Retry button on a row QuickBooks didn't take.
+exports.quickbooksRetry = quickbooksCallable((/** @type {*} */ request) =>
+  quickbooksRetryCore(quickbooksDeps(), request.auth, request.data || {}));
+
+// Nightly, so the Ledger is current without anyone pressing Refresh. A church
+// that isn't connected, or whose connection QuickBooks ended, is skipped.
+exports.quickbooksNightly = onSchedule(
+    {
+      schedule: "every day 03:00",
+      timeZone: pr.CHURCH_TIMEZONE,
+      region: "us-central1",
+      secrets: QB_SECRETS,
+    },
+    async () => {
+      const result = await quickbooksSyncCore(quickbooksDeps(), {});
+      log(`quickbooksNightly: ${JSON.stringify(result)}`);
+    },
+);
+
+// A person moved a QuickBooks charge to another Budget line: QuickBooks gets
+// the matching account. A sync's own changes never come back here
+// (QuickBooksCore.needsWriteBack).
+exports.quickbooksWriteBack = onDocumentUpdated(
+    {
+      document: "finance_ledger/{rowId}",
+      region: "us-central1",
+      secrets: QB_SECRETS,
+    },
+    async (event) => {
+      const before = event.data && event.data.before.data();
+      const after = event.data && event.data.after.data();
+      await quickbooksOnLedgerChange(quickbooksDeps(), event.params.rowId,
+          before || null, after || null);
     },
 );

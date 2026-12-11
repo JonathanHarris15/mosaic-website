@@ -1,0 +1,290 @@
+const {describe, test, beforeEach} = require('node:test');
+const assert = require('node:assert/strict');
+
+// MOS-28 — the QuickBooks connection, run for real against the Firestore
+// emulator and a fake QuickBooks (test/fixtures/fake-quickbooks.js). Only
+// Intuit is faked; the sync, the core and Firestore are the real ones.
+
+const H = require('./harness.js');
+/** @type {*} */
+const QB = require('../../functions/quickbooks-sync.js');
+const Intuit = require('../../functions/quickbooks-client.js');
+const {fakeQuickBooks} = require('../fixtures/fake-quickbooks.js');
+const F = require('../fixtures/quickbooks-company.js');
+
+const suite = H.skipReason
+    ? (/** @type {string} */ name, /** @type {Function} */ _fn) => test(name, {skip: H.skipReason}, () => {})
+    : describe;
+
+const ORIGIN = 'https://church.example';
+const TREASURER = {uid: 'treasurer'};
+
+suite('MOS-28: QuickBooks connection', () => {
+    /** @type {*} */ let db;
+    /** @type {*} */ let qb;
+    /** @type {*} */ let deps;
+    let clock = new Date('2027-03-01T15:00:00Z');
+    const later = (/** @type {number} */ minutes) => { clock = new Date(clock.getTime() + minutes * 60000); };
+
+    beforeEach(async () => {
+        db = H.connect();
+        await H.wipe();
+        clock = new Date('2027-03-01T15:00:00Z');
+        qb = fakeQuickBooks({now: () => clock});
+        deps = {
+            db, fetch: qb.fetch, now: () => clock, wait: async () => {},
+            app: {clientId: 'test-client', clientSecret: 'test-secret'},
+            apiBase: Intuit.API_SANDBOX, allowedOrigins: [ORIGIN],
+        };
+        await db.doc('users/treasurer').set({accountLevelId: 'level_custom_t', permissions: {'finance.full': true}});
+        await db.doc('users/elder').set({accountLevelId: 'level_custom_e', permissions: {'finance.reports': true}});
+        await db.doc('finance_settings/main').set({fyStartMonth: 1});
+        for (const l of F.LINES) {
+            const {id, ...rest} = l;
+            await db.doc(`finance_lines/${id}`).set(rest);
+        }
+        qb.put('Purchase', F.PURCHASE_ONE);
+        qb.put('Bill', F.BILL_SPLIT);
+        qb.put('Deposit', F.DEPOSIT);
+        qb.put('Purchase', F.PURCHASE_ITEM);
+        qb.put('JournalEntry', F.JOURNAL);
+        // Dated before the church brings transactions in: never read.
+        qb.put('Purchase', Object.assign({}, F.PURCHASE_ONE, {Id: '90', TxnDate: '2026-12-30'}));
+    });
+
+    /** Press Connect, sign in to Intuit, come back. */
+    async function connect() {
+        const {url} = await QB.start(deps, TREASURER, {origin: ORIGIN});
+        const state = String(new URL(url).searchParams.get('state'));
+        return QB.finish(deps, TREASURER, {code: 'good-code', state, realmId: qb.realmId});
+    }
+    async function rows() {
+        const snap = await db.collection('finance_ledger').get();
+        return Object.fromEntries(snap.docs.map((/** @type {*} */ d) => [d.id, d.data()]));
+    }
+    const status = async () => (await db.doc('finance_settings/quickbooks').get()).data();
+
+    test('Connect sends the treasurer to Intuit and back, and Settings names the company', async () => {
+        const {url} = await QB.start(deps, TREASURER, {origin: ORIGIN});
+        const u = new URL(url);
+        assert.equal(u.origin + u.pathname, 'https://appcenter.intuit.com/connect/oauth2');
+        assert.equal(u.searchParams.get('scope'), 'com.intuit.quickbooks.accounting');
+        assert.equal(u.searchParams.get('redirect_uri'), ORIGIN + '/finance/connect/quickbooks');
+        const state = String(u.searchParams.get('state'));
+
+        const done = await QB.finish(deps, TREASURER, {code: 'good-code', state, realmId: qb.realmId});
+        assert.equal(done.companyName, 'Grace Fellowship (sample)');
+        const s = await status();
+        assert.equal(s.state, 'connected');
+        assert.equal(s.companyName, 'Grace Fellowship (sample)');
+        assert.equal(s.since, '2027-01-01', 'from the start of the financial year');
+        const priv = (await db.doc('finance_private/quickbooks').get()).data();
+        assert.equal(priv.realmId, qb.realmId);
+        assert.equal(priv.refreshToken, qb.auth.refreshToken);
+
+        await assert.rejects(QB.finish(deps, TREASURER, {code: 'good-code', state, realmId: qb.realmId}),
+            /run out/, 'a sign-in is used once');
+    });
+
+    test('only finance.full may connect, from the church\'s own site', async () => {
+        await assert.rejects(QB.start(deps, {uid: 'elder'}, {origin: ORIGIN}), {code: 'permission-denied'});
+        await assert.rejects(QB.start(deps, null, {origin: ORIGIN}), {code: 'unauthenticated'});
+        await assert.rejects(QB.start(deps, TREASURER, {origin: 'https://evil.example'}), {code: 'invalid-argument'});
+        const {url} = await QB.start(deps, TREASURER, {origin: ORIGIN});
+        const state = String(new URL(url).searchParams.get('state'));
+        await db.doc('users/other').set({accountLevelId: 'level_custom_t', permissions: {'finance.full': true}});
+        await assert.rejects(QB.finish(deps, {uid: 'other'}, {code: 'good-code', state, realmId: qb.realmId}),
+            /run out/, 'the answer only counts for whoever pressed Connect');
+    });
+
+    test('a sync brings every posted charge and deposit in, one row per line', async () => {
+        await connect();
+        const result = await QB.sync(deps, {authCtx: TREASURER});
+        assert.deepEqual(
+            {added: result.added, updated: result.updated, removed: result.removed, needsLook: result.needsLook},
+            {added: 7, updated: 0, removed: 0, needsLook: 2});
+        const r = await rows();
+        assert.deepEqual(Object.keys(r).sort(), [
+            'qb_Bill_202_1', 'qb_Bill_202_2', 'qb_Bill_202_3', 'qb_Deposit_301',
+            'qb_JournalEntry_401_0', 'qb_Purchase_101_1', 'qb_Purchase_104_1',
+        ]);
+        assert.equal(r.qb_Bill_202_1.lineId, 'l2110');
+        assert.equal(r.qb_Bill_202_3.needsLook, true);
+        assert.equal(r.qb_Deposit_301.kind, 'deposit');
+        assert.equal(r.qb_Deposit_301.grossCents, 84525);
+        const s = await status();
+        assert.equal(s.postedThrough, '2027-02-20');
+        assert.equal(s.lastSyncError, null);
+        assert.ok(s.lastSyncAt);
+    });
+
+    test('running sync twice creates no duplicates', async () => {
+        await connect();
+        await QB.sync(deps, {authCtx: TREASURER});
+        later(10);
+        const again = await QB.sync(deps, {});
+        assert.deepEqual([again.added, again.updated, again.removed], [0, 0, 0]);
+        assert.equal(Object.keys(await rows()).length, 7);
+    });
+
+    test('an edit in QuickBooks updates the row; a deletion removes it', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        later(60);
+        qb.editInQuickBooks('Purchase', '101', (/** @type {*} */ t) => { t.Line[0].Amount = 50; });
+        qb.editInQuickBooks('Bill', '202', (/** @type {*} */ t) => { t.Line = t.Line.slice(0, 2); });
+        qb.remove('JournalEntry', '401');
+        later(60);
+        const result = await QB.sync(deps, {});
+        assert.deepEqual([result.added, result.updated, result.removed], [0, 1, 2]);
+        const r = await rows();
+        assert.equal(r.qb_Purchase_101_1.grossCents, 5000);
+        assert.equal(r.qb_Bill_202_3, undefined);
+        assert.equal(r.qb_JournalEntry_401_0, undefined);
+    });
+
+    test('a deleted deposit that gifts point at stays, flagged', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        await db.doc('finance_ledger/gift1').set({kind: 'gift', source: 'check', depositId: 'qb_Deposit_301', grossCents: 80000});
+        later(60);
+        qb.remove('Deposit', '301');
+        later(60);
+        await QB.sync(deps, {});
+        const r = await rows();
+        assert.equal(r.qb_Deposit_301.needsLook, true);
+        assert.equal(r.qb_Deposit_301.quickbooks.deleted, true);
+    });
+
+    test('rows keep the fund Mosaic Manager gave them through a sync', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        await db.doc('finance_ledger/qb_Purchase_101_1').update({fundId: 'missions'});
+        later(60);
+        qb.editInQuickBooks('Purchase', '101', (/** @type {*} */ t) => { t.PrivateNote = 'x'; t.Line[0].Description = 'Toner'; });
+        later(60);
+        await QB.sync(deps, {});
+        const r = await rows();
+        assert.equal(r.qb_Purchase_101_1.fundId, 'missions');
+        assert.equal(r.qb_Purchase_101_1.memo, 'Toner');
+    });
+
+    test('an hour later the access token is refreshed, once, and the new refresh token kept', async () => {
+        await connect();
+        later(120);
+        await QB.sync(deps, {});
+        assert.equal(qb.auth.refreshes, 1);
+        const priv = (await db.doc('finance_private/quickbooks').get()).data();
+        assert.equal(priv.refreshToken, qb.auth.refreshToken);
+    });
+
+    test('removing Mosaic from QuickBooks shows Reconnect, and the nightly run stops quietly', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        qb.revokeFromQuickBooks();
+        later(120);
+        assert.deepEqual(await QB.sync(deps, {}), {state: 'expired'});
+        const s = await status();
+        assert.equal(s.state, 'expired');
+        assert.equal(s.lastSyncError, null);
+        const priv = (await db.doc('finance_private/quickbooks').get()).data();
+        assert.equal(priv.refreshToken, null);
+        const calls = qb.calls.length;
+        later(24 * 60);
+        assert.deepEqual(await QB.sync(deps, {}), {state: 'expired'});
+        assert.equal(qb.calls.length, calls, 'no calls to QuickBooks once it said no');
+        assert.equal(Object.keys(await rows()).length, 7, 'rows stay');
+
+        qb.auth.codes.add('good-code');
+        await connect();
+        assert.equal((await status()).state, 'connected', 'Reconnect works');
+    });
+
+    test('QuickBooks being down is said once and tried again next time', async () => {
+        await connect();
+        qb.failNext(1);
+        await assert.rejects(QB.sync(deps, {}));
+        const s = await status();
+        assert.equal(s.state, 'connected');
+        assert.match(s.lastSyncError, /try again tonight/);
+        const ok = await QB.sync(deps, {});
+        assert.equal(ok.added, 7);
+        assert.equal((await status()).lastSyncError, null);
+    });
+
+    test('Disconnect revokes at Intuit, stops syncs and keeps the rows; Connect works again', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        await QB.disconnect(deps, TREASURER);
+        assert.equal(qb.auth.revokes, 1);
+        assert.equal((await db.doc('finance_private/quickbooks').get()).exists, false);
+        assert.equal((await status()).state, 'disconnected');
+        assert.deepEqual(await QB.sync(deps, {}), {state: 'disconnected'});
+        assert.equal(Object.keys(await rows()).length, 7);
+        await assert.rejects(QB.disconnect(deps, {uid: 'elder'}), {code: 'permission-denied'});
+
+        qb.auth.codes.add('good-code');
+        await connect();
+        const again = await QB.sync(deps, {});
+        assert.equal(again.added, 0, 'the same company: rows are recognised, not doubled');
+    });
+
+    test('a different company is refused once rows from the first exist', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        await QB.disconnect(deps, TREASURER);
+        qb.auth.codes.add('good-code');
+        const {url} = await QB.start(deps, TREASURER, {origin: ORIGIN});
+        const state = String(new URL(url).searchParams.get('state'));
+        await assert.rejects(QB.finish(deps, TREASURER, {code: 'good-code', state, realmId: '42'}),
+            /different QuickBooks company/);
+    });
+
+    test('a person moving a charge to another line changes its account in QuickBooks', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        const ref = db.doc('finance_ledger/qb_Bill_202_1');
+        const before = (await ref.get()).data();
+        await ref.update({lineId: 'l3120', lineSetBy: 'person', lineReason: 'Moved by the treasurer'});
+        const after = (await ref.get()).data();
+        assert.deepEqual(await QB.onLedgerChange(deps, 'qb_Bill_202_1', before, after), {state: 'saved'});
+        const bill = qb.books.Bill.get('202');
+        assert.equal(bill.Line[0].AccountBasedExpenseLineDetail.AccountRef.value, '11');
+        assert.equal(bill.Line[1].AccountBasedExpenseLineDetail.AccountRef.value, '12', 'other lines untouched');
+        assert.equal((await ref.get()).data().writeBack.state, 'saved');
+
+        later(60);
+        await QB.sync(deps, {});
+        const row = (await ref.get()).data();
+        assert.equal(row.lineId, 'l3120');
+        assert.equal(row.lineSetBy, 'person');
+    });
+
+    test('a write QuickBooks refuses is shown on the row, and Retry saves it', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        const ref = db.doc('finance_ledger/qb_Purchase_101_1');
+        const before = (await ref.get()).data();
+        await ref.update({lineId: 'l2110', lineSetBy: 'person'});
+        qb.failNext(1);
+        const out = await QB.onLedgerChange(deps, 'qb_Purchase_101_1', before, (await ref.get()).data());
+        assert.equal(out && out.state, 'failed');
+        assert.equal((await ref.get()).data().writeBack.state, 'failed');
+
+        later(60);
+        await QB.sync(deps, {});
+        assert.equal((await ref.get()).data().lineId, 'l2110', 'a sync does not undo the unsaved pick');
+
+        assert.deepEqual(await QB.retry(deps, TREASURER, {rowId: 'qb_Purchase_101_1'}), {state: 'saved'});
+        assert.equal(qb.books.Purchase.get('101').Line[0].AccountBasedExpenseLineDetail.AccountRef.value, '10');
+        await assert.rejects(QB.retry(deps, {uid: 'elder'}, {rowId: 'qb_Purchase_101_1'}), {code: 'permission-denied'});
+    });
+
+    test('a sync moving a line is never written back', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        const before = (await db.doc('finance_ledger/qb_Purchase_101_1').get()).data();
+        const after = Object.assign({}, before, {lineId: 'l2110'});
+        assert.equal(await QB.onLedgerChange(deps, 'qb_Purchase_101_1', before, after), null);
+    });
+});

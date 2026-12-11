@@ -65,9 +65,8 @@ test('a split bill becomes one row per line, and an unmatched line needs a look'
 });
 
 test('an account with no number, a parent line or a retired line needs a look', () => {
-    const accounts = Q.accountIndex(F.ACCOUNTS.concat([
-        {Id: '16', Name: 'Old Retreat', AcctNum: '3300', Classification: 'Expense'},
-    ]));
+    const accounts = Q.accountIndex([...F.ACCOUNTS,
+        {Id: '16', Name: 'Old Retreat', AcctNum: '3300', Classification: 'Expense'}]);
     const line = (/** @type {string} */ id, /** @type {string} */ name) => ({
         Id: '1', Amount: 1, DetailType: 'AccountBasedExpenseLineDetail',
         AccountBasedExpenseLineDetail: {AccountRef: {value: id, name}},
