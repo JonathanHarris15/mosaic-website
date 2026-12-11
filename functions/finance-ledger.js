@@ -148,7 +148,8 @@ async function preview(db, data) {
     throw refuse("invalid-argument", Ledger.errorWords("giver-missing"));
   }
   const row = Ledger.entryRow(entry, await whereItLands(db, entry));
-  return {lineId: row.lineId, lineReason: /** @type {string} */ (row.lineReason)};
+  const lineReason = /** @type {string} */ (row.lineReason);
+  return {lineId: row.lineId, lineReason};
 }
 
 /**
