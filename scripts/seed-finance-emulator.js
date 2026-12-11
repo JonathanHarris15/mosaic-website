@@ -5,6 +5,10 @@
 // a viewer (sent home), and a super admin (Admin → Accounts, Finance keys).
 // Never targets production: it refuses without both emulator variables.
 //
+// It also seeds a made-up congregation's giving (MOS-26): revenue lines, the
+// two church gift lines, People with Membership Changes, givers of every
+// kind (one that needs a look) and gifts that landed on each line.
+//
 // The emails are the shared localhost ones `public/emulator-connect.js` signs
 // in with, so `finance.html?emulator=1&emulatorUser=treasurer` is all a
 // smoke test needs. Names are invented; this repo is public.
@@ -66,6 +70,84 @@ async function seedAccount(auth, db, spec) {
     });
 }
 
+const LINES = [
+    ['l6000', 6000, 'Revenue', null],
+    ['l6100', 6100, 'Membership Giving', 'l6000'],
+    ['l6200', 6200, 'Outside Giving', 'l6000'],
+    ['l6210', 6210, 'Partner Churches', 'l6200'],
+    ['l6230', 6230, 'Parents of Members', 'l6200'],
+    ['l6290', 6290, 'Other Outside Giving', 'l6200'],
+    ['l6500', 6500, 'Registration Fees', 'l6000'],
+];
+
+// [id, name, email, stage now, [day, from, to] changes]
+const PEOPLE = [
+    ['gp-ada', 'Ada Lindqvist', 'ada@example.org', 'member', [['2026-03-01', 'prospective_member', 'member']]],
+    ['gp-ben', 'Ben Okafor', 'ben@example.org', 'member', [['2021-09-12', 'prospective_member', 'member']]],
+    ['gp-cleo', 'Cleo Okafor', 'cleo@example.org', 'regular_attender', []],
+    ['gp-dov', 'Dov Marsh', 'dov@example.org', 'previous_member', [['2019-02-03', 'prospective_member', 'member'], ['2026-08-30', 'member', 'previous_member']]],
+    ['gp-eli', 'Eli Varga', 'eli@example.org', 'visitor', []],
+];
+
+const GIVERS = [
+    ['g-ada', 'person', 'Ada Lindqvist', 'ada@example.org', '14 Larch St, Bryan TX', ['gp-ada'], null, false],
+    ['g-okafor', 'couple', 'Ben & Cleo Okafor', 'ben@example.org', '220 Pine Ave, College Station TX', ['gp-ben', 'gp-cleo'], null, false],
+    ['g-harbor', 'organization', 'Harbor Fellowship', 'office@harbor.example', 'PO Box 41, Harbor TX', [], 'l6210', false],
+    ['g-dov', 'person', 'Dov Marsh', 'dov@example.org', '', ['gp-dov'], null, false],
+    ['g-varga', 'couple', 'Ruth & Sol Varga', 'vargas@example.net', 'Lubbock TX', [], 'l6230', false],
+    ['g-nell', 'person', 'Nell Ware', 'nell.ware@example.com', '', [], null, true],
+];
+
+// [id, giverId, date, cents, lineId, reason]
+const GIFTS = [
+    ['s1', 'g-ada', '2026-02-08', 15000, 'l6290', 'No one linked was a Member on Feb 8, 2026'],
+    ['s2', 'g-ada', '2026-03-08', 15000, 'l6100', 'Ada Lindqvist was a Member on Mar 8, 2026'],
+    ['s3', 'g-ada', '2026-10-04', 20000, 'l6100', 'Ada Lindqvist was a Member on Oct 4, 2026'],
+    ['s4', 'g-okafor', '2026-01-11', 50000, 'l6100', 'Ben Okafor was a Member on Jan 11, 2026'],
+    ['s5', 'g-okafor', '2026-07-12', 50000, 'l6100', 'Ben Okafor was a Member on Jul 12, 2026'],
+    ['s6', 'g-harbor', '2026-04-01', 250000, 'l6210', 'Not linked to anyone in People'],
+    ['s7', 'g-dov', '2026-05-03', 10000, 'l6100', 'Dov Marsh was a Member on May 3, 2026'],
+    ['s8', 'g-dov', '2026-11-01', 10000, 'l6290', 'No one linked was a Member on Nov 1, 2026'],
+    ['s9', 'g-varga', '2026-06-21', 30000, 'l6230', 'Not linked to anyone in People'],
+    ['s10', 'g-nell', '2026-11-29', 7500, 'l6290', 'Needs a look: on the outside line until confirmed'],
+];
+
+/** @param {any} db @param {any} admin */
+async function seedGiving(db, admin) {
+    for (const [id, number, name, parentId] of LINES) {
+        await db.collection('finance_lines').doc(id).set({number, name, parentId, kind: 'revenue', retired: false});
+    }
+    await db.collection('finance_settings').doc('main').set(
+        {fyStartMonth: 1, memberLineId: 'l6100', outsideLineId: 'l6290'}, {merge: true});
+    for (const [id, name, email, stage, changes] of PEOPLE) {
+        const ref = db.collection('people').doc(id);
+        await ref.set({name, contact: {email, phone: '', address: ''},
+            membership: {stage, inactive: false}, tags: []});
+        let n = 0;
+        for (const [day, from, to] of changes) {
+            await ref.collection('shepherding_activity').doc('seed-mc-' + (++n)).set({
+                kind: 'membership_change', previousStage: from, newStage: to,
+                previousInactive: false, newInactive: false, authorUid: null,
+                authorName: 'Seed', source: 'seed', explanation: '',
+                createdAt: admin.firestore.Timestamp.fromDate(new Date(day + 'T17:00:00Z')),
+            });
+        }
+    }
+    for (const [id, kind, name, email, address, personIds, outsideLineId, needsLook] of GIVERS) {
+        await db.collection('finance_givers').doc(id).set(
+            {kind, name, email, address, personIds, outsideLineId, needsLook, mergedInto: null});
+    }
+    const giverName = Object.fromEntries(GIVERS.map((g) => [g[0], g[2]]));
+    for (const [id, giverId, date, cents, lineId, lineReason] of GIFTS) {
+        await db.collection('finance_ledger').doc('seed-' + id).set({
+            date, direction: 'in', source: 'check', giverId, who: giverName[giverId],
+            lineId, lineReason, lineByHand: false, fundId: 'general', kind: 'gift',
+            grossCents: cents, feeCents: 0, netCents: cents, depositId: null,
+            needsLook: false, imported: false,
+        });
+    }
+}
+
 async function main() {
     if (!process.env.FIRESTORE_EMULATOR_HOST ||
         !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
@@ -91,11 +173,13 @@ async function main() {
         lockedKeys: [],
     });
     for (const spec of ACCOUNTS) await seedAccount(auth, db, spec);
+    await seedGiving(db, admin);
     await seedBooks(db);
 
     console.log('Seeded Finance emulator accounts (password ' + PASSWORD + '):');
     ACCOUNTS.forEach((a) => console.log(`  ${a.who}@mosaic.emulator.test`));
     console.log('  open http://localhost:5005/finance.html?emulator=1&emulatorUser=treasurer');
+    console.log('  Givers: http://localhost:5005/finance.html?emulator=1&emulatorUser=treasurer#givers');
 }
 
 /**
@@ -116,16 +200,14 @@ async function seedBooks(db) {
         ['l3000', 3000, 'Ministry', null, 'spending'],
         ['l3100', 3100, 'Hospitality', 'l3000', 'spending'],
         ['l5000', 5000, 'Savings', null, 'savings'],
-        ['l6000', 6000, 'Revenue', null, 'revenue'],
-        ['l6100', 6100, 'Membership Giving', 'l6000', 'revenue'],
-        ['l6200', 6200, 'Other Giving', 'l6000', 'revenue'],
     ];
+    // The revenue lines come from seedGiving (MOS-26).
     for (const [id, number, name, parentId, kind] of lines) {
         await db.collection('finance_lines').doc(id).set({number, name, parentId, kind, retired: false});
     }
     await db.collection('finance_budgets').doc('2027').set({
         year: 2027,
-        amounts: {l1100: 5400000, l2110: 1440000, l2120: 120000, l3100: 300000, l5000: 600000, l6100: 7800000, l6200: 600000},
+        amounts: {l1100: 5400000, l2110: 1440000, l2120: 120000, l3100: 300000, l5000: 600000, l6100: 7800000, l6210: 400000, l6290: 200000},
         quarters: {},
     });
     const funds = {

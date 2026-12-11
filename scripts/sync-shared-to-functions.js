@@ -100,6 +100,9 @@ const MODULES = [
     // year and quarter rules as the Budget tab, so an elder's numbers and the
     // treasurer's cannot differ.
     'budget-core.js',
+    // MOS-26. The giver callable decides a gift's line, finds a giver and
+    // plans a merge with the same rules the Givers tab shows.
+    'giver-core.js',
     // MOS-25. Fund balances, General and when a repeating transfer falls due:
     // the daily job and the totals door must agree with the Budget tab to the
     // cent and to the day.

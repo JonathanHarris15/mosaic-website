@@ -4508,9 +4508,31 @@ exports.financeTotals = onCall(
     },
 );
 
+// MOS-26, ADR 0087. Givers: save, merge, move a gift. Each decides a gift's
+// line from Membership Changes, which only the server may read for a
+// treasurer who is not an elder.
+const {financeGiver: financeGiverCore} = require("./finance-givers");
+
+exports.financeGiver = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await financeGiverCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        const e = /** @type {*} */ (err);
+        if (e && ["unauthenticated", "permission-denied", "invalid-argument",
+          "not-found", "failed-precondition"].includes(e.code)) {
+          throw new HttpsError(e.code, e.message);
+        }
+        throw err;
+      }
+    },
+);
+
 // MOS-25. Each morning, write the repeating transfers between Funds that
-// fell due (finance_transfer_schedules → finance_transfers). Ids are
-// scheduleId_date, so a second run writes nothing new.
+// fell due (finance_repeating_transfers → finance_transfers). Ids are
+// repeatingId_date, so a second run writes nothing new.
 const {writeDueTransfers} = require("./fund-transfers");
 
 exports.writeRepeatingTransfers = onSchedule(

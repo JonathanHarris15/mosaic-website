@@ -1408,7 +1408,21 @@ Who a gift is from: a person, a couple or an organization (Harvest Church), with
 _Avoid_: donor, contributor
 
 **Member gift**:
-A gift whose [[Giver]] was linked to someone carrying the Member tag **on the gift's date**. It lands on 6100; any other gift lands on the Giver's external line. Decided when the gift comes in and **kept**: becoming a member never re-files older gifts. Moving a gift to the right Giver does.
+A gift whose [[Giver]] was linked to someone carrying the Member tag **on the gift's date**. It lands on the church's line for Member gifts (6100 at Mosaic); any other gift lands on the Giver's [[Outside line]]. Decided when the gift comes in and **kept**: becoming a member never [[Re-file]]s older gifts. Whether someone was a Member on a date is read from their [[Membership Change]]s, on the day each was recorded; with none on file, from their stage now.
+
+**Outside line**:
+The revenue [[Budget line]] a [[Giver]]'s gifts land on when they are not [[Member gift]]s (Partner Churches, Parents of Members). Each Giver may have its own; otherwise the church's default outside line. The line for Member gifts and the default outside line are finance settings, chosen on the Givers tab, because each church numbers its own lines.
+_Avoid_: external line, external giving
+
+**Needs a look** (a Giver):
+A Giver made for a gift whose email matched no Giver and no Person. Its gifts land on the [[Outside line]] until the treasurer links the right People and confirms it, or merges it into the Giver it really is.
+
+**Re-file**:
+Deciding a gift's line again because **who it is from** changed: the gift moved to another [[Giver]], two Givers merged, a Giver that needed a look was confirmed, or a Giver's linked People changed. A line someone changed by hand is kept, unless the gift itself moved. Nothing else re-files a gift: not a [[Membership Change]], not a new outside line.
+_Avoid_: recategorize, reclassify
+
+**Giver merge**:
+Folding a duplicate [[Giver]] into the one that stays. Every gift moves and is [[Re-file]]d by its own date; the one that stays keeps its name and gains the other's People and any missing email or address. The merged Giver is kept, pointing at the one that stays, so a later email match still finds it.
 
 **Checks & cash**:
 The screen where gifts that came in by hand are entered: giver, amount, check number, check date, received date, fund. Cash may be anonymous; nothing else may.

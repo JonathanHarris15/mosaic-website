@@ -7,12 +7,19 @@
 /** @type {Readonly<Record<string, string | {live: string, published: string}>>} */
 const FINANCE_TAB_LINES = Object.freeze({
     ledger: 'Every dollar in and out, labelled by budget line and fund, will be kept here.',
-    givers: 'Givers and what each has given will be listed here.',
     statements: 'Year-end giving statements will be made here, ready to download.',
     reports: {
         live: 'Live totals by budget line and fund will show here. Never who gave.',
         published: 'Finance reports will show here once they are published to members.',
     },
+});
+
+// The tabs that draw themselves, and the global each one mounts through.
+/** @type {Readonly<Record<string, string>>} */
+const FINANCE_TAB_MOUNTS = Object.freeze({
+    budget: 'FinanceBudgetTab',
+    funds: 'FinanceFundsSection',
+    givers: 'FinanceGiversTab',
 });
 
 function financePage() {
@@ -24,7 +31,7 @@ function financePage() {
         tab: '',
         seesLiveTotals: false,
         editsBudget: false,
-        /** @type {Record<string, boolean>} tab id → drawn once */
+        /** @type {Record<string, boolean>} */
         mounted: {},
 
         get inShell() {
@@ -51,23 +58,18 @@ function financePage() {
         // A tab built by its own ticket draws itself into its panel the
         // first time it opens. Budget (MOS-24) and Funds (MOS-25): the
         // treasurer edits through the collections, an elder reads through
-        // financeTotals.
+        // financeTotals. Givers (MOS-26): finance.full only, writes through
+        // financeGiver.
         mountTab() {
-            const w = /** @type {any} */ (window);
-            /** @type {Record<string, [string, *]>} */
-            const built = {
-                budget: ['finance-budget-panel', w.FinanceBudgetTab],
-                funds: ['finance-funds-panel', w.FinanceFundsSection],
-            };
-            const tab = this.tab;
-            if (!built[tab] || this.mounted[tab]) return;
+            const id = this.tab;
+            if (!FINANCE_TAB_MOUNTS[id] || this.mounted[id]) return;
             const self = /** @type {any} */ (this);
+            const w = /** @type {any} */ (window);
             self.$nextTick(() => {
-                const [panelId, view] = built[tab];
-                const el = document.getElementById(panelId);
-                if (!el || this.mounted[tab]) return;
-                this.mounted[tab] = true;
-                view.mount(el, {
+                const el = document.getElementById(`finance-${id}-panel`);
+                if (!el || this.mounted[id]) return;
+                this.mounted[id] = true;
+                w[FINANCE_TAB_MOUNTS[id]].mount(el, {
                     db: w.firebase.firestore(),
                     functions: w.firebase.app().functions('us-central1'),
                     canEdit: this.editsBudget,
