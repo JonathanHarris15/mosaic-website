@@ -1,0 +1,48 @@
+/* Scheduled payments on the Budget tab (MOS-36). Builds on finance-budget.css:
+   the same two-column layout, rows, side card and sums. */
+
+.sched { margin-top: var(--space-lg); }
+.sched .budget-list > * { min-width: 0; }
+
+.sched-row { padding: 8px 10px 8px 16px; min-height: 58px; gap: 12px; }
+.sched-row .m-row__main { min-width: 0; }
+.sched-row .m-row__title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 15.5px; font-weight: 500; white-space: normal; }
+.sched-row .budget-amt { font-variant-numeric: tabular-nums; }
+.sched-row--missed { box-shadow: inset 4px 0 0 var(--error); background: var(--error-container); }
+.sched-row--missed .m-row__sub { color: var(--on-error-container); }
+.sched-row--paid .m-row__title,
+.sched-row--skipped .m-row__title { color: var(--on-surface-variant); }
+.sched-row--skipped .budget-amt { text-decoration: line-through; color: var(--on-surface-variant); }
+.sched-date { flex: 0 0 52px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.sched-row--missed .sched-date { color: var(--error); }
+.sched-acts { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+
+.sched-suggests { display: grid; gap: 8px; }
+.sched-suggest { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px dashed var(--primary); border-radius: var(--radius-lg); background: var(--surface-container-lowest); }
+.sched-suggest > .material-symbols-outlined { color: var(--primary); }
+.sched-suggest__text { flex: 1 1 260px; min-width: 0; }
+.sched-suggest__text p { margin: 0; font-size: 15px; }
+.sched-suggest .sched-suggest__why { margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); }
+.sched-suggest__acts { display: inline-flex; gap: 4px; }
+
+.sched-allhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sched-ended { font-size: 13px; }
+.sched-item { padding: 10px 16px; min-height: 58px; gap: 12px; }
+.sched-item .m-row__title { font-size: 15.5px; font-weight: 500; }
+.sched-yearly { flex: 0 0 auto; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+
+.sched-totals { gap: 10px; }
+.sched-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--outline-variant); }
+.sched-total span { font-size: 14px; color: var(--on-surface-variant); }
+.sched-total b { font-family: var(--font-serif); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sched-sums { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
+.sched-sums li { display: flex; justify-content: space-between; gap: 10px; }
+.sched-sums b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.sched-times { color: var(--on-surface-variant); font-size: 12.5px; }
+
+@media (max-width: 1023px) {
+    .sched .budget-side { order: 0; }
+    .sched-yearly { display: none; }
+    .sched-row--wide { flex-wrap: wrap; }
+    .sched-row--wide .sched-acts { width: 100%; justify-content: flex-end; }
+}

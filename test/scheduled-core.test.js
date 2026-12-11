@@ -275,7 +275,7 @@ describe('what may be saved', () => {
     });
 
     test('every code has words for the treasurer', () => {
-        for (const code of ['payee-missing', 'bad-amount', 'line-missing', 'bad-rule', 'bad-method', 'bad-link', 'bad-date', 'end-before-start']) {
+        for (const code of ['payee-missing', 'bad-amount', 'line-missing', 'bad-rule', 'bad-method', 'bad-link', 'bad-date', 'end-before-start', 'has-marks']) {
             assert.notEqual(Core.errorWords(code), 'That can\'t be saved.', code);
         }
     });

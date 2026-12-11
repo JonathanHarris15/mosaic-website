@@ -354,6 +354,7 @@
         'bad-link': 'A pay link starts with https://',
         'bad-date': 'Pick a date.',
         'end-before-start': 'The last date is before the first.',
+        'has-marks': 'Some of its dates are marked paid or skipped. Stop it instead, so they stay.',
     });
 
     /** @param {string} code @return {string} */

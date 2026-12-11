@@ -23,6 +23,14 @@ const FINANCE_TAB_MOUNTS = Object.freeze({
     settings: 'FinanceSettingsTab',
 });
 
+// Sections a tab carries below its own, each in its own panel: the panel's
+// id, and the global it mounts through. Scheduled payments (MOS-36) sit on
+// the Budget tab, under the budget lines they come out of.
+/** @type {Readonly<Record<string, ReadonlyArray<{panel: string, global: string}>>>} */
+const FINANCE_TAB_SECTIONS = Object.freeze({
+    budget: [{panel: 'finance-scheduled-panel', global: 'FinanceScheduledSection'}],
+});
+
 function financePage() {
     return {
         loading: true,
@@ -80,12 +88,17 @@ function financePage() {
                 const el = document.getElementById(`finance-${id}-panel`);
                 if (!el || this.mounted[id]) return;
                 this.mounted[id] = true;
-                w[FINANCE_TAB_MOUNTS[id]].mount(el, {
+                const opts = {
                     db: w.firebase.firestore(),
                     functions: w.firebase.app().functions('us-central1'),
                     canEdit: this.editsBudget,
                     uid: auth.currentUser && auth.currentUser.uid,
-                });
+                };
+                w[FINANCE_TAB_MOUNTS[id]].mount(el, opts);
+                for (const sec of FINANCE_TAB_SECTIONS[id] || []) {
+                    const box = document.getElementById(sec.panel);
+                    if (box) w[sec.global].mount(box, opts);
+                }
             });
         },
 
