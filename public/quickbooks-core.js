@@ -47,7 +47,13 @@
     // created time) belongs to Mosaic Manager and is never touched by a sync.
     const QB_FIELDS = Object.freeze(['date', 'direction', 'source', 'kind', 'giverId', 'who', 'memo',
         'grossCents', 'feeCents', 'netCents', 'qbTxn', 'quickbooks']);
-    const LINE_FIELDS = Object.freeze(['lineId', 'needsLook', 'lineReason', 'lineByHand']);
+    // A row's line, and how it got there (lineSource: account, history, jev;
+    // lineByHand for a person). The categorizer's suggestion on a row that
+    // Needs a look is Mosaic Manager's too, so it isn't one of these.
+    const LINE_FIELDS = Object.freeze(['lineId', 'needsLook', 'lineReason', 'lineByHand',
+        'lineSource', 'lineConfidence', 'linePast']);
+    // Line sources that mean Mosaic Manager chose the line, not QuickBooks.
+    const AUTO_SOURCES = Object.freeze(['history', 'jev']);
 
     /**
      * Dollars as QuickBooks sends them to whole cents.
@@ -167,6 +173,9 @@
                 needsLook: placed.needsLook,
                 lineReason: placed.lineReason,
                 lineByHand: false,
+                lineSource: placed.needsLook ? null : 'account',
+                lineConfidence: null,
+                linePast: null,
                 qbTxn: `${type}:${entity.Id}`,
                 quickbooks,
             },
@@ -268,6 +277,9 @@
                 needsLook: false,
                 lineReason: '',
                 lineByHand: false,
+                lineSource: null,
+                lineConfidence: null,
+                linePast: null,
                 qbTxn: `Deposit:${entity.Id}`,
                 quickbooks: {
                     entity: 'Deposit', id: String(entity.Id),
@@ -284,12 +296,22 @@
     }
 
     /**
-     * Whether a person's line is still waiting to reach QuickBooks.
+     * Whether Mosaic Manager chose the row's line: a person picked it, or the
+     * categorizer filed it (MOS-32). QuickBooks hears about it by write-back.
      * @param {*} row
      * @return {boolean}
      */
-    function personLinePending(row) {
-        if (!row || row.lineByHand !== true) return false;
+    function lineChosenHere(row) {
+        return !!row && (row.lineByHand === true || AUTO_SOURCES.indexOf(row.lineSource) !== -1);
+    }
+
+    /**
+     * Whether a line chosen here is still waiting to reach QuickBooks.
+     * @param {*} row
+     * @return {boolean}
+     */
+    function linePending(row) {
+        if (!lineChosenHere(row)) return false;
         const wb = row.writeBack;
         // Saved means this very line was saved: a later pick waits again.
         return !(wb && wb.state === 'saved' && wb.lineId === row.lineId);
@@ -319,10 +341,10 @@
         if (!existing) return {row: Object.assign({}, incoming), changed: true};
         const row = Object.assign({}, existing);
         for (const f of QB_FIELDS) row[f] = incoming[f];
-        if (personLinePending(existing) && !recodedInQuickBooks(existing, incoming)) {
-            // The person's pick stands until it is saved to QuickBooks.
-        } else if (existing.lineByHand === true && existing.lineId === incoming.lineId) {
-            // Saved, and QuickBooks agrees: the person's pick and its reason stay.
+        if (linePending(existing) && !recodedInQuickBooks(existing, incoming)) {
+            // The pick made here stands until it is saved to QuickBooks.
+        } else if (lineChosenHere(existing) && existing.lineId === incoming.lineId) {
+            // Saved, and QuickBooks agrees: the pick, its reason and label stay.
         } else {
             for (const f of LINE_FIELDS) row[f] = incoming[f];
             if ('writeBack' in existing) row.writeBack = null;
@@ -337,10 +359,10 @@
      * moves them. A person's pick and a deposit are never placed again.
      * @param {Record<string, *>} row as stored
      * @param {BudgetLine[]} lines
-     * @return {?{lineId: ?string, needsLook: boolean, lineReason: string}} null when nothing changes
+     * @return {?{lineId: ?string, needsLook: boolean, lineReason: string, lineSource: ?string}} null when nothing changes
      */
     function placeAgain(row, lines) {
-        if (!row || row.kind !== 'spending' || row.lineByHand) return null;
+        if (!row || row.kind !== 'spending' || lineChosenHere(row)) return null;
         const qb = row.quickbooks || {};
         if (!qb.accountId) return null;
         const placed = lineForAccount(lines, {
@@ -349,7 +371,7 @@
         });
         const same = placed.lineId === (row.lineId || null) && placed.needsLook === !!row.needsLook
             && placed.lineReason === row.lineReason;
-        return same ? null : placed;
+        return same ? null : Object.assign({}, placed, {lineSource: placed.needsLook ? null : 'account'});
     }
 
     /**
@@ -448,7 +470,8 @@
 
     /**
      * Whether a Ledger change should be written back to QuickBooks: a
-     * spending row from QuickBooks whose line a person changed.
+     * spending row from QuickBooks whose line a person or the categorizer
+     * changed.
      * @param {?Record<string, *>} before
      * @param {?Record<string, *>} after
      * @return {boolean}
@@ -457,7 +480,7 @@
         if (!before || !after) return false;
         if (after.source !== 'quickbooks' || after.kind !== 'spending') return false;
         if (!after.quickbooks || after.quickbooks.entity === 'JournalEntry') return false;
-        return after.lineByHand === true && !!after.lineId && before.lineId !== after.lineId;
+        return lineChosenHere(after) && !!after.lineId && before.lineId !== after.lineId;
     }
 
     /**
@@ -495,6 +518,7 @@
         syncPlan,
         writeBackBody,
         needsWriteBack,
+        lineChosenHere,
         connectionView,
     };
 

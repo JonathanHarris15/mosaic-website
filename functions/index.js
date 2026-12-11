@@ -4527,7 +4527,9 @@ const {
   onLedgerChange: quickbooksOnLedgerChange,
 } = require("./quickbooks-sync");
 const {API_PRODUCTION, API_SANDBOX} = require("./quickbooks-client");
-const QB_SECRETS = [INTUIT_CLIENT_ID, INTUIT_CLIENT_SECRET];
+// TYPESAFE_API_KEY: the spending categorizer asks Jev after each sync
+// (MOS-32). Without it, charges simply wait in Needs a look.
+const QB_SECRETS = [INTUIT_CLIENT_ID, INTUIT_CLIENT_SECRET, TYPESAFE_API_KEY];
 // A first full read can take minutes. The sync's lease is as long as this, so
 // a run that is cut off holds Refresh up for nine minutes at most.
 const QB_TIMEOUT_SECONDS = 540;
@@ -4555,6 +4557,7 @@ function quickbooksDeps() {
     },
     apiBase: sandbox ? API_SANDBOX : API_PRODUCTION,
     allowedOrigins: origins,
+    jevKey: TYPESAFE_API_KEY.value() || "",
   };
 }
 
@@ -4620,9 +4623,10 @@ exports.quickbooksNightly = onSchedule(
     },
 );
 
-// A person moved a QuickBooks charge to another Budget line: QuickBooks gets
-// the matching account. A sync's own changes never come back here
-// (QuickBooksCore.needsWriteBack).
+// A person or the spending categorizer moved a QuickBooks charge to another
+// Budget line: QuickBooks gets the matching account, and a person's pick
+// joins its vendor's history (MOS-32). A sync placing a charge by its
+// account never comes back here (QuickBooksCore.needsWriteBack).
 exports.quickbooksWriteBack = onDocumentUpdated(
     {
       document: "finance_ledger/{rowId}",

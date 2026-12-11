@@ -114,6 +114,9 @@ const MODULES = [
     // MOS-36, MOS-34. When two vendor names are the same vendor: matching a
     // charge to a Scheduled payment and the categorizer's history both ask here.
     'vendor-core.js',
+    // MOS-32. The spending categorizer: history, Jev, the dollar limit; the
+    // sync files with it and Finance settings checks its settings with it.
+    'categorize-core.js',
     // MS-278. The MCP writes on a Shepherding Profile — a note, a status, a
     // tag, a document — and the rule from MS-262 holds: every tool delegates,
     // and it delegates to THE SAME code the page calls. These four carry the

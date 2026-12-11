@@ -40,6 +40,9 @@ test('a charge on one line becomes one spending row on the line with the same nu
         needsLook: false,
         lineReason: 'QuickBooks account 3120 Office Supplies',
         lineByHand: false,
+        lineSource: 'account',
+        lineConfidence: null,
+        linePast: null,
         qbTxn: 'Purchase:101',
         quickbooks: {
             entity: 'Purchase', id: '101', lineId: '1',
@@ -298,6 +301,39 @@ test('only a spending row whose line a person changed is written back', () => {
     assert.equal(Q.needsWriteBack(null, after), false);
     const deposit = Q.rowsFor('Deposit', F.DEPOSIT, ctx())[0].row;
     assert.equal(Q.needsWriteBack(deposit, Object.assign({}, deposit, {lineId: 'l6100', lineByHand: true})), false);
+});
+
+// ── Lines the categorizer filed (MOS-32) ─────────────────────────────────────
+
+test('a needs-a-look charge says it has no line source; a matched one says account', () => {
+    const rows = byId(Q.rowsFor('Bill', F.BILL_SPLIT, ctx()));
+    assert.equal(rows.qb_Bill_202_1.lineSource, 'account');
+    assert.equal(rows.qb_Bill_202_3.lineSource, null);
+});
+
+test('a line the categorizer filed waits for QuickBooks like a person\'s pick', () => {
+    const unmatched = byId(Q.rowsFor('Bill', F.BILL_SPLIT, ctx())).qb_Bill_202_3;
+    const filed = Object.assign({}, unmatched, {
+        lineId: 'l3120', needsLook: false, lineSource: 'history', linePast: 4,
+        lineReason: 'The last 4 charges from Northside Hall went to 3120 Office Supplies',
+    });
+    const {row} = Q.mergeRow(filed, unmatched);
+    assert.equal(row.lineId, 'l3120');
+    assert.equal(row.lineSource, 'history');
+    assert.equal(Q.placeAgain(filed, F.LINES), null);
+    // Saved, QuickBooks now agrees: the label stays.
+    const saved = Object.assign({}, filed, {writeBack: {state: 'saved', lineId: 'l3120'}});
+    const agrees = Object.assign({}, unmatched, {lineId: 'l3120', needsLook: false, lineSource: 'account'});
+    const kept = Q.mergeRow(saved, agrees);
+    assert.equal(kept.row.lineSource, 'history');
+    assert.equal(kept.row.linePast, 4);
+});
+
+test('a line the categorizer filed is written back; a sync placing by account is not', () => {
+    const before = byId(Q.rowsFor('Bill', F.BILL_SPLIT, ctx())).qb_Bill_202_3;
+    assert.equal(Q.needsWriteBack(before, Object.assign({}, before, {lineId: 'l3120', lineSource: 'jev'})), true);
+    assert.equal(Q.needsWriteBack(before, Object.assign({}, before, {lineId: 'l3120', lineSource: 'history'})), true);
+    assert.equal(Q.needsWriteBack(before, Object.assign({}, before, {lineId: 'l3120', lineSource: 'account'})), false);
 });
 
 // ── What Finance settings says ──────────────────────────────────────────────

@@ -41,6 +41,7 @@ const crypto = require("crypto");
 const Access = require("./shared/access-core.js");
 const Budget = require("./shared/budget-core.js");
 const Q = require("./shared/quickbooks-core.js");
+const Categorize = require("./categorize.js");
 const {CHURCH_TIMEZONE} = require("./notification-core");
 const {
   authorizeUrl, exchangeCode, refresh, revoke, api,
@@ -55,7 +56,7 @@ const BATCH = 400;
 /**
  * @typedef {{db: *, fetch: *, now: () => Date, app: {clientId: string,
  *   clientSecret: string}, apiBase: string, allowedOrigins: string[],
- *   wait: (ms: number) => Promise<void>}} QbDeps
+ *   wait: (ms: number) => Promise<void>, jevKey?: string}} QbDeps
  */
 
 /**
@@ -457,6 +458,7 @@ async function sync(deps, opts) {
       lastSyncResult: {
         added: result.added, updated: result.updated,
         removed: result.removed, needsLook: result.needsLook,
+        autoFiled: result.autoFiled,
       },
       postedThrough: result.postedThrough,
     }, {merge: true});
@@ -483,7 +485,7 @@ async function sync(deps, opts) {
  * @param {*} status finance_settings/quickbooks
  * @param {Date} startedAt
  * @return {Promise<{added: number, updated: number, removed: number,
- *   needsLook: number, postedThrough: ?string}>}
+ *   needsLook: number, autoFiled: number, postedThrough: ?string}>}
  */
 async function readAndApply(deps, client, status, startedAt) {
   const since = status.since || await yearStart(deps);
@@ -607,9 +609,19 @@ async function readAndApply(deps, client, status, startedAt) {
   }
   await commitAll(deps, ops);
 
+  // The categorizer files what it can of what still needs a look (MOS-32).
+  // Its trouble never fails a sync: the rows simply wait for a person.
+  let autoFiled = 0;
+  try {
+    autoFiled = (await Categorize.afterSync(deps, rows, ctx.lines)).filed;
+  } catch (err) {
+    console.warn("categorize: " + ((err && /** @type {*} */ (err).message) ||
+      err));
+  }
+
   const spending = [...rows.values()].filter((r) => r.kind === "spending");
   return {
-    added, updated, removed,
+    added, updated, removed, autoFiled,
     needsLook: spending.filter((r) => r.needsLook).length,
     postedThrough: Q.postedThrough(spending.map((r) => r.date),
         churchDay(startedAt)),
@@ -669,8 +681,8 @@ async function writeBack(deps, rowId) {
 }
 
 /**
- * The Ledger trigger's half: write back only when a person changed the line
- * of a QuickBooks charge.
+ * The Ledger trigger's half: a person's pick joins its vendor's history
+ * (MOS-32), and a line chosen here for a QuickBooks charge is written back.
  * @param {QbDeps} deps
  * @param {string} rowId
  * @param {*} before
@@ -678,6 +690,9 @@ async function writeBack(deps, rowId) {
  * @return {Promise<*>}
  */
 async function onLedgerChange(deps, rowId, before, after) {
+  await Categorize.recordPick(deps, rowId, before, after).catch((err) => {
+    console.warn("categorize: " + ((err && err.message) || err));
+  });
   if (!Q.needsWriteBack(before, after)) return null;
   return writeBack(deps, rowId);
 }
@@ -694,7 +709,7 @@ async function retry(deps, authCtx, data) {
   const rowId = String((data && data.rowId) || "");
   const snap = rowId ? await ledger(deps).doc(rowId).get() : null;
   const row = snap && snap.exists ? snap.data() : null;
-  if (!row || row.source !== "quickbooks" || row.lineByHand !== true) {
+  if (!row || row.source !== "quickbooks" || !Q.lineChosenHere(row)) {
     throw refuse("invalid-argument", "That row has nothing to save.");
   }
   return writeBack(deps, rowId);
