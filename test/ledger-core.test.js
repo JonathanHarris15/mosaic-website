@@ -87,7 +87,7 @@ describe('the row an entry makes', () => {
             { giver: { id: 'g1', name: 'Ada Lindqvist' }, answer: giverAnswer });
         assert.deepStrictEqual(r, {
             date: '2027-01-10', direction: 'in', source: 'check', kind: 'gift',
-            giverId: 'g1', who: 'Ada Lindqvist', lineId: 'l6100', lineReason: giverAnswer.reason, lineByHand: false,
+            giverId: 'g1', who: 'Ada Lindqvist', lineId: 'l6100', lineReason: giverAnswer.reason, lineByHand: false, lineSource: null,
             fundId: 'fund-benev', grossCents: 20000, feeCents: 0, netCents: 20000,
             check: { number: '2214', date: '2027-01-08' }, receivedDate: '2027-01-10',
             depositId: null, needsLook: false, imported: false,
@@ -114,6 +114,7 @@ describe('the row an entry makes', () => {
         const picked = Core.entryRow(Object.assign({}, cash, { lineId: 'l6290' }), { memberLineId: 'l6100' });
         assert.strictEqual(picked.lineId, 'l6290');
         assert.strictEqual(picked.lineByHand, true);
+        assert.strictEqual(picked.lineSource, 'person');
     });
 
     test('a line picked on the form wins over the giver rule, and says so', () => {
@@ -157,7 +158,7 @@ describe('what may change', () => {
 
     test('a hand change of line marks the row, so QuickBooks is written back', () => {
         const patch = Core.relabel(row({ lineId: 'l6100', needsLook: true }), { lineId: 'l6290' });
-        assert.deepStrictEqual(patch, { lineId: 'l6290', lineReason: 'Changed by hand', lineByHand: true, needsLook: false });
+        assert.deepStrictEqual(patch, { lineId: 'l6290', lineReason: 'Changed by hand', lineByHand: true, lineSource: 'person', needsLook: false });
         assert.deepStrictEqual(Core.relabel(row({ fundId: 'general' }), { fundId: 'fund-benev' }), { fundId: 'fund-benev' });
         assert.deepStrictEqual(Core.relabel(row({ lineId: 'l6100' }), { lineId: 'l6100' }), {}, 'the same line is no change');
     });

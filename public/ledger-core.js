@@ -38,7 +38,7 @@
 
     /**
      * @typedef {{id: string, date: string, direction: string, source: string, kind: string,
-     *   giverId: ?string, who: string, lineId: ?string, lineReason?: string, lineByHand?: boolean,
+     *   giverId: ?string, who: string, lineId: ?string, lineReason?: string, lineByHand?: boolean, lineSource?: ?string,
      *   fundId: string, grossCents: number, feeCents: number, netCents: number,
      *   depositId: ?string, needsLook: boolean, imported?: boolean,
      *   check?: ?{number: string, date: string}, receivedDate?: ?string}} Row
@@ -127,6 +127,8 @@
             lineId: line.lineId,
             lineReason: line.lineReason,
             lineByHand: line.lineByHand,
+            // Who placed the line (MOS-32 reads it): a person, or nobody yet.
+            lineSource: line.lineByHand ? 'person' : null,
             fundId: e.fundId || Funds.GENERAL,
             grossCents: cents,
             feeCents: 0,
@@ -179,7 +181,8 @@
 
     /**
      * The patch a hand change of line or fund makes. A new line is marked
-     * `lineByHand`, so nothing re-files it and QuickBooks is told.
+     * `lineByHand`, so nothing re-files it and QuickBooks is told, and its
+     * `lineSource` is 'person', so it never reads as an automatic pick.
      * @param {Row} row
      * @param {{lineId?: ?string, fundId?: ?string}} label
      * @return {Record<string, *>}
@@ -188,7 +191,7 @@
         /** @type {Record<string, *>} */
         const patch = {};
         if (label.lineId !== undefined && label.lineId !== row.lineId) {
-            Object.assign(patch, { lineId: label.lineId, lineReason: BY_HAND, lineByHand: true, needsLook: false });
+            Object.assign(patch, { lineId: label.lineId, lineReason: BY_HAND, lineByHand: true, lineSource: 'person', needsLook: false });
         }
         if (label.fundId !== undefined && label.fundId !== row.fundId) patch.fundId = label.fundId;
         return patch;
