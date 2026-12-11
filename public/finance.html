@@ -63,6 +63,10 @@
                          x-show="tab === 'budget'">
                     <div id="finance-budget-panel"></div>
                 </section>
+                <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-funds"
+                         x-show="tab === 'funds'">
+                    <div id="finance-funds-panel"></div>
+                </section>
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-givers"
                          x-show="tab === 'givers'">
                     <div id="finance-givers-panel"></div>
@@ -73,7 +77,7 @@
                 </section>
                 <section class="m-section mt-gutter" role="tabpanel"
                          :aria-labelledby="'finance-tab-' + tab"
-                         x-show="tab !== 'budget' && tab !== 'givers' && tab !== 'settings'">
+                         x-show="!['budget', 'funds', 'givers', 'settings'].includes(tab)">
                     <div class="m-empty">
                         <span class="material-symbols-outlined" x-text="current.symbol"></span>
                         <p x-text="current.line"></p>
@@ -108,6 +112,9 @@
     <script src="budget-core.js"></script>
     <script src="budget-store.js"></script>
     <script src="finance-budget.js"></script>
+    <script src="funds-core.js"></script>
+    <script src="funds-store.js"></script>
+    <script src="finance-funds.js"></script>
     <script src="giver-core.js"></script>
     <script src="giver-store.js"></script>
     <script src="finance-givers.js"></script>
