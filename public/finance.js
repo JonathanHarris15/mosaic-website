@@ -18,6 +18,7 @@ const FINANCE_TAB_LINES = Object.freeze({
 /** @type {Readonly<Record<string, string>>} */
 const FINANCE_TAB_MOUNTS = Object.freeze({
     budget: 'FinanceBudgetTab',
+    funds: 'FinanceFundsSection',
     givers: 'FinanceGiversTab',
 });
 
@@ -55,9 +56,10 @@ function financePage() {
         },
 
         // A tab built by its own ticket draws itself into its panel the
-        // first time it opens. Budget (MOS-24): the treasurer edits through
-        // the collections, an elder reads through financeTotals. Givers
-        // (MOS-26): finance.full only, writes through financeGiver.
+        // first time it opens. Budget (MOS-24) and Funds (MOS-25): the
+        // treasurer edits through the collections, an elder reads through
+        // financeTotals. Givers (MOS-26): finance.full only, writes through
+        // financeGiver.
         mountTab() {
             const id = this.tab;
             if (!FINANCE_TAB_MOUNTS[id] || this.mounted[id]) return;
@@ -71,6 +73,7 @@ function financePage() {
                     db: w.firebase.firestore(),
                     functions: w.firebase.app().functions('us-central1'),
                     canEdit: this.editsBudget,
+                    uid: auth.currentUser && auth.currentUser.uid,
                 });
             });
         },

@@ -109,3 +109,50 @@ test('a year that isn\'t a number is refused', async () => {
     await assert.rejects(() => financeTotals(church(withKeys(['finance.reports'])), {uid: 'u1'}, {year: '2027'}),
         (/** @type {*} */ err) => err.code === 'invalid-argument');
 });
+
+// MOS-25 — fund balances join the reply under their own key, `fundBalances`.
+
+const FUNDS = {
+    finance_funds: {
+        f1: {name: 'Member Benevolence', startingBalanceCents: 100000, startDate: '2027-01-01', closed: false},
+        f2: {name: 'Savings', startingBalanceCents: 0, startDate: '2027-01-01', closed: false},
+    },
+    finance_transfers: {
+        t1: {from: 'general', to: 'f2', cents: 50000, date: '2027-02-01', note: 'Set aside', repeatingId: null},
+        t2: {from: 'general', to: 'f2', cents: 7000, date: '2027-06-01', note: '', repeatingId: null},
+    },
+    finance_bank_balances: {
+        b1: {cents: 2500000, asOf: '2027-01-03', enteredBy: 'u9', enteredAt: 1},
+    },
+};
+
+test('an elder sees each fund\'s balance today, General first, and the bank balance', async () => {
+    const reply = await financeTotals(church(withKeys(['finance.reports']), FUNDS), {uid: 'u1'}, {}, '2027-05-01');
+    assert.deepEqual(reply.fundBalances, {
+        asOf: '2027-05-01',
+        bank: {cents: 2500000, asOf: '2027-01-03'},
+        funds: [
+            {id: 'general', name: 'General', closed: false, balance: 2500000 - 100000 - 50000},
+            {id: 'f1', name: 'Member Benevolence', closed: false, balance: 100000},
+            {id: 'f2', name: 'Savings', closed: false, balance: 50000},
+        ],
+    });
+});
+
+test('a transfer changes no revenue or spending total', async () => {
+    const without = await financeTotals(church(withKeys(['finance.reports'])), {uid: 'u1'}, {}, '2027-05-01');
+    const withFunds = await financeTotals(church(withKeys(['finance.reports']), FUNDS), {uid: 'u1'}, {}, '2027-05-01');
+    assert.deepEqual(withFunds.budgetTotals, without.budgetTotals);
+});
+
+test('with no bank balance typed in, General is unknown', async () => {
+    const extra = Object.assign({}, FUNDS, {finance_bank_balances: {}});
+    const reply = await financeTotals(church(withKeys(['finance.reports']), extra), {uid: 'u1'}, {}, '2027-05-01');
+    assert.equal(reply.fundBalances.bank, null);
+    assert.equal(reply.fundBalances.funds[0].balance, null);
+});
+
+test('the reply carries no who-entered-it', async () => {
+    const reply = await financeTotals(church(withKeys(['finance.reports']), FUNDS), {uid: 'u1'}, {}, '2027-05-01');
+    assert.ok(!JSON.stringify(reply.fundBalances).includes('u9'));
+});

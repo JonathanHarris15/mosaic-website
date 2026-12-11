@@ -206,6 +206,10 @@ The `fm-*` classes carrying this are page-local to `resources.html` on purpose: 
 
 On Admin → Accounts a permission is its label, then its key. A key whose label alone could be misread (anything that opens money, names, or another person's record) also carries one plain sentence of what ticking it opens, from `PermissionCatalog.DESCRIPTIONS`, shown under the label (`.perm-row__desc`). Say what the person will see and, where it matters, what they will not ("Never shows who gave."). Do not add a sentence that only restates the label.
 
+## Money on a finance screen (MOS-24, MOS-25)
+
+An amount is right-aligned in tabular figures (`.budget-money`); below zero it reads `−$180` in `--error` (`.budget-neg`), never in brackets. An amount the screen can't know yet (General before a bank balance is typed) says **Not known** in muted italic, never `$0`. A form that moves money shows, under the amount, what both sides will be after it ("General goes to $30,805.17, Member Benevolence to $4,500."). A list of things with balances puts the one that is worked out (General) first on a tinted row with what it is worked out from as its second line. A finance tab acts through the same side card as the budget lines: one thing at a time, closed with ×.
+
 ## A page reached only from a tile wears a back arrow
 
 The dashboard tiles and the desktop drawer are built from one list (`dashboard-nav.js`), so a new tile is in both by default and `classifyPage` gives its page the hamburger. A tile may set `drawer: false`, which keeps it on the dashboard, keeps it out of the drawer, and gives its page the `.m-back` arrow instead.

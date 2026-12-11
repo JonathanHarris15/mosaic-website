@@ -22,7 +22,7 @@
     <style>[x-cloak] { display: none !important; }</style>
 </head>
 
-<!-- MOS-23. The Finance page's door and its five tabs. Every tab is a stub
+<!-- MOS-23. The Finance page's door and its six tabs. Every tab is a stub
      until its own ticket fills it; what this page decides is who gets in
      (any finance key) and which tabs they see (finance-tabs.js). The data
      behind them is guarded in firestore.rules, not here (ADR 0087). -->
@@ -62,12 +62,17 @@
                          x-show="tab === 'budget'">
                     <div id="finance-budget-panel"></div>
                 </section>
+                <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-funds"
+                         x-show="tab === 'funds'">
+                    <div id="finance-funds-panel"></div>
+                </section>
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-givers"
                          x-show="tab === 'givers'">
                     <div id="finance-givers-panel"></div>
                 </section>
                 <section class="m-section mt-gutter" role="tabpanel"
-                         :aria-labelledby="'finance-tab-' + tab" x-show="tab !== 'budget' && tab !== 'givers'">
+                         :aria-labelledby="'finance-tab-' + tab"
+                         x-show="!['budget', 'funds', 'givers'].includes(tab)">
                     <div class="m-empty">
                         <span class="material-symbols-outlined" x-text="current.symbol"></span>
                         <p x-text="current.line"></p>
@@ -95,6 +100,9 @@
     <script src="budget-core.js"></script>
     <script src="budget-store.js"></script>
     <script src="finance-budget.js"></script>
+    <script src="funds-core.js"></script>
+    <script src="funds-store.js"></script>
+    <script src="finance-funds.js"></script>
     <script src="giver-core.js"></script>
     <script src="giver-store.js"></script>
     <script src="finance-givers.js"></script>

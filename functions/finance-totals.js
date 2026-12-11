@@ -4,9 +4,10 @@
  * Every finance_* collection is closed to anyone without `finance.full`. An
  * elder or pastoral assistant holding `finance.reports` sees budget lines and
  * their sums through this callable instead: the tree and the numbers, never a
- * giver's name. Today the reply carries the Budget only (`budgetTotals`, the
- * planned amounts); Live totals from the Ledger join it in MOS-27 under their
- * own key, so the two never share a name.
+ * giver's name. The reply carries the Budget (`budgetTotals`, the planned
+ * amounts) and each Fund's balance today (`fundBalances`, MOS-25); Live
+ * totals from the Ledger join it in MOS-27 under their own key, so none of
+ * them share a name.
  *
  * Every grouping into years and quarters comes from BudgetCore, the same code
  * the Budget tab runs, so the elder's numbers and the treasurer's can't differ.
@@ -17,6 +18,7 @@
 
 const Access = require("./shared/access-core.js");
 const Budget = require("./shared/budget-core.js");
+const Funds = require("./shared/funds-core.js");
 
 /**
  * @typedef {{id: string, number: number, name: string, parentId: ?string,
@@ -25,10 +27,16 @@ const Budget = require("./shared/budget-core.js");
  */
 
 /**
+ * @typedef {{asOf: string, bank: ?{cents: number, asOf: string},
+ *   funds: Array<{id: string, name: string, closed: boolean,
+ *   balance: ?number}>}} FundBalances
+ */
+
+/**
  * @typedef {{startMonth: number, years: number[], year: ?number,
  *   range: ?{start: string, end: string}, lines: TotalsLine[],
  *   budgetTotals: {spending: number, savings: number, revenue: number,
- *   balance: number}}} FinanceTotalsReply
+ *   balance: number}, fundBalances: FundBalances}} FinanceTotalsReply
  */
 
 /**
@@ -70,10 +78,14 @@ async function financeTotals(db, authCtx, data, today) {
     throw refuse("permission-denied", "Finance reports only.");
   }
 
-  const [settingsSnap, linesSnap, budgetsSnap] = await Promise.all([
+  const [settingsSnap, linesSnap, budgetsSnap, fundsSnap, transfersSnap,
+    bankSnap] = await Promise.all([
     db.collection("finance_settings").doc("main").get(),
     db.collection("finance_lines").get(),
     db.collection("finance_budgets").get(),
+    db.collection("finance_funds").get(),
+    db.collection("finance_transfers").get(),
+    db.collection("finance_bank_balances").get(),
   ]);
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
   const startMonth = Number.isInteger(settings.fyStartMonth) ?
@@ -98,7 +110,7 @@ async function financeTotals(db, authCtx, data, today) {
   if (asked != null && !Number.isInteger(asked)) {
     throw refuse("invalid-argument", "A year is a number like 2027.");
   }
-  const day = today || new Date().toISOString().slice(0, 10);
+  const day = today || Funds.churchToday();
   const year = Budget.openingYear(years, day, startMonth, asked);
   const budget = (year != null && budgets[year]) ||
     {year, amounts: {}, quarters: {}};
@@ -120,6 +132,34 @@ async function financeTotals(db, authCtx, data, today) {
           quarters: quarterSums.map((q) => q[l.id] || 0),
         })),
     budgetTotals,
+    fundBalances: fundBalances(fundsSnap, transfersSnap, bankSnap, day),
+  };
+}
+
+/**
+ * Every fund's balance at the end of today, in FundsCore's order (General
+ * first). The Ledger's rows join the sum in MOS-27; until then a fund is its
+ * starting balance and its transfers.
+ * @param {*} fundsSnap finance_funds
+ * @param {*} transfersSnap finance_transfers
+ * @param {*} bankSnap finance_bank_balances
+ * @param {string} day YYYY-MM-DD
+ * @return {FundBalances} balances, never who entered them
+ */
+function fundBalances(fundsSnap, transfersSnap, bankSnap, day) {
+  const docs = (/** @type {*} */ snap) =>
+    snap.docs.map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()));
+  const data = {
+    funds: docs(fundsSnap),
+    transfers: docs(transfersSnap),
+    rows: [],
+    bankBalances: docs(bankSnap),
+  };
+  const bank = Funds.latestBankBalance(data.bankBalances, day);
+  return {
+    asOf: day,
+    bank: bank ? {cents: bank.cents, asOf: bank.asOf} : null,
+    funds: Funds.fundList(data, day),
   };
 }
 
