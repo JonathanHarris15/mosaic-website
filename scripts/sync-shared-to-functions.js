@@ -100,6 +100,10 @@ const MODULES = [
     // year and quarter rules as the Budget tab, so an elder's numbers and the
     // treasurer's cannot differ.
     'budget-core.js',
+    // MOS-25. Fund balances, General and when a repeating transfer falls due:
+    // the daily job and the totals door must agree with the Budget tab to the
+    // cent and to the day.
+    'funds-core.js',
     // MS-278. The MCP writes on a Shepherding Profile — a note, a status, a
     // tag, a document — and the rule from MS-262 holds: every tool delegates,
     // and it delegates to THE SAME code the page calls. These four carry the
