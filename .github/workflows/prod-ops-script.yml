@@ -20,6 +20,7 @@ on:
         required: true
         options:
           - access-diff.js
+          - backfill-finance-keys.js
           - backfill-involvement-series.js
           - backfill-name-parts.js
           - backfill-occurrence-visibility.js
