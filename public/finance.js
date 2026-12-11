@@ -48,8 +48,9 @@ function financePage() {
         },
 
         // A tab built by its own ticket draws itself into its panel the
-        // first time it opens. Budget (MOS-24): the treasurer edits through
-        // the collections, an elder reads through financeTotals.
+        // first time it opens. Budget (MOS-24) and its Funds (MOS-25): the
+        // treasurer edits through the collections, an elder reads through
+        // financeTotals.
         mountTab() {
             if (this.tab !== 'budget' || this.budgetMounted) return;
             const self = /** @type {any} */ (this);
@@ -58,11 +59,16 @@ function financePage() {
                 const el = document.getElementById('finance-budget-panel');
                 if (!el || this.budgetMounted) return;
                 this.budgetMounted = true;
-                w.FinanceBudgetTab.mount(el, {
+                const opts = {
                     db: w.firebase.firestore(),
                     functions: w.firebase.app().functions('us-central1'),
                     canEdit: this.editsBudget,
-                });
+                    uid: auth.currentUser && auth.currentUser.uid,
+                };
+                // Funds (MOS-25) sit above the budget lines: same two doors.
+                const funds = document.getElementById('finance-funds-panel');
+                if (funds) w.FinanceFundsSection.mount(funds, opts);
+                w.FinanceBudgetTab.mount(el, opts);
             });
         },
 
