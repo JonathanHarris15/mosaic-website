@@ -11,6 +11,7 @@ const QB = require('../../functions/quickbooks-sync.js');
 const Intuit = require('../../functions/quickbooks-client.js');
 const {fakeQuickBooks} = require('../fixtures/fake-quickbooks.js');
 const F = require('../fixtures/quickbooks-company.js');
+const {financeLinkDeposit} = require('../../functions/finance-deposits.js');
 
 const suite = H.skipReason
     ? (/** @type {string} */ name, /** @type {Function} */ _fn) => test(name, {skip: H.skipReason}, () => {})
@@ -306,6 +307,95 @@ suite('MOS-28: QuickBooks connection', () => {
         assert.deepEqual(await QB.retry(deps, TREASURER, {rowId: 'qb_Purchase_101_1'}), {state: 'saved'});
         assert.equal(qb.books.Purchase.get('101').Line[0].AccountBasedExpenseLineDetail.AccountRef.value, '10');
         await assert.rejects(QB.retry(deps, {uid: 'elder'}, {rowId: 'qb_Purchase_101_1'}), {code: 'permission-denied'});
+    });
+
+    // ── MOS-29: an explained deposit's split by budget line ────────────────
+
+    /** A deposit of two checks, on one income line, tied to no payments. */
+    const PLAIN = {
+        Id: '302', SyncToken: '0', TxnDate: '2027-02-15', TotalAmt: 250,
+        DepositToAccountRef: {value: '20', name: 'Checking'},
+        Line: [{Id: '1', Amount: 250, DetailType: 'DepositLineDetail',
+            DepositLineDetail: {AccountRef: {value: '30', name: 'Membership Giving'}}}],
+    };
+
+    /** Sync, add two checks, and link them to the plain deposit. */
+    async function explainPlain() {
+        qb.accounts.push({Id: '32', Name: 'Outside Giving', AcctNum: '6290', AccountType: 'Income', Classification: 'Revenue', Active: true});
+        await db.doc('finance_lines/l6290').set({number: 6290, name: 'Outside Giving', parentId: null, kind: 'revenue', retired: false});
+        qb.put('Deposit', PLAIN);
+        await connect();
+        await QB.sync(deps, {});
+        const check = {date: '2027-02-14', receivedDate: '2027-02-14', direction: 'in', source: 'check', kind: 'gift',
+            fundId: 'general', feeCents: 0, depositId: null, imported: false, needsLook: false};
+        await db.doc('finance_ledger/ada').set(Object.assign({}, check, {who: 'Ada Lindqvist', lineId: 'l6100', grossCents: 20000, netCents: 20000}));
+        await db.doc('finance_ledger/harbor').set(Object.assign({}, check, {who: 'Harbor Fellowship', lineId: 'l6290', grossCents: 5000, netCents: 5000}));
+        const ref = db.doc('finance_ledger/qb_Deposit_302');
+        const before = (await ref.get()).data();
+        assert.equal(before.status, 'unexplained');
+        const reply = await financeLinkDeposit(db, TREASURER, {action: 'link', depositId: 'qb_Deposit_302', itemIds: ['ada', 'harbor']});
+        assert.equal(reply.status, 'explained');
+        return {ref, before, after: (await ref.get()).data()};
+    }
+
+    test('an explained deposit is split by budget line in QuickBooks, and unlinking puts it back', async () => {
+        const {ref, before, after} = await explainPlain();
+        assert.deepEqual(await QB.onLedgerChange(deps, 'qb_Deposit_302', before, after), {state: 'saved'});
+        const lines = qb.books.Deposit.get('302').Line;
+        assert.deepEqual(lines.map((/** @type {*} */ l) => [l.Amount, l.DepositLineDetail.AccountRef.value]), [[200, '30'], [50, '32']]);
+        assert.equal(qb.books.Deposit.get('302').TotalAmt, 250);
+        const saved = (await ref.get()).data();
+        assert.equal(saved.writeBack.state, 'saved');
+        assert.equal(saved.qbOriginalLines.length, 1);
+
+        // A sync reading the split back changes nothing Mosaic Manager wrote.
+        later(60);
+        await QB.sync(deps, {});
+        const synced = (await ref.get()).data();
+        assert.equal(synced.status, 'explained');
+        assert.equal(synced.writeBack.state, 'saved');
+
+        await financeLinkDeposit(db, TREASURER, {action: 'unlink', depositId: 'qb_Deposit_302'});
+        const unlinked = (await ref.get()).data();
+        assert.deepEqual(await QB.onLedgerChange(deps, 'qb_Deposit_302', synced, unlinked), {state: 'saved'});
+        assert.deepEqual(qb.books.Deposit.get('302').Line.map((/** @type {*} */ l) => [l.Amount, l.DepositLineDetail.AccountRef.value]), [[250, '30']]);
+        assert.equal((await ref.get()).data().qbOriginalLines, null);
+    });
+
+    test('a deposit split QuickBooks refuses is shown on the row, and Retry saves it', async () => {
+        const {ref, before, after} = await explainPlain();
+        qb.failNext(1);
+        const out = await QB.onLedgerChange(deps, 'qb_Deposit_302', before, after);
+        assert.equal(out && out.state, 'failed');
+        assert.equal((await ref.get()).data().writeBack.state, 'failed');
+        assert.deepEqual(await QB.retry(deps, TREASURER, {rowId: 'qb_Deposit_302'}), {state: 'saved'});
+        assert.equal(qb.books.Deposit.get('302').Line.length, 2);
+    });
+
+    test('a deposit tied to payments in QuickBooks is never rewritten', async () => {
+        await connect();
+        await QB.sync(deps, {});
+        await db.doc('finance_ledger/gift').set({date: '2027-02-07', receivedDate: '2027-02-07', direction: 'in', source: 'check',
+            kind: 'gift', lineId: 'l6100', grossCents: 84525, netCents: 84525, depositId: null, imported: false});
+        const ref = db.doc('finance_ledger/qb_Deposit_301');
+        const before = (await ref.get()).data();
+        await financeLinkDeposit(db, TREASURER, {action: 'link', depositId: 'qb_Deposit_301', itemIds: ['gift']});
+        const out = await QB.onLedgerChange(deps, 'qb_Deposit_301', before, (await ref.get()).data());
+        assert.equal(out && out.state, 'kept', 'said, with no Retry that could never work');
+        assert.match(out.message, /tied to payments/);
+        assert.equal(qb.books.Deposit.get('301').Line.length, 2, 'untouched');
+    });
+
+    test('a deposit whose amount changes in QuickBooks is not explained any more', async () => {
+        await explainPlain();
+        later(60);
+        qb.editInQuickBooks('Deposit', '302', (/** @type {*} */ t) => { t.TotalAmt = 260; t.Line[0].Amount = 210; });
+        later(60);
+        await QB.sync(deps, {});
+        const row = (await db.doc('finance_ledger/qb_Deposit_302').get()).data();
+        assert.equal(row.grossCents, 26000);
+        assert.equal(row.status, 'unexplained');
+        assert.equal(row.differenceCents, 1000);
     });
 
     test('a sync moving a line is never written back', async () => {

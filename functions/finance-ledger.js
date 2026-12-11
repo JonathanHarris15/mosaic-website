@@ -16,7 +16,8 @@
  *   remove   delete one, on the same terms.
  *   label    change any row's line or fund (a deposit has neither). A new
  *            line is `lineByHand`, so it is never re-filed and QuickBooks
- *            is told (MOS-28's write-back trigger).
+ *            is told (MOS-28's write-back trigger). A gift in a deposit
+ *            re-settles the deposit, whose split by line moves with it.
  *
  * Loaded by the root unit suite (`npm test`): it must not require
  * firebase-functions.
@@ -28,6 +29,7 @@ const Ledger = require("./shared/ledger-core.js");
 const Funds = require("./shared/funds-core.js");
 const {historiesFor, settingsOf, standingGiver, linesOf} =
   require("./finance-givers.js");
+const {readLinked, settlePatch} = require("./finance-deposits.js");
 
 const LEDGER = "finance_ledger";
 
@@ -232,9 +234,22 @@ async function label(db, data, uid) {
           "A bank deposit has no line or fund. Change its gifts instead.");
     }
     const patch = Ledger.relabel(row, asked);
+    // A gift in a deposit moved to another line moves the deposit's split
+    // by line too (MOS-29), which is what QuickBooks is sent. Read first:
+    // a transaction reads everything before it writes.
+    const deposit = row.depositId && patch.lineId ?
+      await tx.get(db.collection(LEDGER).doc(row.depositId)) : null;
+    const linked = deposit && deposit.exists ?
+      await readLinked(db, tx, row.depositId) : [];
     if (Object.keys(patch).length) {
       tx.update(ref, Object.assign({}, patch,
           {updatedBy: uid, updatedAt: new Date()}));
+    }
+    if (deposit && deposit.exists) {
+      const items = linked.map((/** @type {*} */ i) =>
+        i.id === row.id ? Object.assign({}, i, patch) : i);
+      tx.update(deposit.ref, settlePatch(
+          Object.assign({id: deposit.id}, deposit.data()), items, uid));
     }
     return patch;
   });

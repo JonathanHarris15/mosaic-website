@@ -12,7 +12,9 @@
  *              bank deposits become Ledger rows, one per QuickBooks line,
  *              keyed so a re-run never duplicates.
  *   writeBack  a person moved a QuickBooks charge to another Budget line:
- *              QuickBooks gets the matching account.
+ *              QuickBooks gets the matching account. A deposit explained by
+ *              its checks and cash (MOS-29) gets one line per Budget line;
+ *              unlinked, it gets the lines it had back.
  *   disconnect revoke at Intuit, forget the tokens, keep the rows.
  *
  * Where things live:
@@ -41,6 +43,7 @@ const crypto = require("crypto");
 const Access = require("./shared/access-core.js");
 const Budget = require("./shared/budget-core.js");
 const Q = require("./shared/quickbooks-core.js");
+const {readLinked, settlePatch} = require("./finance-deposits.js");
 const {CHURCH_TIMEZONE} = require("./notification-core");
 const {
   authorizeUrl, exchangeCode, refresh, revoke, api,
@@ -551,6 +554,8 @@ async function readAndApply(deps, client, status, startedAt) {
   let added = 0;
   let updated = 0;
   let removed = 0;
+  /** @type {string[]} deposits whose amount changed in QuickBooks */
+  const resettle = [];
   for (const [key, incoming] of current) {
     const txnPlan = Q.planTxn(byTxn.get(key) || [], incoming);
     for (const w of txnPlan.upsert) {
@@ -558,6 +563,10 @@ async function readAndApply(deps, client, status, startedAt) {
       const merged = Q.mergeRow(existing, w.row);
       rows.set(w.id, merged.row);
       if (!merged.changed) continue;
+      if (existing && existing.kind === "deposit" &&
+          existing.grossCents !== merged.row.grossCents) {
+        resettle.push(w.id);
+      }
       if (existing) {
         updated++;
         /** @type {Record<string, *>} */
@@ -606,6 +615,17 @@ async function readAndApply(deps, client, status, startedAt) {
       data: Object.assign({updatedAt: stamp}, placed)});
   }
   await commitAll(deps, ops);
+  // A deposit whose amount changed in QuickBooks is Explained again only if
+  // its gifts still add up to it (MOS-29).
+  for (const id of resettle) {
+    await deps.db.runTransaction(async (/** @type {*} */ tx) => {
+      const snap = await tx.get(ledger(deps).doc(id));
+      if (!snap.exists) return;
+      const linked = await readLinked(deps.db, tx, id);
+      tx.update(snap.ref, settlePatch(Object.assign({id}, snap.data()),
+          linked, "quickbooks"));
+    });
+  }
 
   const spending = [...rows.values()].filter((r) => r.kind === "spending");
   return {
@@ -669,8 +689,76 @@ async function writeBack(deps, rowId) {
 }
 
 /**
+ * Send an explained deposit's split by budget line to QuickBooks, or put
+ * back the lines it had once it is no longer explained (MOS-29), and say on
+ * the row whether it was saved. The lines it had are kept on the row the
+ * first time it is split, and dropped once they are put back.
+ * @param {QbDeps} deps
+ * @param {string} rowId
+ * @return {Promise<*>} {state: saved | failed | kept, message}, {state:
+ *   gone} when the row is gone, or null when there is nothing to put back
+ */
+async function writeBackDeposit(deps, rowId) {
+  const ref = ledger(deps).doc(rowId);
+  const snap = await ref.get();
+  if (!snap.exists) return {state: "gone"};
+  const row = snap.data();
+  const split = row.split || null;
+  if (!split && !row.qbOriginalLines) return null;
+  /** @type {*} */
+  let outcome;
+  /** @type {?Array<*>} */
+  let original = row.qbOriginalLines || null;
+  try {
+    /** @type {Record<string, number>} */
+    const numbers = {};
+    for (const s of split || []) {
+      const lineSnap = await deps.db.collection("finance_lines")
+          .doc(String(s.lineId)).get();
+      if (!lineSnap.exists) {
+        throw refuse("failed-precondition", "A budget line in it is gone.");
+      }
+      numbers[s.lineId] = lineSnap.data().number;
+    }
+    const qb = row.quickbooks || {};
+    await withClient(deps, async (/** @type {*} */ client) => {
+      const accounts = Q.accountIndex(await client.queryAll("Account"));
+      for (let attempt = 0; ; attempt++) {
+        const entity = await client.read("Deposit", qb.id);
+        if (split && !original) original = entity.Line || [];
+        const body = split ?
+          Q.depositSplitBody(entity, split, accounts, numbers) :
+          Q.depositRestoreBody(entity, /** @type {Array<*>} */ (original));
+        try {
+          await client.update("Deposit", body);
+          return;
+        } catch (err) {
+          if (/** @type {*} */ (err).kind !== "stale" || attempt > 0) {
+            throw err;
+          }
+        }
+      }
+    });
+    outcome = {state: "saved"};
+  } catch (err) {
+    // Lines QuickBooks keeps for good are said, not offered a Retry.
+    const kept = /** @type {*} */ (err).code === "quickbooks-kept";
+    outcome = {state: kept ? "kept" : "failed",
+      message: /** @type {*} */ (err).message ||
+        "QuickBooks did not answer."};
+  }
+  const saved = outcome.state === "saved";
+  await ref.update({
+    // The split it was for: a later change is not "saved" by this one.
+    writeBack: Object.assign({at: deps.now(), split}, outcome),
+    qbOriginalLines: split ? original : (saved ? null : original),
+  });
+  return outcome;
+}
+
+/**
  * The Ledger trigger's half: write back only when a person changed the line
- * of a QuickBooks charge.
+ * of a QuickBooks charge, or a deposit's split by line changed.
  * @param {QbDeps} deps
  * @param {string} rowId
  * @param {*} before
@@ -678,6 +766,9 @@ async function writeBack(deps, rowId) {
  * @return {Promise<*>}
  */
 async function onLedgerChange(deps, rowId, before, after) {
+  if (Q.needsDepositWriteBack(before, after)) {
+    return writeBackDeposit(deps, rowId);
+  }
   if (!Q.needsWriteBack(before, after)) return null;
   return writeBack(deps, rowId);
 }
@@ -694,6 +785,10 @@ async function retry(deps, authCtx, data) {
   const rowId = String((data && data.rowId) || "");
   const snap = rowId ? await ledger(deps).doc(rowId).get() : null;
   const row = snap && snap.exists ? snap.data() : null;
+  if (row && row.source === "quickbooks" && row.kind === "deposit" &&
+      (row.split || row.qbOriginalLines)) {
+    return writeBackDeposit(deps, rowId);
+  }
   if (!row || row.source !== "quickbooks" || row.lineByHand !== true) {
     throw refuse("invalid-argument", "That row has nothing to save.");
   }

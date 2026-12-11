@@ -314,3 +314,87 @@ test('the connection is described in plain words', () => {
     assert.deepEqual(Q.connectionView({state: 'disconnected', companyName: 'Grace Fellowship'}),
         {state: 'none', title: 'QuickBooks is not connected', action: 'connect'});
 });
+
+// ── MOS-29: a deposit's split by budget line ────────────────────────────────
+
+/** A deposit Mosaic Manager explained: its split by line, as DepositCore makes it. */
+const PLAIN_DEPOSIT = {
+    Id: '302', SyncToken: '3', TxnDate: '2027-02-15', TotalAmt: 250,
+    DepositToAccountRef: {value: '20', name: 'Checking'},
+    Line: [{Id: '1', LineNum: 1, Amount: 250, DetailType: 'DepositLineDetail',
+        DepositLineDetail: {AccountRef: {value: '30', name: 'Membership Giving'}}}],
+};
+const NUMBERS = {l6100: 6100, l6290: 6290};
+const ACCOUNTS_WITH_OUTSIDE = () => Q.accountIndex(F.ACCOUNTS.concat([
+    {Id: '32', Name: 'Outside Giving', AcctNum: '6290', AccountType: 'Income', Classification: 'Revenue', Active: true},
+    // An expense account with the same number never takes a gift.
+    {Id: '33', Name: 'Outside Giving Costs', AcctNum: '6290', AccountType: 'Expense', Classification: 'Expense', Active: true},
+]));
+
+test('an explained deposit is sent back as one line per budget line, on the income account with that number', () => {
+    const body = Q.depositSplitBody(PLAIN_DEPOSIT, [{lineId: 'l6100', cents: 20000}, {lineId: 'l6290', cents: 5000}], ACCOUNTS_WITH_OUTSIDE(), NUMBERS);
+    assert.equal(body.Id, '302');
+    assert.equal(body.SyncToken, '3');
+    assert.equal(body.sparse, false);
+    assert.deepEqual(body.DepositToAccountRef, {value: '20', name: 'Checking'});
+    assert.deepEqual(body.Line, [
+        {Amount: 200, DetailType: 'DepositLineDetail', Description: 'Gifts on 6100, from Mosaic Manager',
+            DepositLineDetail: {AccountRef: {value: '30', name: 'Membership Giving'}}},
+        {Amount: 50, DetailType: 'DepositLineDetail', Description: 'Gifts on 6290, from Mosaic Manager',
+            DepositLineDetail: {AccountRef: {value: '32', name: 'Outside Giving'}}},
+    ]);
+});
+
+test('a deposit split is refused in plain words when it can\'t be done', () => {
+    const accounts = ACCOUNTS_WITH_OUTSIDE();
+    assert.throws(() => Q.depositSplitBody(PLAIN_DEPOSIT, [{lineId: 'l6100', cents: 24999}], accounts, NUMBERS),
+        {message: 'The deposit changed in QuickBooks. Refresh, then check its links.'});
+    assert.throws(() => Q.depositSplitBody(PLAIN_DEPOSIT, [{lineId: 'l7000', cents: 25000}], accounts, {l7000: 7000}),
+        {message: 'QuickBooks has no account numbered 7000. Add it there, then press Retry.'});
+    assert.throws(() => Q.depositSplitBody(F.DEPOSIT, [{lineId: 'l6100', cents: 84525}], accounts, NUMBERS),
+        {message: 'This deposit is tied to payments recorded in QuickBooks, so its lines stay as QuickBooks has them.'});
+});
+
+test('unlinking puts back the lines the deposit had, without their old ids', () => {
+    const changed = Object.assign({}, PLAIN_DEPOSIT, {SyncToken: '4', Line: [{Id: '9', Amount: 250, DetailType: 'DepositLineDetail', DepositLineDetail: {AccountRef: {value: '32', name: 'Outside Giving'}}}]});
+    const body = Q.depositRestoreBody(changed, PLAIN_DEPOSIT.Line);
+    assert.equal(body.SyncToken, '4');
+    assert.deepEqual(body.Line, [{Amount: 250, DetailType: 'DepositLineDetail',
+        DepositLineDetail: {AccountRef: {value: '30', name: 'Membership Giving'}}}]);
+});
+
+test('a deposit is written back when its split changes, and only then', () => {
+    /** @type {*} */
+    const before = Object.assign(Q.rowsFor('Deposit', PLAIN_DEPOSIT, ctx())[0].row, {split: null});
+    /** @type {*} */
+    const explained = Object.assign({}, before, {status: 'explained', split: [{lineId: 'l6100', cents: 25000}]});
+    assert.equal(Q.needsDepositWriteBack(before, explained), true);
+    assert.equal(Q.needsDepositWriteBack(explained, before), true, 'unlinked: put it back');
+    assert.equal(Q.needsDepositWriteBack(explained, Object.assign({}, explained, {writeBack: {state: 'saved'}})), false);
+    assert.equal(Q.needsDepositWriteBack(before, Object.assign({}, before, {differenceCents: 100})), false);
+    const gone = Object.assign({}, explained, {quickbooks: Object.assign({}, explained.quickbooks, {deleted: true})});
+    assert.equal(Q.needsDepositWriteBack(before, gone), false);
+    assert.equal(Q.needsDepositWriteBack(null, explained), false);
+});
+
+test('a new deposit row starts Not explained; a sync keeps what matching wrote on it', () => {
+    const fresh = Q.rowsFor('Deposit', PLAIN_DEPOSIT, ctx())[0].row;
+    assert.equal(fresh.status, 'unexplained');
+    assert.equal(fresh.differenceCents, 25000);
+    assert.equal(fresh.giftCount, 0);
+    const stored = Object.assign({}, fresh, {status: 'explained', differenceCents: 0, giftCount: 1,
+        split: [{lineId: 'l6100', cents: 25000}], writeBack: {state: 'saved'}, qbOriginalLines: PLAIN_DEPOSIT.Line});
+    const again = Q.rowsFor('Deposit', Object.assign({}, PLAIN_DEPOSIT, {SyncToken: '4'}), ctx())[0].row;
+    const merged = Q.mergeRow(stored, again);
+    assert.equal(merged.row.status, 'explained');
+    assert.deepEqual(merged.row.writeBack, {state: 'saved'});
+    assert.deepEqual(merged.row.split, [{lineId: 'l6100', cents: 25000}]);
+    // One stored before matching existed starts Not explained.
+    /** @type {*} */
+    const old = Object.assign({}, fresh);
+    for (const f of ['status', 'differenceCents', 'giftCount', 'adjustmentCount', 'split']) delete old[f];
+    const filled = Q.mergeRow(old, again);
+    assert.equal(filled.changed, true);
+    assert.equal(filled.row.status, 'unexplained');
+    assert.equal(filled.row.differenceCents, 25000);
+});

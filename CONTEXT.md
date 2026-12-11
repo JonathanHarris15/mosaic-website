@@ -1438,7 +1438,7 @@ The screen where gifts that came in by hand are entered: giver, amount, check nu
 Checks and cash entered but not yet linked to a [[Bank deposit]], grouped by received date. The treasurer's to-do list.
 
 **Bank deposit**:
-One amount landing in the bank, read from QuickBooks. It is linked to the gifts it contained and is the bank event, never revenue: the gifts are the revenue. **Explained** only when its gifts add up to the cent; otherwise "Not explained · $X short" until fixed or an **Adjustment** with a note covers the difference. A Stripe payout's deposit links itself.
+One amount landing in the bank, read from QuickBooks. It is linked to the gifts it contained and is the bank event, never revenue: the gifts are the revenue. **Explained** only when its gifts add up to the cent; otherwise "Not explained · $X short" until fixed or an **Adjustment** with a note covers the difference. An Adjustment is a Ledger row of its own, on a [[Budget line]] a person picks, linked to the deposit. Sets of [[Undeposited]] items that add up to a deposit exactly are offered as suggestions; a person confirms them with **Link**. Once explained, the deposit's **split** (its gifts summed by Budget line) is written back to the QuickBooks deposit; unlinked, the deposit gets its old lines back. A Stripe payout's deposit links itself.
 _Avoid_: batch (Planning Center's word for a set of entries)
 
 **QuickBooks connection**:
