@@ -364,7 +364,9 @@ test('unlinking puts back the lines the deposit had, without their old ids', () 
 });
 
 test('a deposit is written back when its split changes, and only then', () => {
+    /** @type {*} */
     const before = Object.assign(Q.rowsFor('Deposit', PLAIN_DEPOSIT, ctx())[0].row, {split: null});
+    /** @type {*} */
     const explained = Object.assign({}, before, {status: 'explained', split: [{lineId: 'l6100', cents: 25000}]});
     assert.equal(Q.needsDepositWriteBack(before, explained), true);
     assert.equal(Q.needsDepositWriteBack(explained, before), true, 'unlinked: put it back');

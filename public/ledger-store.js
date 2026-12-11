@@ -10,7 +10,8 @@
 // fund other than General, and rows that need a look.
 //
 // Every write goes through the financeEntry function, because a check's line
-// depends on Membership Changes the treasurer can't read.
+// depends on Membership Changes the treasurer can't read; linking checks and
+// cash to a Bank deposit goes through financeLinkDeposit (MOS-29).
 //
 // Loaded as a classic <script> (window.LedgerStore) and exported for Node.
 
@@ -39,7 +40,7 @@
      */
     async function loadAround(db) {
         const L = db.collection('finance_ledger');
-        const [lines, funds, transfers, bank, givers, settings, waiting, fundRows, look] = await Promise.all([
+        const [lines, funds, transfers, bank, givers, settings, waiting, fundRows, look, deposits] = await Promise.all([
             db.collection('finance_lines').get(),
             db.collection('finance_funds').get(),
             db.collection('finance_transfers').get(),
@@ -49,6 +50,8 @@
             L.where('source', 'in', ['check', 'cash']).where('depositId', '==', null).get(),
             L.where('fundId', '!=', 'general').get(),
             L.where('needsLook', '==', true).get(),
+            // Deposits still waiting for their checks and cash (MOS-29).
+            L.where('kind', '==', 'deposit').where('status', '==', 'unexplained').get(),
         ]);
         /** @type {Map<string, *>} */
         const rows = new Map();
@@ -64,7 +67,30 @@
             memberLineId: s.memberLineId || null,
             waiting: waiting.docs.map(withId),
             marked: [...rows.values()],
+            deposits: deposits.docs.map(withId).filter((/** @type {*} */ d) => !(d.quickbooks && d.quickbooks.deleted)),
         };
+    }
+
+    /**
+     * Everything linked to these deposits (gifts and Adjustments), by
+     * deposit, whatever day it came in (MOS-29).
+     * @param {*} db Firestore handle
+     * @param {string[]} depositIds
+     * @return {Promise<Map<string, Array<*>>>}
+     */
+    async function loadLinked(db, depositIds) {
+        /** @type {Map<string, Array<*>>} */
+        const by = new Map(depositIds.map((id) => [id, []]));
+        const chunks = [];
+        for (let i = 0; i < depositIds.length; i += 30) chunks.push(depositIds.slice(i, i + 30));
+        const snaps = await Promise.all(chunks.map((ids) => db.collection('finance_ledger').where('depositId', 'in', ids).get()));
+        for (const snap of snaps) {
+            for (const d of snap.docs) {
+                const r = withId(d);
+                /** @type {Array<*>} */ (by.get(r.depositId)).push(r);
+            }
+        }
+        return by;
     }
 
     /**
@@ -74,8 +100,35 @@
      * @param {object} data {action, ...}
      */
     async function call(functions, data) {
+        return callNamed(functions, 'financeEntry', data);
+    }
+
+    /**
+     * Call the Deposit matching function: link, unlink, adjust (MOS-29).
+     * @param {*} functions Firebase Functions handle
+     * @param {object} data {action, depositId, ...}
+     */
+    async function callDeposit(functions, data) {
+        return callNamed(functions, 'financeLinkDeposit', data);
+    }
+
+    /**
+     * Send a deposit's split to QuickBooks again (MOS-28's Retry).
+     * @param {*} functions Firebase Functions handle
+     * @param {string} rowId
+     */
+    async function retryQuickBooks(functions, rowId) {
+        return callNamed(functions, 'quickbooksRetry', { rowId });
+    }
+
+    /**
+     * @param {*} functions
+     * @param {string} name
+     * @param {object} data
+     */
+    async function callNamed(functions, name, data) {
         try {
-            const res = await functions.httpsCallable('financeEntry')(data);
+            const res = await functions.httpsCallable(name)(data);
             return res.data;
         } catch (err) {
             const e = /** @type {*} */ (err);
@@ -85,7 +138,7 @@
         }
     }
 
-    const LedgerStore = { loadRange, loadAround, call };
+    const LedgerStore = { loadRange, loadAround, loadLinked, call, callDeposit, retryQuickBooks };
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = LedgerStore;
