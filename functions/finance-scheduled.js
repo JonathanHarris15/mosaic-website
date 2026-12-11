@@ -4,7 +4,7 @@
  * Every finance_* collection is closed to anyone without `finance.full`. An
  * elder or pastoral assistant holding `finance.reports` reads the church's
  * Scheduled payments (who, how much, which line, when) and each date's paid or
- * skipped mark through this callable instead, and the Budget tab works out
+ * skipped mark through this callable instead, and the Scheduled tab works out
  * the Upcoming list and yearly totals from them with ScheduledCore, as it
  * does for the treasurer. A pay link and a note can hold account details, and
  * a mark's Ledger row names a charge, so none of them leave.
@@ -52,7 +52,8 @@ async function financeScheduled(db, authCtx) {
         lineId: s.lineId, rule: s.rule, method: s.method, payLink: "",
         note: "", start: s.start, end: s.end || null,
       };
-    }),
+    }).sort((/** @type {*} */ a, /** @type {*} */ b) =>
+      a.payee.localeCompare(b.payee)),
     marks: marksSnap.docs.map((/** @type {*} */ d) => {
       const m = d.data();
       return {

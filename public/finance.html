@@ -63,11 +63,14 @@
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-budget"
                          x-show="tab === 'budget'">
                     <div id="finance-budget-panel"></div>
-                    <div id="finance-scheduled-panel"></div>
                 </section>
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-funds"
                          x-show="tab === 'funds'">
                     <div id="finance-funds-panel"></div>
+                </section>
+                <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-scheduled"
+                         x-show="tab === 'scheduled'">
+                    <div id="finance-scheduled-panel"></div>
                 </section>
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-givers"
                          x-show="tab === 'givers'">
@@ -79,7 +82,7 @@
                 </section>
                 <section class="m-section mt-gutter" role="tabpanel"
                          :aria-labelledby="'finance-tab-' + tab"
-                         x-show="!['budget', 'funds', 'givers', 'settings'].includes(tab)">
+                         x-show="!['budget', 'funds', 'scheduled', 'givers', 'settings'].includes(tab)">
                     <div class="m-empty">
                         <span class="material-symbols-outlined" x-text="current.symbol"></span>
                         <p x-text="current.line"></p>

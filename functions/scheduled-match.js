@@ -2,7 +2,7 @@
  * Scheduled payments (MOS-36): marking dates paid from QuickBooks charges.
  *
  * Runs after each QuickBooks sync. Every Scheduled payment's dates are
- * computed (ScheduledCore, the same code the Budget tab shows them with);
+ * computed (ScheduledCore, the same code the Scheduled tab shows them with);
  * a charge from the same vendor, about the same amount, near an unmarked
  * date writes a paid mark linking the Ledger row:
  *

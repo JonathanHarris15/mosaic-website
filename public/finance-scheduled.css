@@ -1,7 +1,6 @@
-/* Scheduled payments on the Budget tab (MOS-36). Builds on finance-budget.css:
+/* The Scheduled tab of the Finance page (MOS-36). Builds on finance-budget.css:
    the same two-column layout, rows, side card and sums. */
 
-.sched { margin-top: var(--space-lg); }
 .sched .budget-list > * { min-width: 0; }
 
 .sched-row { padding: 8px 10px 8px 16px; min-height: 58px; gap: 12px; }

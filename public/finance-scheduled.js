@@ -1,4 +1,5 @@
-// Scheduled payments on the Budget tab of the Finance page (MOS-36).
+// The Scheduled tab of the Finance page (MOS-36). Its own tab, like Funds,
+// because the Budget tab is long already.
 //
 // Money the church sends or is charged on a schedule, kept on a Budget line.
 // The section lists what's coming up (with its pay link, missed ones in red),
