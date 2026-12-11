@@ -135,11 +135,11 @@ test('the finance Storage folder opens with finance.full and nothing else', () =
         /function financeFullAccount\(\) \{\s*return hasPermissionAccount\('finance\.full'\);\s*\}/);
 });
 
-test('the finance_* Firestore match asks for finance.full and nothing else', () => {
+test('the finance_* Firestore match asks for finance.full and nothing else; the Ledger is written by functions only', () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
     assert.match(rules, /function financeFull\(\) \{\s*return hasPermission\('finance\.full'\);\s*\}/);
     assert.match(rules,
-        /match \/\{financeCollection\}\/\{financePath=\*\*\} \{\s*allow read, write: if financeCollection\.matches\('finance_\.\*'\)\s*&& financeFull\(\);\s*\}/);
+        /match \/\{financeCollection\}\/\{financePath=\*\*\} \{\s*allow read: if financeCollection\.matches\('finance_\.\*'\)\s*&& financeFull\(\);\s*allow write: if financeCollection\.matches\('finance_\.\*'\)\s*&& financeCollection != 'finance_ledger'\s*&& financeFull\(\);\s*\}/);
 });

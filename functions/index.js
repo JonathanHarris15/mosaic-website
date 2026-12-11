@@ -4530,6 +4530,28 @@ exports.financeGiver = onCall(
     },
 );
 
+// MOS-27, ADR 0087. Checks & cash: add, fix, delete, and change a row's line
+// or fund. Every write to finance_ledger comes through here (rules refuse
+// clients), because a check's line depends on Membership Changes.
+const {financeEntry: financeEntryCore} = require("./finance-ledger");
+
+exports.financeEntry = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await financeEntryCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        const e = /** @type {*} */ (err);
+        if (e && ["unauthenticated", "permission-denied", "invalid-argument",
+          "not-found", "failed-precondition"].includes(e.code)) {
+          throw new HttpsError(e.code, e.message);
+        }
+        throw err;
+      }
+    },
+);
+
 // MOS-25. Each morning, write the repeating transfers between Funds that
 // fell due (finance_repeating_transfers → finance_transfers). Ids are
 // repeatingId_date, so a second run writes nothing new.

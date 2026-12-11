@@ -71,7 +71,7 @@ test('an elder with finance.reports gets the tree with budgets summed', async ()
 test('the reply carries lines and sums only', async () => {
     const reply = await financeTotals(church(withKeys(['finance.reports'])), {uid: 'u1'}, {}, '2027-05-01');
     assert.deepEqual(Object.keys(reply.lines[0]).sort(),
-        ['budget', 'id', 'kind', 'name', 'number', 'parentId', 'quarters', 'retired']);
+        ['actual', 'budget', 'id', 'kind', 'name', 'number', 'parentId', 'quarters', 'retired']);
 });
 
 test('a past year can be asked for', async () => {
@@ -155,4 +155,37 @@ test('with no bank balance typed in, General is unknown', async () => {
 test('the reply carries no who-entered-it', async () => {
     const reply = await financeTotals(church(withKeys(['finance.reports']), FUNDS), {uid: 'u1'}, {}, '2027-05-01');
     assert.ok(!JSON.stringify(reply.fundBalances).includes('u9'));
+});
+
+// MOS-27 — actuals from the Ledger: each line's sum for the year (headings
+// sum their lines), each fund's money in less money out, and the Ledger's
+// rows move fund balances. Never a giver's name.
+
+const LEDGER = {
+    finance_ledger: {
+        r1: {date: '2027-01-10', direction: 'in', source: 'check', kind: 'gift', giverId: 'g1', who: 'Ada Lindqvist', lineId: 'a6100', fundId: 'f1', grossCents: 20000, feeCents: 0, netCents: 20000, depositId: 'd1'},
+        r2: {date: '2027-03-02', direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who: 'Corner Hall Rentals', lineId: 'a2110', fundId: 'general', grossCents: 150000, feeCents: 0, netCents: 150000, depositId: null},
+        r3: {date: '2027-03-05', direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who: 'Paper Shop', lineId: 'a2120', fundId: 'general', grossCents: 2500, feeCents: 0, netCents: 2500, depositId: null},
+        r4: {date: '2026-12-30', direction: 'in', source: 'cash', kind: 'gift', giverId: null, who: 'Anonymous', lineId: 'a6100', fundId: 'general', grossCents: 999, feeCents: 0, netCents: 999, depositId: null},
+        d1: {date: '2027-01-12', direction: 'in', source: 'quickbooks', kind: 'deposit', giverId: null, who: 'Bank deposit', lineId: null, fundId: 'general', grossCents: 20000, feeCents: 0, netCents: 20000, depositId: null},
+    },
+};
+
+test('each line carries its actual for the year, headings summing their lines; a deposit is never revenue', async () => {
+    const reply = await financeTotals(church(withKeys(['finance.reports']), Object.assign({}, FUNDS, LEDGER)), {uid: 'u1'}, {}, '2027-05-01');
+    const byNumber = Object.fromEntries(reply.lines.map((l) => [l.number, l.actual]));
+    assert.deepEqual(byNumber, {2000: 152500, 2110: 150000, 2120: 2500, 6100: 20000});
+    assert.deepEqual(reply.actuals, {range: {start: '2027-01-01', end: '2027-12-31'}, funds: {f1: 20000, general: -152500}});
+});
+
+test('Ledger rows labelled with a fund move its balance', async () => {
+    const reply = await financeTotals(church(withKeys(['finance.reports']), Object.assign({}, FUNDS, LEDGER)), {uid: 'u1'}, {}, '2027-05-01');
+    const f1 = reply.fundBalances.funds.find((f) => f.id === 'f1');
+    assert.equal(f1 && f1.balance, 100000 + 20000);
+});
+
+test('the actuals carry no giver or vendor name', async () => {
+    const reply = await financeTotals(church(withKeys(['finance.reports']), Object.assign({}, FUNDS, LEDGER)), {uid: 'u1'}, {}, '2027-05-01');
+    const text = JSON.stringify(reply);
+    for (const name of ['Ada', 'Corner Hall', 'Paper Shop', 'Anonymous', 'g1']) assert.ok(!text.includes(name), name);
 });
