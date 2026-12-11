@@ -247,7 +247,9 @@
                     <div class="m-row qb-failed">
                         <div class="m-row__main">
                             <div class="m-row__title">${esc(r.who || 'Charge')} · ${esc(money)} · ${esc(day(r.date))}</div>
-                            <div class="m-row__sub">Moved to ${line ? esc(line.number + ' ' + line.name) : 'another line'}. ${esc(r.writeBack && r.writeBack.message || '')}</div>
+                            <div class="m-row__sub">${r.kind === 'deposit'
+                                ? (r.split ? 'Its split by budget line' : 'Putting its old lines back')
+                                : `Moved to ${line ? esc(line.number + ' ' + line.name) : 'another line'}`}. ${esc(r.writeBack && r.writeBack.message || '')}</div>
                         </div>
                         <button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="retry" data-row="${esc(r.id)}" ${s.busy ? 'disabled' : ''}>${s.busy === 'retry:' + r.id ? '<span class="m-spinner"></span>' : 'Retry'}</button>
                     </div>`;
@@ -255,7 +257,7 @@
             return `
                 <section class="m-section qb-section">
                     <h2 class="m-section__title">Not saved to QuickBooks</h2>
-                    <p class="qb-hint">These charges were moved to another budget line here, but QuickBooks didn't take the change. They keep the new line here until it's saved.</p>
+                    <p class="qb-hint">These were changed here, but QuickBooks didn't take the change: a charge moved to another budget line, or a bank deposit split by the lines of its gifts. They keep the change here until it's saved.</p>
                     <div class="m-card m-card-list">${rows}</div>
                 </section>`;
         }

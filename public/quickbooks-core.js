@@ -231,7 +231,7 @@
 
     /**
      * A bank deposit: one row, never revenue (its gifts are). Its lines ride
-     * along so MOS-29 can match them.
+     * along. It starts Not explained, with nothing linked (MOS-29).
      * @param {*} entity
      * @param {RowContext} ctx
      * @return {LedgerWrite}
@@ -268,6 +268,13 @@
                 needsLook: false,
                 lineReason: '',
                 lineByHand: false,
+                // Deposit matching's fields (MOS-29), set once here; a sync
+                // never writes them again (they are not QB_FIELDS).
+                status: 'unexplained',
+                differenceCents: gross,
+                giftCount: 0,
+                adjustmentCount: 0,
+                split: null,
                 qbTxn: `Deposit:${entity.Id}`,
                 quickbooks: {
                     entity: 'Deposit', id: String(entity.Id),
@@ -325,7 +332,9 @@
             // Saved, and QuickBooks agrees: the person's pick and its reason stay.
         } else {
             for (const f of LINE_FIELDS) row[f] = incoming[f];
-            if ('writeBack' in existing) row.writeBack = null;
+            // A deposit's write-back is its split by line (MOS-29), which a
+            // sync never changes.
+            if ('writeBack' in existing && existing.kind !== 'deposit') row.writeBack = null;
         }
         const changed = [...QB_FIELDS, ...LINE_FIELDS, 'writeBack'].some((f) => !same(row[f], existing[f]));
         return {row, changed};
@@ -460,6 +469,80 @@
         return after.lineByHand === true && !!after.lineId && before.lineId !== after.lineId;
     }
 
+    // ── A deposit's split by budget line (MOS-29) ──────────────────────────
+
+    /** @param {number} c cents @return {number} dollars as QuickBooks takes them */
+    const amount = (c) => Number((c / 100).toFixed(2));
+
+    /**
+     * The deposit to send back once Mosaic Manager explained it: one line per
+     * budget line, on the income account with that line's number, adding up
+     * to the deposit. Everything but its lines goes back as it was read. A
+     * deposit whose lines are tied to payments recorded in QuickBooks keeps
+     * them: rewriting would undo those payments' deposit.
+     * @param {*} entity the Deposit as just read, with its SyncToken
+     * @param {Array<{lineId: string, cents: number}>} split DepositCore.settle's
+     * @param {AccountIndex} accounts
+     * @param {Record<string, number>} numbers budget line id -> its number
+     * @return {*} the full update body
+     */
+    function depositSplitBody(entity, split, accounts, numbers) {
+        if ((entity.Line || []).some((/** @type {*} */ l) => (l.LinkedTxn || []).length)) {
+            throw refusal('This deposit is tied to payments recorded in QuickBooks, so its lines stay as QuickBooks has them.');
+        }
+        if (split.reduce((t, s) => t + s.cents, 0) !== cents(entity.TotalAmt)) {
+            throw refusal('The deposit changed in QuickBooks. Refresh, then check its links.');
+        }
+        const body = JSON.parse(JSON.stringify(entity));
+        body.Line = split.map((s) => {
+            const number = numbers[s.lineId];
+            const matches = Object.values(accounts).filter((a) => a.number === number);
+            const account = matches.find((a) => a.classification === 'Revenue') || matches[0];
+            if (!account) throw refusal(`QuickBooks has no account numbered ${number}. Add it there, then press Retry.`);
+            return {
+                Amount: amount(s.cents), DetailType: 'DepositLineDetail',
+                Description: `Gifts on ${number}, from Mosaic Manager`,
+                DepositLineDetail: {AccountRef: {value: account.id, name: account.name}},
+            };
+        });
+        body.sparse = false;
+        return body;
+    }
+
+    /**
+     * The deposit with the lines it had before Mosaic Manager split it, put
+     * back when it is no longer explained. Old line ids are dropped: they
+     * belonged to lines the split replaced.
+     * @param {*} entity as just read
+     * @param {Array<*>} original its Line as first read
+     * @return {*} the full update body
+     */
+    function depositRestoreBody(entity, original) {
+        const body = JSON.parse(JSON.stringify(entity));
+        body.Line = JSON.parse(JSON.stringify(original)).map((/** @type {*} */ l) => {
+            delete l.Id;
+            delete l.LineNum;
+            return l;
+        });
+        body.sparse = false;
+        return body;
+    }
+
+    /**
+     * Whether a deposit's change should reach QuickBooks: its split by line
+     * changed (explained, unlinked, or a gift in it moved line). A deposit
+     * deleted in QuickBooks is left alone.
+     * @param {?Record<string, *>} before
+     * @param {?Record<string, *>} after
+     * @return {boolean}
+     */
+    function needsDepositWriteBack(before, after) {
+        if (!before || !after) return false;
+        if (after.source !== 'quickbooks' || after.kind !== 'deposit') return false;
+        if (after.quickbooks && after.quickbooks.deleted) return false;
+        return !same(before.split || null, after.split || null);
+    }
+
     /**
      * What Finance settings says about the connection.
      * @param {?{state?: string, companyName?: string}} status finance_settings/quickbooks
@@ -495,6 +578,9 @@
         syncPlan,
         writeBackBody,
         needsWriteBack,
+        depositSplitBody,
+        depositRestoreBody,
+        needsDepositWriteBack,
         connectionView,
     };
 
