@@ -138,6 +138,8 @@
 
     /**
      * The dates a rule falls on from `first` through `last`, both inclusive.
+     * A Scheduled payment's dates come from here too (ScheduledCore), so a
+     * rule means the same thing on both.
      * @param {Rule} rule
      * @param {string} first
      * @param {string} last
@@ -387,6 +389,7 @@
         transferId,
         dueTransfers,
         nextDue,
+        ruleDates,
         ruleWords,
         fundErrors,
         closeError,

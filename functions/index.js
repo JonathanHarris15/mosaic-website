@@ -4509,6 +4509,28 @@ exports.financeTotals = onCall(
     },
 );
 
+// MOS-36, ADR 0087. Scheduled payments for a caller holding
+// `finance.reports`: who, how much, which line, when, and each date's paid or
+// skipped mark. No pay link, note or Ledger row.
+const {financeScheduled: financeScheduledCore} =
+  require("./finance-scheduled");
+
+exports.financeScheduled = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await financeScheduledCore(admin.firestore(), request.auth);
+      } catch (caught) {
+        const err = /** @type {*} */ (caught);
+        if (err && ["unauthenticated", "permission-denied"]
+            .includes(err.code)) {
+          throw new HttpsError(err.code, err.message);
+        }
+        throw err;
+      }
+    },
+);
+
 // MOS-28, ADR 0088. Each church connects its own QuickBooks from Finance →
 // Settings. Only Mosaic's Intuit app (one for the product, not per church)
 // is set by a developer, once per deployment:
