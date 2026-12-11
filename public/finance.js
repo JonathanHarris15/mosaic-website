@@ -6,7 +6,6 @@
 // Published report for finance.member_report.
 /** @type {Readonly<Record<string, string | {live: string, published: string}>>} */
 const FINANCE_TAB_LINES = Object.freeze({
-    ledger: 'Every dollar in and out, labelled by budget line and fund, will be kept here.',
     statements: 'Year-end giving statements will be made here, ready to download.',
     reports: {
         live: 'Live totals by budget line and fund will show here. Never who gave.',
@@ -21,6 +20,7 @@ const FINANCE_TAB_MOUNTS = Object.freeze({
     funds: 'FinanceFundsSection',
     scheduled: 'FinanceScheduledSection',
     givers: 'FinanceGiversTab',
+    ledger: 'FinanceLedgerTab',
     settings: 'FinanceSettingsTab',
 });
 
@@ -71,7 +71,8 @@ function financePage() {
         // treasurer edits through the collections, an elder reads through
         // financeTotals. Scheduled payments (MOS-36): the same, the elder
         // through financeScheduled. Givers (MOS-26): finance.full only, writes through
-        // financeGiver. Settings (MOS-28): finance.full only, through the
+        // financeGiver. Ledger (MOS-27): finance.full only, writes through
+        // financeEntry. Settings (MOS-28): finance.full only, through the
         // quickbooks* callables.
         mountTab() {
             const id = this.tab;

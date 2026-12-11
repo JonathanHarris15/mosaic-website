@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="fonts.css" />
     <link rel="stylesheet" href="finance-budget.css" />
     <link rel="stylesheet" href="finance-givers.css" />
+    <link rel="stylesheet" href="finance-ledger.css" />
     <link rel="stylesheet" href="finance-settings.css" />
     <link rel="stylesheet" href="finance-scheduled.css" />
 
@@ -60,6 +61,10 @@
                     </template>
                 </div>
 
+                <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-ledger"
+                         x-show="tab === 'ledger'">
+                    <div id="finance-ledger-panel"></div>
+                </section>
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-budget"
                          x-show="tab === 'budget'">
                     <div id="finance-budget-panel"></div>
@@ -82,7 +87,7 @@
                 </section>
                 <section class="m-section mt-gutter" role="tabpanel"
                          :aria-labelledby="'finance-tab-' + tab"
-                         x-show="!['budget', 'funds', 'scheduled', 'givers', 'settings'].includes(tab)">
+                         x-show="!['ledger', 'budget', 'funds', 'scheduled', 'givers', 'settings'].includes(tab)">
                     <div class="m-empty">
                         <span class="material-symbols-outlined" x-text="current.symbol"></span>
                         <p x-text="current.line"></p>
@@ -128,6 +133,9 @@
     <script src="giver-core.js"></script>
     <script src="giver-store.js"></script>
     <script src="finance-givers.js"></script>
+    <script src="ledger-core.js"></script>
+    <script src="ledger-store.js"></script>
+    <script src="finance-ledger.js"></script>
     <script src="quickbooks-core.js"></script>
     <script src="finance-settings.js"></script>
     <script src="finance.js"></script>
