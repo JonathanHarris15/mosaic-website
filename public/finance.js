@@ -7,7 +7,6 @@
 /** @type {Readonly<Record<string, string | {live: string, published: string}>>} */
 const FINANCE_TAB_LINES = Object.freeze({
     ledger: 'Every dollar in and out, labelled by budget line and fund, will be kept here.',
-    budget: 'Budget lines and this year’s budget will be set up here.',
     givers: 'Givers and what each has given will be listed here.',
     statements: 'Year-end giving statements will be made here, ready to download.',
     reports: {
@@ -20,10 +19,12 @@ function financePage() {
     return {
         loading: true,
         problem: '',
-        /** @type {Array<{id: string, label: string, symbol: string, needs: 'full'|'any'}>} FinanceTab shape (finance-tabs.js) */
+        /** @type {Array<{id: string, label: string, symbol: string, needs: 'full'|'reports'|'any'}>} FinanceTab shape (finance-tabs.js) */
         tabs: [],
         tab: '',
         seesLiveTotals: false,
+        editsBudget: false,
+        budgetMounted: false,
 
         get inShell() {
             return new URLSearchParams(location.search).get('shell') === 'mobile';
@@ -43,6 +44,26 @@ function financePage() {
         open(id) {
             this.tab = id;
             history.replaceState(null, '', '#' + id);
+            this.mountTab();
+        },
+
+        // A tab built by its own ticket draws itself into its panel the
+        // first time it opens. Budget (MOS-24): the treasurer edits through
+        // the collections, an elder reads through financeTotals.
+        mountTab() {
+            if (this.tab !== 'budget' || this.budgetMounted) return;
+            const self = /** @type {any} */ (this);
+            const w = /** @type {any} */ (window);
+            self.$nextTick(() => {
+                const el = document.getElementById('finance-budget-panel');
+                if (!el || this.budgetMounted) return;
+                this.budgetMounted = true;
+                w.FinanceBudgetTab.mount(el, {
+                    db: w.firebase.firestore(),
+                    functions: w.firebase.app().functions('us-central1'),
+                    canEdit: this.editsBudget,
+                });
+            });
         },
 
         async init() {
@@ -66,12 +87,14 @@ function financePage() {
                     this.tabs = Tabs.tabsFor(userData);
                     this.seesLiveTotals = Access.financeFull(userData)
                         || Access.financeReports(userData);
+                    this.editsBudget = Access.financeFull(userData);
                     this.tab = Tabs.openingTab(userData, location.hash) || '';
                 } catch (e) {
                     this.problem = 'Could not check your access. Refresh and try again.';
                 } finally {
                     this.loading = false;
                 }
+                this.mountTab();
             });
         },
     };

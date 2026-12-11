@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MOS-24 — Budget tab (prototype)</title>
+    <link rel="stylesheet" href="../../../public/fonts.css" />
+    <link rel="stylesheet" href="../../../public/mosaic.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400..900&amp;family=EB+Garamond:ital,wght@0,400..800;1,400..800&amp;family=Libre+Franklin:ital,wght@0,100..900;1,100..900&amp;display=swap" />
+    <style>
+        /* ---------- prototype chrome (not part of the design) ---------- */
+        body { background: var(--surface-container-highest); margin: 0; font-family: var(--font-sans); color: var(--on-surface); }
+        .proto-note { max-width: 1180px; margin: 16px auto 0; padding: 10px 14px; font-size: 13px; line-height: 1.5; color: var(--on-surface); background: var(--surface-container-lowest); border: 1px dashed var(--outline); border-radius: 10px; box-sizing: border-box; }
+        .proto-note ul { margin: 6px 0 0; padding-left: 18px; }
+        .stage { max-width: 1180px; margin: 22px auto 34px; padding: 0 16px; box-sizing: border-box; }
+        .stage > h2 { font-family: var(--font-display); font-size: 16px; letter-spacing: .06em; color: var(--primary); margin: 0 0 4px; }
+        .stage > p.why { font-size: 13px; color: var(--on-surface-variant); margin: 0 0 10px; max-width: 90ch; line-height: 1.45; }
+        .pbar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 10px; margin-bottom: 10px; border: 1px dashed var(--outline); border-radius: 10px; background: var(--surface-container-low); font-size: 12px; }
+        .pbar__grp { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+        .pbar__grp > span { color: var(--on-surface-variant); margin-right: 2px; }
+        .pbar button { font: 600 12px var(--font-sans); padding: 5px 10px; border-radius: 999px; border: 1px solid var(--outline-variant); background: var(--surface-container-lowest); color: var(--on-surface-variant); cursor: pointer; }
+        .pbar button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+        .variant { background: var(--background); border: 1px solid var(--outline-variant); border-radius: 14px; overflow: hidden; }
+
+        /* ---------- shared Budget pieces ---------- */
+        .fin-tabs { padding: 0 var(--space-margin); background: var(--surface-container-lowest); }
+        .money { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+        .neg { color: var(--error); }
+        .bud-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
+        .bud-sp { flex: 1 1 auto; }
+        .bud-span { font-size: 13px; color: var(--on-surface-variant); }
+        .m-seg { display: inline-flex; }
+        .m-seg .m-seg__opt { text-transform: none; letter-spacing: 0; font-size: 13.5px; min-height: 34px; padding: 0 12px; flex: 0 0 auto; }
+        .bud-flash { margin: 0; }
+        .bud-retired { color: var(--on-surface-variant); }
+        .bud-retired .bud-name { text-decoration: line-through; text-decoration-thickness: 1px; }
+        .bud-locked { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-container-low); font-size: 14px; font-weight: 600; white-space: nowrap; }
+        .bud-locked .material-symbols-outlined { font-size: 18px; color: var(--on-surface-variant); }
+        .bud-setting-ctl { flex: 0 0 auto; min-width: 160px; }
+        .bud-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-sm); }
+        .bud-total { background: var(--surface-container); border-radius: var(--radius-lg); padding: 12px 14px; }
+        .bud-total span { display: block; font-size: 13px; color: var(--on-surface-variant); }
+        .bud-total b { display: block; font-family: var(--font-serif); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+        .bud-total small { display: block; font-size: 12px; color: var(--on-surface-variant); margin-top: 2px; }
+        .bud-total--balance { background: var(--primary); color: var(--on-primary); }
+        .bud-total--balance span, .bud-total--balance small { color: var(--on-primary); opacity: .8; }
+        .bud-err { display: block; font-size: 12px; color: var(--error); margin-top: 2px; white-space: normal; }
+
+        /* the quarter split editor, same in every variant */
+        .split { border: 1px solid var(--outline-variant); border-radius: var(--radius-lg); background: var(--surface-container-lowest); padding: 14px 16px; display: grid; gap: 10px; }
+        .split__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: baseline; }
+        .split__title { font-weight: 600; font-size: 14px; }
+        .split__year { font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+        .split__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+        .money-in { display: flex; align-items: center; height: 42px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-container-lowest); padding: 0 10px; gap: 2px; }
+        .money-in:focus-within { border-color: var(--tertiary); box-shadow: 0 0 0 3px var(--m-focus-ring); }
+        .money-in > span { color: var(--on-surface-variant); font-size: 14px; }
+        .money-in input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: 500 15px var(--font-sans); text-align: right; font-variant-numeric: tabular-nums; color: var(--on-surface); }
+        .split--bad .money-in { border-color: var(--error); }
+        .split__status { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+        .split__status .material-symbols-outlined { font-size: 18px; }
+        .split__status--ok { color: var(--success); }
+        .split__status--bad { color: var(--error); font-weight: 600; }
+        .split__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+        /* ---------- Variant A: the sheet ---------- */
+        .a-wrap { overflow: hidden; }
+        .a-table { table-layout: fixed; }
+        .a-table th, .a-table td { padding: 0 10px; height: 44px; border-bottom: 1px solid var(--outline-variant); }
+        .a-table thead th { height: 36px; background: var(--surface-container-low); }
+        .a-table thead .a-h-year { width: 130px; } .a-table thead .a-qh { width: 96px; } .a-table thead .a-act { width: 104px; }
+        .a-foot--bal .a-q { color: var(--on-primary); }
+        .a-table th.m-table__num { text-align: right; }
+        .a-qmon { display: block; font-weight: 400; font-size: 11.5px; }
+        .a-table thead th { height: 44px; }
+        .a-sec th { background: var(--surface-container); height: 42px; font-family: var(--font-serif); font-size: 18px; font-weight: 600; color: var(--on-surface); text-align: left; }
+        .a-sec td { background: var(--surface-container); font-weight: 700; }
+        .a-line { display: flex; align-items: center; gap: 6px; padding-left: calc(var(--d, 0) * 22px); min-width: 0; }
+        .a-twist { width: 22px; height: 22px; flex: 0 0 22px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--on-surface-variant); cursor: pointer; border-radius: 4px; padding: 0; }
+        .a-twist .material-symbols-outlined { font-size: 20px; }
+        .a-cell { font: inherit; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; height: 32px; padding: 0 6px; min-width: 0; }
+        .a-cell:hover { border-color: var(--outline-variant); background: var(--surface-container-lowest); }
+        .a-cell:focus { outline: none; border-color: var(--tertiary); background: var(--surface-container-lowest); box-shadow: 0 0 0 3px var(--m-focus-ring); }
+        .a-cell[aria-invalid="true"] { border-color: var(--error); background: var(--error-container); }
+        .a-num { width: 56px; flex: 0 0 56px; font-variant-numeric: tabular-nums; color: var(--on-surface-variant); }
+        .a-name { flex: 1 1 auto; width: 100%; }
+        .a-amt { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+        .a-numtext { width: 56px; flex: 0 0 56px; padding-left: 7px; font-variant-numeric: tabular-nums; color: var(--on-surface-variant); }
+        .a-nametext { flex: 1; min-width: 0; padding-left: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .a-parent td { font-weight: 700; }
+        .a-parent .a-name, .a-parent .a-nametext { font-weight: 700; }
+        .a-q { color: var(--on-surface-variant); }
+        .a-q--own { color: var(--on-surface); font-weight: 600; }
+        .a-qmark { display: inline-block; font-size: 10.5px; font-weight: 700; color: var(--tertiary); margin-right: 4px; vertical-align: 1px; }
+        .a-act { text-align: right; white-space: nowrap; }
+        .a-act .m-icon-btn { width: 30px; height: 30px; }
+        .a-act .m-icon-btn .material-symbols-outlined { font-size: 18px; }
+        .a-more { display: none !important; }
+        .a-tray td, .a-splitrow td { height: auto; padding: 10px 12px; background: var(--surface-container-low); }
+        .a-tray .split__acts { justify-content: flex-start; }
+        .a-addrow td { height: 40px; }
+        .a-add { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--primary); font: 600 13px var(--font-sans); cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+        .a-add:hover { background: var(--surface-container); }
+        .a-add .material-symbols-outlined { font-size: 18px; }
+        .a-none td { color: var(--on-surface-variant); font-style: italic; }
+        .a-foot td, .a-foot th { background: var(--surface-container-low); font-weight: 700; height: 40px; }
+        .a-foot--bal td, .a-foot--bal th { background: var(--primary); color: var(--on-primary); border-bottom: 0; font-size: 15px; }
+        .a-foot th { text-align: left; font-family: var(--font-sans); font-size: 14px; }
+        .a-elder .a-act { display: none; }
+
+        /* ---------- Variant B: tree + side panel ---------- */
+        .b-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-md); align-items: start; }
+        .b-list { display: grid; gap: var(--space-md); min-width: 0; }
+        .b-sechead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+        .b-sechead .m-section__title { font-size: 20px; }
+        .b-sectotal { font-family: var(--font-serif); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .b-row { padding: 8px 14px 8px calc(10px + var(--d, 0) * 24px); min-height: 50px; gap: 10px; }
+        .b-row:focus-visible { outline: 2px solid var(--tertiary); outline-offset: -2px; }
+        .b-twist, .b-twist-sp { width: 24px; height: 24px; flex: 0 0 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; padding: 0; color: var(--on-surface-variant); cursor: pointer; border-radius: 4px; }
+        .b-twist:hover { background: var(--surface-container); }
+        .b-num { flex: 0 0 44px; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+        .b-row .m-row__title { font-size: 16px; }
+        .b-row.b-parent .m-row__title { font-size: 17px; }
+        .b-row:not(.b-parent) .m-row__title { font-weight: 500; }
+        .b-amt { flex: 0 0 auto; font-size: 15px; font-variant-numeric: tabular-nums; }
+        .b-parent .b-amt { font-weight: 700; }
+        .b-addrow { padding: 6px 14px; }
+        .b-empty-sec { padding: 14px 16px; color: var(--on-surface-variant); font-size: 14px; font-style: italic; }
+        .b-side { position: sticky; top: 16px; display: grid; gap: var(--space-sm); }
+        .b-panel { display: grid; gap: 14px; }
+        .b-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+        .b-panel__kicker { font-size: 13px; color: var(--on-surface-variant); }
+        .b-panel__title { margin: 2px 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 600; line-height: 1.2; }
+        .b-fields { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
+        .b-fields .m-input, .b-panel .m-input { height: 42px; font-size: 15px; }
+        .b-computed { font-size: 14px; color: var(--on-surface-variant); padding: 10px 12px; border-radius: var(--radius); background: var(--surface-container-low); }
+        .b-computed b { color: var(--on-surface); font-variant-numeric: tabular-nums; }
+        .b-qread { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+        .b-qread div { background: var(--surface-container-low); border-radius: var(--radius-sm); padding: 6px 8px; }
+        .b-qread span { display: block; font-size: 11.5px; color: var(--on-surface-variant); }
+        .b-qread b { font-size: 14px; font-variant-numeric: tabular-nums; }
+        .b-acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--outline-variant); }
+        .b-panel .split__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .b-panel .split { padding: 12px; }
+        .b-sum { display: grid; gap: 0; }
+        .b-sumrow { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--outline-variant); font-size: 15px; }
+        .b-sumrow b { font-variant-numeric: tabular-nums; }
+        .b-sumrow--bal { border-bottom: 0; font-weight: 700; font-size: 16px; }
+
+        /* ---------- Variant C: the budget as a document ---------- */
+        .c-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); }
+        .c-mix { background: var(--surface-container-lowest); border: 1px solid var(--outline-variant); border-radius: var(--radius-xl); padding: 14px 16px; display: grid; gap: 8px; }
+        .c-mix__title { font-size: 13px; color: var(--on-surface-variant); }
+        .c-mixbar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; gap: 2px; background: var(--surface-container); }
+        .c-mixbar span { display: block; height: 100%; }
+        .c-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+        .c-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+        .c-legend b { font-variant-numeric: tabular-nums; font-weight: 600; margin-left: 4px; color: var(--on-surface-variant); }
+        .c-paper { background: var(--surface-container-lowest); border: 1px solid var(--outline-variant); border-radius: var(--radius-xl); padding: 26px 32px; }
+        .c-paper__title { font-family: var(--font-display); color: var(--primary); font-size: 20px; letter-spacing: .03em; margin: 0; }
+        .c-paper__meta { color: var(--on-surface-variant); margin: 2px 0 6px; font-size: 13px; }
+        .c-sec { margin-top: 18px; }
+        .c-sec__head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.5px solid var(--on-surface); padding-bottom: 4px; }
+        .c-sec__head h3 { margin: 0; font-family: var(--font-serif); font-size: 21px; font-weight: 600; color: var(--primary); }
+        .c-sec__head b { font-family: var(--font-serif); font-size: 19px; font-variant-numeric: tabular-nums; }
+        .c-line { display: grid; grid-template-columns: 52px minmax(0, 1fr) 64px 110px; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-bottom: 1px solid var(--surface-container-high); cursor: pointer; border-radius: 6px; }
+        .c-line:hover { background: var(--surface-container-low); }
+        .c-line:focus-visible { outline: 2px solid var(--tertiary); outline-offset: -2px; }
+        .c-line--open { background: var(--surface-container-low); border-bottom-color: transparent; border-radius: 6px 6px 0 0; }
+        .c-num { font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+        .c-name { font-family: var(--font-serif); font-size: 17px; padding-left: calc(var(--d, 0) * 20px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .c-line--parent .c-name { font-weight: 600; }
+        .c-line--top .c-name { font-size: 18px; }
+        .c-amt { font-variant-numeric: tabular-nums; text-align: right; font-size: 15px; }
+        .c-line--parent .c-amt { font-weight: 700; }
+        .c-qb { display: flex; align-items: flex-end; gap: 3px; height: 22px; justify-content: flex-end; }
+        .c-qb span { width: 9px; background: var(--outline-variant); border-radius: 2px 2px 0 0; min-height: 2px; }
+        .c-qb--own span { background: var(--tertiary); }
+        .c-edit { background: var(--surface-container-low); border-radius: 0 0 8px 8px; padding: 6px 16px 16px; margin-bottom: 6px; display: grid; gap: 12px; border-bottom: 1px solid var(--outline-variant); }
+        .c-edit__fields { display: grid; grid-template-columns: 110px minmax(0, 1fr) 170px; gap: 10px; }
+        .c-edit .m-input { height: 42px; font-size: 15px; }
+        .c-edit__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+        .c-add { margin-top: 6px; }
+        .c-bal { margin-top: 22px; display: flex; justify-content: space-between; align-items: baseline; padding: 12px 8px 0; border-top: 3px double var(--on-surface); }
+        .c-bal h3 { margin: 0; font-family: var(--font-serif); font-size: 21px; color: var(--primary); }
+        .c-bal b { font-family: var(--font-serif); font-size: 22px; font-variant-numeric: tabular-nums; }
+        .c-bal small { display: block; font-family: var(--font-sans); font-size: 12.5px; color: var(--on-surface-variant); font-weight: 400; }
+        .c-foot { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--outline-variant); }
+
+        @media (max-width: 900px) {
+            .b-layout { grid-template-columns: minmax(0, 1fr); }
+            .b-side { position: static; }
+            .b-side--sel { order: -1; }
+            .bud-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 640px) {
+            .fin-tabs { padding: 0 8px; }
+            .stage { padding: 0 8px; }
+            .m-page__body { padding-left: 12px; padding-right: 12px; }
+            .a-table .a-q, .a-table .a-qh { display: none; }
+            .a-table { table-layout: auto; }
+            .a-table tbody td:first-child, .a-table tbody th:first-child, .a-table thead th:first-child, .a-table tfoot th { width: 100%; }
+            .a-name { width: 0; min-width: 0; }
+            .a-amt { width: 84px; }
+            .a-table td.money, .a-table th.m-table__num { white-space: nowrap; }
+            .a-table thead .a-h-year { width: 100px; } .a-table thead .a-act { width: 40px; }
+            .a-table th, .a-table td { padding: 0 6px; }
+            .a-line { padding-left: calc(var(--d, 0) * 12px); gap: 2px; }
+            .a-num, .a-numtext { width: 44px; flex-basis: 44px; font-size: 13px; padding: 0 3px; }
+            .a-act .a-desk { display: none !important; }
+            .a-more { display: inline-flex !important; }
+            .a-sec th { font-size: 17px; }
+            .split__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .b-row { padding-left: calc(6px + var(--d, 0) * 14px); padding-right: 10px; }
+            .b-num { flex-basis: 38px; }
+            .b-fields { grid-template-columns: 80px minmax(0, 1fr); }
+            .c-top { grid-template-columns: minmax(0, 1fr); }
+            .c-paper { padding: 16px 12px; }
+            .c-line { grid-template-columns: 40px minmax(0, 1fr) 86px; gap: 6px; padding: 0 4px; }
+            .c-qb { display: none; }
+            .c-name { font-size: 16px; padding-left: calc(var(--d, 0) * 10px); }
+            .c-edit { padding: 6px 10px 14px; }
+            .c-edit__fields { grid-template-columns: 90px minmax(0, 1fr); }
+            .c-edit__fields > :last-child { grid-column: 1 / -1; }
+            .m-setting { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+<div class="proto-note">
+    <b>Prototype, throwaway.</b> MOS-24 Budget tab. Fictional church, fictional numbers. Three layouts of the same page; each has its own switcher for <i>empty / one line / many / couldn't load</i> and <i>treasurer / elder</i>. Everything is clickable: rename, renumber, type amounts, add a line under, retire or delete, split by quarter, switch years, start FY2028.
+    <ul>
+        <li><b>Rules shown:</b> parents add up their lines and can't be typed; only bottom lines take an amount. A line money has touched can only be <i>retired</i>; a line nothing touched can be <i>deleted</i>. Quarter amounts must add up to the year or Save stays off. Year start month is editable only on the empty page (no budget year yet).</li>
+        <li><b>Open questions:</b> adding a line under a bottom line that already has an amount — here the amount moves down to the new line. Should retiring ask "are you sure"? Should elders see retired lines at all?</li>
+    </ul>
+</div>
+
+<section class="stage" id="stage-a">
+    <h2>Variant A — The sheet</h2>
+    <p class="why">One dense table, like the spreadsheet a treasurer already keeps. Every cell is editable where it stands; quarters are columns, so an uneven split is visible at a glance. The split editor opens as a row under its line.</p>
+    <div class="pbar" data-pbar="a"></div>
+    <div class="variant" id="v-a"></div>
+</section>
+
+<section class="stage" id="stage-b">
+    <h2>Variant B — Tree and side card</h2>
+    <p class="why">Sections as cards with folding parents, read like a list. Pick a line and its editor opens in the side card; with nothing picked the side card holds the totals and the year setting. Calmer to read, one more click to change.</p>
+    <div class="pbar" data-pbar="b"></div>
+    <div class="variant" id="v-b"></div>
+</section>
+
+<section class="stage" id="stage-c">
+    <h2>Variant C — The budget as a document</h2>
+    <p class="why">Laid out like the printed budget members get: serif names, section rules, a balance line. A bar up top shows where spending goes; four small bars on each line show its quarters (blue = its own split). Click a line and it opens in place to edit.</p>
+    <div class="pbar" data-pbar="c"></div>
+    <div class="variant" id="v-c"></div>
+</section>
+
+<script>
+/* ======================= data (fictional) ======================= */
+let NEXT_ID = 1;
+const L = (n, name, p, a, extra) => Object.assign({ id: NEXT_ID++, n, name, p: p || null, a: a || null, q: {}, t: false }, extra || {});
+function manyLines() {
+    NEXT_ID = 1;
+    const x = [
+        L(1000, 'Staff'),
+        L(1100, 'Senior Pastor Salary', 1000, { 2026: 68000, 2027: 72000 }, { t: true }),
+        L(1400, 'Pastoral Assistant Salary', 1000, { 2026: 34000, 2027: 36000 }, { t: true }),
+        L(1700, 'Professional Development', 1000),
+        L(1710, 'Tuition', 1700, { 2026: 3000, 2027: 4000 }, { t: true }),
+        L(1740, 'Conferences', 1700, { 2026: 2400, 2027: 2400 }, { t: true }),
+        L(2000, 'Facilities and Administration'),
+        L(2100, 'Leases', 2000),
+        L(2110, 'Building Lease', 2100, { 2026: 21600, 2027: 21600 }, { t: true }),
+        L(2120, 'Office Lease', 2100, { 2026: 6000 }, { t: true, retired: true }),
+        L(2400, 'Office Supplies', 2000),
+        L(2410, 'Paper', 2400, { 2026: 500, 2027: 600 }, { t: true }),
+        L(2420, 'Toner', 2400, { 2027: 300 }, { since: 2027 }),
+        L(2500, 'Software', 2000),
+        L(2510, 'Church App', 2500, { 2026: 1200, 2027: 1200 }, { t: true }),
+        L(2560, 'Accounting Software', 2500, { 2026: 840, 2027: 900 }, { t: true }),
+        L(3000, 'Ministry'),
+        L(3100, 'Membership', 3000),
+        L(3110, 'Breakfast', 3100, { 2026: 2400, 2027: 3000 }, { t: true }),
+        L(3130, 'Member Meetings', 3100, { 2026: 1200, 2027: 1200 }, { t: true }),
+        L(3500, 'Kids and Youth', 3000),
+        L(3530, "Quarterly Kids' Event", 3500, { 2026: 10000, 2027: 12000 }, { t: true, q: { 2027: [0, 0, 9000, 3000] } }),
+        L(4000, 'Sending'),
+        L(4200, 'Local Mission', 4000),
+        L(4260, 'Campus Ministry', 4200, { 2026: 6000, 2027: 6000 }, { t: true }),
+        L(5000, 'Savings', null, { 2026: 8000, 2027: 9000 }, { t: true }),
+        L(6000, 'Revenue'),
+        L(6100, 'Membership Giving', 6000, { 2026: 150000, 2027: 162200 }, { t: true }),
+        L(6200, 'External Giving', 6000),
+        L(6210, 'Partner Church', 6200, { 2026: 7000, 2027: 8000 }, { t: true }),
+    ];
+    // parent pointers by number -> by id
+    const byN = Object.fromEntries(x.map(l => [l.n, l.id]));
+    x.forEach(l => { if (l.p) l.p = byN[l.p]; });
+    return x;
+}
+function oneLine() { NEXT_ID = 100; return [L(1100, 'Senior Pastor Salary', null, { 2027: 72000 })]; }
+
+const SECTIONS = [
+    { key: 'spending', title: 'Spending', range: [1000, 4999] },
+    { key: 'savings', title: 'Savings target', range: [5000, 5999] },
+    { key: 'revenue', title: 'Revenue', range: [6000, 6999] },
+];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const kindOf = n => n < 5000 ? 'spending' : n < 6000 ? 'savings' : 'revenue';
+
+function makeStore() {
+    return { lines: manyLines(), years: [2026, 2027], year: 2027, state: 'many', role: 'editor', showRetired: false,
+             sel: null, collapsed: new Set(), split: null, tray: null, month: 0, flash: null, err: null };
+}
+function setScenario(s, state) {
+    s.state = state; s.sel = null; s.split = null; s.tray = null; s.flash = null; s.err = null; s.collapsed = new Set();
+    if (state === 'many') { s.lines = manyLines(); s.years = [2026, 2027]; s.year = 2027; }
+    if (state === 'one') { s.lines = oneLine(); s.years = [2027]; s.year = 2027; }
+    if (state === 'empty') { s.lines = []; s.years = []; s.year = null; }
+    if (state === 'error') { s.lines = []; }
+}
+
+/* ======================= model helpers ======================= */
+const fmt = v => (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US');
+const fmtN = v => Math.round(v).toLocaleString('en-US');
+const byId = (s, id) => s.lines.find(l => l.id === id);
+const existsIn = (s, l) => !(l.since && s.year < l.since);
+const kids = (s, l) => s.lines.filter(c => c.p === l.id && existsIn(s, c)).sort((a, b) => a.n - b.n);
+const isBottom = (s, l) => kids(s, l).length === 0;
+function shown(s, l) {
+    if (!existsIn(s, l)) return false;
+    if (l.retired && !s.showRetired && !(l.a && l.a[s.year])) return false;
+    return true;
+}
+const shownKids = (s, l) => kids(s, l).filter(c => shown(s, c));
+function amt(s, l) { return isBottom(s, l) ? ((l.a && l.a[s.year]) || 0) : kids(s, l).reduce((t, c) => t + amt(s, c), 0); }
+function hasOwnSplit(s, l) { return isBottom(s, l) && l.q && l.q[s.year]; }
+function quarters(s, l) {
+    if (isBottom(s, l)) { const own = l.q && l.q[s.year]; if (own) return own.slice(); const a = amt(s, l); return [a / 4, a / 4, a / 4, a / 4]; }
+    return kids(s, l).reduce((t, c) => { const q = quarters(s, c); return t.map((v, i) => v + q[i]); }, [0, 0, 0, 0]);
+}
+function anyOwnBelow(s, l) { return isBottom(s, l) ? !!hasOwnSplit(s, l) : kids(s, l).some(c => anyOwnBelow(s, c)); }
+const roots = (s, key) => s.lines.filter(l => !l.p && kindOf(l.n) === key && shown(s, l)).sort((a, b) => a.n - b.n);
+const secTotal = (s, key) => s.lines.filter(l => !l.p && kindOf(l.n) === key && existsIn(s, l)).reduce((t, l) => t + amt(s, l), 0);
+const secQ = (s, key) => s.lines.filter(l => !l.p && kindOf(l.n) === key && existsIn(s, l)).reduce((t, l) => { const q = quarters(s, l); return t.map((v, i) => v + q[i]); }, [0, 0, 0, 0]);
+function depth(s, l) { let d = 0, c = l; while (c.p) { c = byId(s, c.p); d++; } return d; }
+function countBottoms(s, l) { return isBottom(s, l) ? 1 : kids(s, l).reduce((t, c) => t + countBottoms(s, c), 0); }
+/* flat walk of the visible tree for a section, respecting folds */
+function walk(s, key, fold) {
+    const out = [];
+    const go = (l, d) => { out.push({ l, d }); if (!(fold && s.collapsed.has(l.id))) shownKids(s, l).forEach(c => go(c, d + 1)); };
+    roots(s, key).forEach(r => go(r, 0));
+    return out;
+}
+function qLabel(s, i) {
+    const m0 = (s.month + i * 3) % 12, m1 = (m0 + 2) % 12;
+    return 'Q' + (i + 1) + ' · ' + MONTHS[m0].slice(0, 3) + '–' + MONTHS[m1].slice(0, 3);
+}
+function yearSpan(s, y) {
+    const startY = s.month === 0 ? y : y - 1;
+    const endM = (s.month + 11) % 12;
+    const endY = s.month === 0 ? y : y;
+    const last = new Date(endY, endM + 1, 0).getDate();
+    return MONTHS[s.month].slice(0, 3) + ' 1, ' + startY + ' – ' + MONTHS[endM].slice(0, 3) + ' ' + last + ', ' + endY;
+}
+const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const icon = (name) => `<span class="material-symbols-outlined" aria-hidden="true">${name}</span>`;
+const editor = s => s.role === 'editor';
+const latest = s => s.years[s.years.length - 1];
+const pastYear = s => s.year !== latest(s);
+
+/* ======================= mutations ======================= */
+function addChild(s, parentId) {
+    const p = parentId ? byId(s, parentId) : null;
+    let n;
+    if (p) {
+        const used = new Set(s.lines.map(l => l.n));
+        const step = p.n % 1000 === 0 ? 100 : 10;
+        const ks = kids(s, p).map(k => k.n);
+        n = (ks.length ? Math.max(...ks) : p.n) + step;
+        while (used.has(n)) n += step;
+        const wasBottom = isBottom(s, p);
+        const line = L(n, 'New line', p.id, {}, { since: s.year });
+        if (wasBottom && p.a) { line.a = Object.assign({}, p.a); p.a = null; line.q = p.q; p.q = {}; }
+        s.lines.push(line);
+        s.collapsed.delete(p.id);
+        return line;
+    }
+}
+function addInSection(s, key) {
+    const sec = SECTIONS.find(x => x.key === key);
+    const rs = roots(s, key);
+    // a section with one parent root (Revenue → 6000) grows under it; otherwise a new top line
+    if (rs.length === 1 && !isBottom(s, rs[0])) return addChild(s, rs[0].id);
+    const used = new Set(s.lines.map(l => l.n));
+    let n = sec.range[0]; const step = key === 'spending' ? 1000 : 100;
+    while (used.has(n) && n + step <= sec.range[1]) n += step;
+    if (used.has(n)) { n = sec.range[0]; while (used.has(n)) n += 10; }
+    const line = L(n, 'New line', null, {}, { since: s.year || 2027 });
+    s.lines.push(line);
+    return line;
+}
+function startNext(s) {
+    const from = latest(s), to = from + 1;
+    s.lines.forEach(l => {
+        if (l.retired) return;
+        if (l.a && l.a[from] != null) l.a[to] = l.a[from];
+        if (l.q && l.q[from]) l.q[to] = l.q[from].slice();
+    });
+    s.years.push(to); s.year = to;
+    s.flash = `FY${to} started from FY${from}. Every amount and quarter split was copied; change what's different.`;
+}
+function renumber(s, l, raw) {
+    const n = parseInt(String(raw).replace(/\D/g, ''), 10);
+    if (!n) { s.err = { id: l.id, msg: 'A line needs a number.' }; return; }
+    if (n === l.n) { s.err = null; return; }
+    const sec = SECTIONS.find(x => x.key === kindOf(l.n));
+    if (n < sec.range[0] || n > sec.range[1]) { s.err = { id: l.id, msg: `${sec.title} lines are numbered ${sec.range[0]}–${sec.range[1]}.` }; return; }
+    const other = s.lines.find(x => x.n === n && x.id !== l.id);
+    if (other) { s.err = { id: l.id, msg: `${n} is already ${other.name}.` }; return; }
+    l.n = n; s.err = null;
+}
+function setAmount(s, l, raw) {
+    const v = parseInt(String(raw).replace(/[^\d]/g, ''), 10) || 0;
+    l.a = l.a || {}; l.a[s.year] = v;
+    if (l.q && l.q[s.year]) { const sum = l.q[s.year].reduce((a, b) => a + b, 0); if (sum !== v) delete l.q[s.year]; }
+}
+
+/* ======================= shared fragments ======================= */
+function shell(s, v, inner) {
+    const tabs = ['Ledger', 'Budget', 'Givers', 'Reports', 'Statements'].map(t =>
+        `<button type="button" role="tab" class="m-tabs__tab${t === 'Budget' ? ' m-tabs__tab--current' : ''}" aria-selected="${t === 'Budget'}">${t}</button>`).join('');
+    return `<header class="m-header"><div class="m-header__inner">
+        <div class="m-header__lead"><div class="m-header__titles"><h1 class="m-header__title">Finance</h1></div></div>
+        <div class="m-header__actions">${s.role === 'elder' ? '<span class="m-status">' + icon('visibility') + 'View only</span>' : ''}</div>
+        <div class="m-header__rule"></div>
+        <div class="m-header__auth"><span class="m-avatar m-avatar--sm">${s.role === 'elder' ? 'EL' : 'TR'}</span></div>
+    </div></header>
+    <nav class="m-tabs fin-tabs" role="tablist" aria-label="Finance">${tabs}</nav>
+    <main class="m-page__body">${inner}</main>`;
+}
+function yearBar(s) {
+    if (!s.years.length) return '';
+    const seg = `<div class="m-seg" role="group" aria-label="Financial year">${s.years.map(y =>
+        `<button type="button" class="m-seg__opt" data-act="year" data-y="${y}" aria-pressed="${y === s.year}">FY${y}</button>`).join('')}</div>`;
+    const start = editor(s) ? `<button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="start-next">${icon('content_copy')}Start FY${latest(s) + 1} from FY${latest(s)}</button>` : '';
+    const retired = s.lines.some(l => l.retired) ? `<label class="m-check"><input type="checkbox" data-field="showRetired" ${s.showRetired ? 'checked' : ''}/> Show retired</label>` : '';
+    return `<div class="bud-bar">${seg}<span class="bud-span">${yearSpan(s, s.year)}${pastYear(s) ? ' · past year' : ''}</span>${start}<span class="bud-sp"></span>${retired}</div>`
+        + (s.flash ? `<div class="m-notice m-notice--info bud-flash" role="status"><span class="m-notice__icon">${icon('check_circle')}</span><div class="m-notice__body"><p class="m-notice__text">${esc(s.flash)}</p></div></div>` : '');
+}
+function totals(s) {
+    const sp = secTotal(s, 'spending'), sv = secTotal(s, 'savings'), rv = secTotal(s, 'revenue'), bal = rv - sp;
+    const note = bal >= sv ? (sv ? 'Covers the savings target' : 'Revenue − spending') : `${fmt(sv - bal)} short of the savings target`;
+    return { sp, sv, rv, bal, note };
+}
+function totalsStrip(s) {
+    const t = totals(s);
+    return `<div class="bud-totals">
+        <div class="bud-total"><span>Spending</span><b>${fmt(t.sp)}</b></div>
+        <div class="bud-total"><span>Savings target</span><b>${fmt(t.sv)}</b></div>
+        <div class="bud-total"><span>Revenue</span><b>${fmt(t.rv)}</b></div>
+        <div class="bud-total bud-total--balance"><span>Budget balance</span><b class="${t.bal < 0 ? '' : ''}">${fmt(t.bal)}</b><small>${t.note}</small></div>
+    </div>`;
+}
+function settingsBlock(s, bare) {
+    let ctl, hint;
+    const locked = s.years.length > 0;
+    if (!locked && editor(s)) {
+        ctl = `<span class="m-select-wrap bud-setting-ctl"><select class="m-select" data-field="month" aria-label="Financial year starts in">${MONTHS.map((m, i) => `<option value="${i}" ${i === s.month ? 'selected' : ''}>${m}</option>`).join('')}</select></span>`;
+        hint = 'Set this before the first budget year. It locks once a year exists, because every quarter and report counts from it.';
+    } else if (!locked) {
+        ctl = `<span class="bud-locked">${MONTHS[s.month]}</span>`; hint = 'The treasurer can change this until the first budget year exists.';
+    } else {
+        ctl = `<span class="bud-locked">${icon('lock')}${MONTHS[s.month]}</span>`;
+        hint = `Locked since FY${s.years[0]} was made. Changing it would move every past quarter.`;
+    }
+    const row = `<div class="m-setting"><div><div class="m-setting__title">Financial year starts in</div><p class="m-setting__hint">${hint}</p></div>${ctl}</div>`;
+    if (bare) return row;
+    return `<section class="m-section"><div class="m-section__head"><h2 class="m-section__title">Year settings</h2></div><div class="m-card">${row}</div></section>`;
+}
+function splitEditor(s, l) {
+    const d = s.split.draft, year = amt(s, l), sum = d.reduce((a, b) => a + b, 0), ok = sum === year;
+    return `<div class="split${ok ? '' : ' split--bad'}" data-split="${l.id}">
+        <div class="split__head"><span class="split__title">Quarter split · ${l.n} ${esc(l.name)}</span><span class="split__year">Year ${fmt(year)} · even would be ${fmt(year / 4)} a quarter</span></div>
+        <div class="split__grid">${d.map((v, i) => `<label class="m-field"><span class="m-label">${qLabel(s, i)}</span><span class="money-in"><span>$</span><input inputmode="numeric" data-field="q${i}" data-id="${l.id}" value="${fmtN(v)}" aria-label="${qLabel(s, i)}"/></span></label>`).join('')}</div>
+        <p class="split__status ${ok ? 'split__status--ok' : 'split__status--bad'}" data-split-status role="status">${splitStatus(year, sum)}</p>
+        <div class="split__acts">
+            <button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="split-save" data-id="${l.id}" ${ok ? '' : 'disabled'}>Save split</button>
+            <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="split-even" data-id="${l.id}">Use even quarters</button>
+            <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="split-cancel">Cancel</button>
+        </div></div>`;
+}
+function splitStatus(year, sum) {
+    if (sum === year) return `${icon('check_circle')}Quarters add up to ${fmt(year)}.`;
+    const diff = Math.abs(year - sum);
+    return `${icon('error')}Quarters add up to ${fmt(sum)}, but the year is ${fmt(year)} — ${fmt(diff)} ${sum < year ? 'short' : 'over'}.`;
+}
+function errorState() {
+    return `<div class="m-notice m-notice--error" role="alert"><span class="m-notice__icon">${icon('error')}</span><div class="m-notice__body"><p class="m-notice__title">Couldn't load the budget.</p><p class="m-notice__text">The finance service didn't answer. Nothing was changed.</p></div><div class="m-notice__acts"><button type="button" class="m-btn m-btn--sm m-btn--secondary" data-act="retry">Try again</button></div></div>`;
+}
+function emptyState(s) {
+    if (!editor(s)) return `<div class="m-empty">${icon('account_tree')}<p>No budget yet. The treasurer hasn't added any lines.</p></div>`;
+    return `<div class="m-empty">${icon('account_tree')}<p><b>No budget lines yet.</b><br>Add the first line, or run the QuickBooks import in Finance settings — it brings your numbered lines across.</p><button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="add-first">${icon('add')}Add the first line</button></div>`;
+}
+function lineActions(s, l, cls) {
+    if (!editor(s)) return [];
+    const out = [];
+    const bottom = isBottom(s, l);
+    if (l.retired) { out.push({ act: 'restore', ic: 'unarchive', label: 'Bring back' }); return out; }
+    out.push({ act: 'add-child', ic: 'add', label: 'Add a line under' });
+    if (bottom) out.push({ act: 'split', ic: 'calendar_view_week', label: hasOwnSplit(s, l) ? 'Edit quarter split' : 'Split by quarter' });
+    if (bottom && l.t) out.push({ act: 'retire', ic: 'archive', label: 'Retire' });
+    if (bottom && !l.t) out.push({ act: 'delete', ic: 'delete', label: 'Delete' });
+    return out;
+}
+const retiredBadge = l => l.retired ? ' <span class="m-badge m-badge--neutral">Retired</span>' : '';
+
+/* ======================= Variant A: the sheet ======================= */
+function renderA(s) {
+    if (s.state === 'error') return shell(s, 'a', errorState());
+    if (s.state === 'empty') return shell(s, 'a', emptyState(s) + settingsBlock(s));
+    const ed = editor(s) && !pastYear(s);
+    const qh = [0, 1, 2, 3].map(i => `<th class="m-table__num a-qh" scope="col">Q${i + 1}<span class="a-qmon">${qLabel(s, i).split(' · ')[1]}</span></th>`).join('');
+    let body = '';
+    SECTIONS.forEach(sec => {
+        const rows = walk(s, sec.key, true), sq = secQ(s, sec.key);
+        body += `<tbody><tr class="a-sec"><th scope="rowgroup">${sec.title}</th><td class="money">${fmt(secTotal(s, sec.key))}</td>${sq.map(v => `<td class="money a-q">${fmt(v)}</td>`).join('')}<td class="a-act"></td></tr>`;
+        if (!rows.length) body += `<tr class="a-none"><td colspan="7">No ${sec.title.toLowerCase()} lines yet.</td></tr>`;
+        rows.forEach(({ l, d }) => {
+            const bottom = isBottom(s, l), q = quarters(s, l), own = hasOwnSplit(s, l), err = s.err && s.err.id === l.id ? s.err : null;
+            const canEdit = ed && !l.retired;
+            const twist = !bottom ? `<button type="button" class="a-twist" data-act="toggle" data-id="${l.id}" aria-label="${s.collapsed.has(l.id) ? 'Open' : 'Fold'} ${esc(l.name)}" aria-expanded="${!s.collapsed.has(l.id)}">${icon(s.collapsed.has(l.id) ? 'chevron_right' : 'expand_more')}</button>` : '<span class="a-twist"></span>';
+            const num = canEdit ? `<input class="a-cell a-num" data-field="n" data-id="${l.id}" value="${l.n}" aria-label="Number of ${esc(l.name)}" ${err ? 'aria-invalid="true"' : ''}/>` : `<span class="a-numtext">${l.n}</span>`;
+            const name = canEdit ? `<input class="a-cell a-name bud-name" data-field="name" data-id="${l.id}" value="${esc(l.name)}" aria-label="Name of line ${l.n}"/>` : `<span class="a-nametext bud-name">${esc(l.name)}</span>`;
+            const amount = bottom && canEdit ? `<input class="a-cell a-amt" data-field="amt" data-id="${l.id}" value="${fmt(amt(s, l))}" aria-label="FY${s.year} amount for ${esc(l.name)}"/>`
+                : `<span title="${bottom ? '' : 'Sum of the lines under it'}">${fmt(amt(s, l))}</span>`;
+            const qs = q.map(v => `<td class="money a-q${own ? ' a-q--own' : ''}">${fmt(v)}</td>`).join('');
+            const acts = canEdit || (ed && l.retired) ? lineActions(s, l) : [];
+            const actHtml = acts.map(a => `<button type="button" class="m-icon-btn m-icon-btn--ghost a-desk" data-act="${a.act}" data-id="${l.id}" aria-label="${a.label}: ${esc(l.name)}" title="${a.label}">${icon(a.ic)}</button>`).join('')
+                + (acts.length ? `<button type="button" class="m-icon-btn m-icon-btn--ghost a-more" data-act="tray" data-id="${l.id}" aria-label="Actions for ${esc(l.name)}" aria-expanded="${s.tray === l.id}">${icon('more_vert')}</button>` : '');
+            body += `<tr class="a-row${bottom ? '' : ' a-parent'}${l.retired ? ' bud-retired' : ''}">
+                <td><div class="a-line" style="--d:${d}">${twist}${num}${name}${retiredBadge(l)}</div>${err ? `<span class="bud-err" style="padding-left:${d * 22 + 28}px">${esc(err.msg)}</span>` : ''}</td>
+                <td class="money">${amount}</td>${qs}<td class="a-act">${actHtml}</td></tr>`;
+            if (s.tray === l.id) body += `<tr class="a-tray"><td colspan="7"><div class="split__acts">${acts.map(a => `<button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="${a.act}" data-id="${l.id}">${icon(a.ic)}${a.label}</button>`).join('')}</div></td></tr>`;
+            if (s.split && s.split.id === l.id) body += `<tr class="a-splitrow"><td colspan="7">${splitEditor(s, l)}</td></tr>`;
+        });
+        if (ed) body += `<tr class="a-addrow"><td colspan="7"><button type="button" class="a-add" data-act="add-in" data-sec="${sec.key}">${icon('add')}Add a line to ${sec.title}</button></td></tr>`;
+        body += '</tbody>';
+    });
+    const t = totals(s);
+    const balQ = secQ(s, 'revenue').map((v, i) => v - secQ(s, 'spending')[i]);
+    const foot = `<tfoot>
+        <tr class="a-foot a-foot--bal"><th scope="row">Budget balance <span style="font-weight:400;opacity:.8">· revenue − spending</span></th><td class="money">${fmt(t.bal)}</td>${balQ.map(v => `<td class="money a-q">${fmt(v)}</td>`).join('')}<td class="a-act"></td></tr>
+    </tfoot>`;
+    const past = pastYear(s) && editor(s) ? `<div class="m-notice m-notice--info"><span class="m-notice__icon">${icon('history')}</span><div class="m-notice__body"><p class="m-notice__text">FY${s.year} is a past year, so it reads only. Retired lines that had money that year still show.</p></div></div>` : '';
+    const table = `<div class="m-card-list a-wrap"><table class="m-table a-table${editor(s) ? '' : ' a-elder'}">
+        <thead><tr><th scope="col">Line</th><th class="m-table__num a-h-year" scope="col">FY${s.year}</th>${qh}<th class="a-act" scope="col"><span class="sr-only">Actions</span></th></tr></thead>${body}${foot}</table></div>`;
+    return shell(s, 'a', yearBar(s) + past + table + settingsBlock(s));
+}
+
+/* ======================= Variant B: tree + side card ======================= */
+function renderB(s) {
+    if (s.state === 'error') return shell(s, 'b', errorState());
+    if (s.state === 'empty') return shell(s, 'b', emptyState(s) + settingsBlock(s));
+    const ed = editor(s) && !pastYear(s);
+    let list = '';
+    SECTIONS.forEach(sec => {
+        const rows = walk(s, sec.key, true);
+        let inner = rows.map(({ l, d }) => {
+            const bottom = isBottom(s, l), own = hasOwnSplit(s, l);
+            const twist = !bottom ? `<button type="button" class="b-twist" data-act="toggle" data-id="${l.id}" aria-label="${s.collapsed.has(l.id) ? 'Open' : 'Fold'} ${esc(l.name)}" aria-expanded="${!s.collapsed.has(l.id)}">${icon(s.collapsed.has(l.id) ? 'chevron_right' : 'expand_more')}</button>` : '<span class="b-twist-sp"></span>';
+            const sub = own ? `<span class="m-row__sub">Own quarters · ${own.map(fmtN).join(' / ')}</span>` : (!bottom && s.collapsed.has(l.id) ? `<span class="m-row__sub">${countBottoms(s, l)} lines folded</span>` : '');
+            return `<div class="m-row m-row--interactive b-row${bottom ? '' : ' b-parent'}${s.sel === l.id ? ' m-row--current' : ''}${l.retired ? ' bud-retired' : ''}" style="--d:${d}" role="button" tabindex="0" data-act="sel" data-id="${l.id}" aria-pressed="${s.sel === l.id}">
+                ${twist}<span class="b-num">${l.n}</span><span class="m-row__main"><span class="m-row__title bud-name">${esc(l.name)}${retiredBadge(l)}</span>${sub}</span><span class="b-amt">${fmt(amt(s, l))}</span></div>`;
+        }).join('');
+        if (!rows.length) inner = `<div class="b-empty-sec">No ${sec.title.toLowerCase()} lines yet.</div>`;
+        if (ed) inner += `<div class="b-addrow"><button type="button" class="a-add" data-act="add-in" data-sec="${sec.key}">${icon('add')}Add a line to ${sec.title}</button></div>`;
+        list += `<section class="m-section"><div class="b-sechead"><h2 class="m-section__title">${sec.title}</h2><span class="b-sectotal">${fmt(secTotal(s, sec.key))}</span></div><div class="m-card-list">${inner}</div></section>`;
+    });
+    const sel = s.sel && byId(s, s.sel);
+    let side;
+    if (sel) side = `<div class="m-card b-panel">${panelB(s, sel, ed)}</div>`;
+    else {
+        const t = totals(s);
+        side = `<div class="m-card"><div class="b-sum">
+            <div class="b-sumrow"><span>Spending</span><b>${fmt(t.sp)}</b></div>
+            <div class="b-sumrow"><span>Savings target</span><b>${fmt(t.sv)}</b></div>
+            <div class="b-sumrow"><span>Revenue</span><b>${fmt(t.rv)}</b></div>
+            <div class="b-sumrow b-sumrow--bal"><span>Budget balance</span><b class="${t.bal < 0 ? 'neg' : ''}">${fmt(t.bal)}</b></div>
+            <p class="m-setting__hint" style="margin:0">Revenue − spending. ${t.note}.</p>
+        </div></div>
+        <div class="m-card">${settingsBlock(s, true)}</div>
+        ${ed ? '<p class="m-setting__hint" style="margin:0 4px">Pick a line to change it.</p>' : ''}`;
+    }
+    return shell(s, 'b', yearBar(s) + `<div class="b-layout"><div class="b-list">${list}</div><aside class="b-side${sel ? ' b-side--sel' : ''}" aria-label="Line details">${side}</aside></div>`);
+}
+function panelB(s, l, ed) {
+    const bottom = isBottom(s, l), err = s.err && s.err.id === l.id ? s.err : null, canEdit = ed && !l.retired;
+    const head = `<div class="b-panel__head"><div><div class="b-panel__kicker">${SECTIONS.find(x => x.key === kindOf(l.n)).title} line${l.retired ? ' · retired' : ''}</div><h3 class="b-panel__title">${l.n} ${esc(l.name)}</h3></div><button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="sel-close" aria-label="Close">${icon('close')}</button></div>`;
+    const fields = canEdit ? `<div class="b-fields">
+        <label class="m-field"><span class="m-label">Number</span><input class="m-input" data-field="n" data-id="${l.id}" value="${l.n}" ${err ? 'aria-invalid="true"' : ''}/></label>
+        <label class="m-field"><span class="m-label">Name</span><input class="m-input" data-field="name" data-id="${l.id}" value="${esc(l.name)}"/></label>
+        </div>${err ? `<span class="bud-err">${esc(err.msg)}</span>` : ''}` : '';
+    let money;
+    if (bottom && canEdit) money = `<label class="m-field"><span class="m-label">FY${s.year} budget</span><span class="money-in"><span>$</span><input data-field="amt" data-id="${l.id}" value="${fmtN(amt(s, l))}" inputmode="numeric"/></span></label>`;
+    else if (!bottom) money = `<div class="b-computed">FY${s.year} budget <b>${fmt(amt(s, l))}</b> — the sum of ${countBottoms(s, l)} lines under it. Change those to change this.</div>`;
+    else money = `<div class="b-computed">FY${s.year} budget <b>${fmt(amt(s, l))}</b></div>`;
+    let quarterBlock;
+    if (s.split && s.split.id === l.id) quarterBlock = splitEditor(s, l);
+    else {
+        const q = quarters(s, l), own = hasOwnSplit(s, l);
+        quarterBlock = `<div class="m-field"><span class="m-label">Quarters · ${own ? 'own split' : bottom ? 'even, year ÷ 4' : anyOwnBelow(s, l) ? 'sum of lines under it' : 'even'}</span><div class="b-qread">${q.map((v, i) => `<div><span>Q${i + 1}</span><b>${fmt(v)}</b></div>`).join('')}</div></div>`;
+    }
+    const acts = (ed || (editor(s) && l.retired && !pastYear(s))) ? lineActions(s, l) : [];
+    const actHtml = acts.length ? `<div class="b-acts">${acts.map(a => `<button type="button" class="m-btn ${a.act === 'delete' ? 'm-btn--danger-outline' : 'm-btn--secondary'} m-btn--sm" data-act="${a.act}" data-id="${l.id}">${icon(a.ic)}${a.label}</button>`).join('')}</div>` : '';
+    const why = editor(s) && isBottom(s, l) && !l.retired ? `<p class="m-setting__hint" style="margin:0">${l.t ? 'Money has landed on this line, so it can be retired but not deleted. Retired lines leave pickers and stay in past years.' : 'Nothing has touched this line yet, so it can still be deleted.'}</p>` : '';
+    return head + fields + money + quarterBlock + actHtml + why;
+}
+
+/* ======================= Variant C: the document ======================= */
+const GRAPH = ['var(--graph-1)', 'var(--graph-2)', 'var(--graph-3)', 'var(--graph-4)', 'var(--graph-5)', 'var(--graph-6)'];
+function renderC(s) {
+    if (s.state === 'error') return shell(s, 'c', errorState());
+    if (s.state === 'empty') return shell(s, 'c', emptyState(s) + settingsBlock(s));
+    const ed = editor(s) && !pastYear(s), t = totals(s);
+    const tops = roots(s, 'spending').filter(r => amt(s, r) > 0);
+    const mix = `<div class="c-mix"><div class="c-mix__title">Where FY${s.year} spending goes · ${fmt(t.sp)}</div>
+        <div class="c-mixbar" role="img" aria-label="${tops.map(r => r.name + ' ' + Math.round(amt(s, r) / t.sp * 100) + '%').join(', ')}">${tops.map((r, i) => `<span style="width:${amt(s, r) / t.sp * 100}%;background:${GRAPH[i % 6]}"></span>`).join('')}</div>
+        <div class="c-legend">${tops.map((r, i) => `<span><i style="background:${GRAPH[i % 6]}"></i>${r.n} ${esc(r.name)}<b>${Math.round(amt(s, r) / t.sp * 100)}%</b></span>`).join('')}</div></div>`;
+    const top = `<div class="c-top">
+        <div class="bud-total"><span>Revenue</span><b>${fmt(t.rv)}</b></div>
+        <div class="bud-total"><span>Spending</span><b>${fmt(t.sp)}</b></div>
+        <div class="bud-total bud-total--balance"><span>Budget balance</span><b>${fmt(t.bal)}</b><small>${t.note}</small></div></div>`;
+    let paper = `<h2 class="c-paper__title">FY${s.year} Budget</h2><p class="c-paper__meta">${yearSpan(s, s.year)}${s.role === 'elder' ? ' · click a line to see its quarters' : ed ? ' · click a line to change it' : ''}</p>`;
+    SECTIONS.forEach(sec => {
+        const rows = walk(s, sec.key, false);
+        paper += `<section class="c-sec"><div class="c-sec__head"><h3>${sec.title}</h3><b>${fmt(secTotal(s, sec.key))}</b></div>`;
+        if (!rows.length) paper += `<div class="c-line" style="cursor:default"><span></span><span class="c-name" style="font-style:italic;color:var(--on-surface-variant)">No ${sec.title.toLowerCase()} lines yet.</span></div>`;
+        rows.forEach(({ l, d }) => {
+            const bottom = isBottom(s, l), q = quarters(s, l), max = Math.max(...q, 1), own = anyOwnBelow(s, l);
+            const open = s.sel === l.id;
+            paper += `<div class="c-line${bottom ? '' : ' c-line--parent'}${d === 0 ? ' c-line--top' : ''}${open ? ' c-line--open' : ''}${l.retired ? ' bud-retired' : ''}" role="button" tabindex="0" data-act="sel" data-id="${l.id}" aria-expanded="${open}">
+                <span class="c-num">${l.n}</span><span class="c-name bud-name" style="--d:${d}">${esc(l.name)}${retiredBadge(l)}</span>
+                <span class="c-qb${own ? ' c-qb--own' : ''}" title="${q.map((v, i) => 'Q' + (i + 1) + ' ' + fmt(v)).join(' · ')}" aria-label="Quarters ${q.map(fmt).join(', ')}">${q.map(v => `<span style="height:${Math.max(2, v / max * 22)}px"></span>`).join('')}</span>
+                <span class="c-amt">${fmt(amt(s, l))}</span></div>`;
+            if (open) paper += `<div class="c-edit">${editC(s, l, ed)}</div>`;
+        });
+        if (ed) paper += `<div class="c-add"><button type="button" class="a-add" data-act="add-in" data-sec="${sec.key}">${icon('add')}Add a line to ${sec.title}</button></div>`;
+        paper += '</section>';
+    });
+    paper += `<div class="c-bal"><h3>Budget balance <small>Revenue − spending · ${t.note}</small></h3><b class="${t.bal < 0 ? 'neg' : ''}">${fmt(t.bal)}</b></div>`;
+    paper += `<div class="c-foot">${settingsBlock(s, true)}</div>`;
+    return shell(s, 'c', yearBar(s) + top + (tops.length > 1 ? mix : '') + `<article class="c-paper">${paper}</article>`);
+}
+function editC(s, l, ed) {
+    const bottom = isBottom(s, l), err = s.err && s.err.id === l.id ? s.err : null, canEdit = ed && !l.retired;
+    let html = '';
+    if (canEdit) {
+        html += `<div class="c-edit__fields">
+            <label class="m-field"><span class="m-label">Number</span><input class="m-input" data-field="n" data-id="${l.id}" value="${l.n}" ${err ? 'aria-invalid="true"' : ''}/></label>
+            <label class="m-field"><span class="m-label">Name</span><input class="m-input" data-field="name" data-id="${l.id}" value="${esc(l.name)}"/></label>
+            ${bottom ? `<label class="m-field"><span class="m-label">FY${s.year} budget</span><span class="money-in"><span>$</span><input data-field="amt" data-id="${l.id}" value="${fmtN(amt(s, l))}" inputmode="numeric"/></span></label>`
+                     : `<div class="m-field"><span class="m-label">FY${s.year} budget</span><div class="b-computed"><b>${fmt(amt(s, l))}</b> · sum of ${countBottoms(s, l)} lines</div></div>`}
+        </div>${err ? `<span class="bud-err">${esc(err.msg)}</span>` : ''}`;
+    }
+    if (s.split && s.split.id === l.id) html += splitEditor(s, l);
+    else {
+        const q = quarters(s, l), own = hasOwnSplit(s, l);
+        html += `<div class="m-field"><span class="m-label">Quarters · ${own ? 'own split' : bottom ? 'even, year ÷ 4' : 'sum of the lines under it'}</span><div class="b-qread">${q.map((v, i) => `<div><span>${qLabel(s, i)}</span><b>${fmt(v)}</b></div>`).join('')}</div></div>`;
+    }
+    const acts = (ed || (editor(s) && l.retired && !pastYear(s))) ? lineActions(s, l) : [];
+    if (acts.length && !(s.split && s.split.id === l.id)) html += `<div class="c-edit__acts">${acts.map(a => `<button type="button" class="m-btn ${a.act === 'delete' ? 'm-btn--danger-outline' : 'm-btn--secondary'} m-btn--sm" data-act="${a.act}" data-id="${l.id}">${icon(a.ic)}${a.label}</button>`).join('')}<span class="bud-sp"></span><button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="sel-close">Done</button></div>`;
+    return html;
+}
+
+/* ======================= wiring ======================= */
+const RENDER = { a: renderA, b: renderB, c: renderC };
+const STORES = { a: makeStore(), b: makeStore(), c: makeStore() };
+STORES.b.sel = STORES.b.lines.find(l => l.n === 3530).id;
+STORES.c.sel = STORES.c.lines.find(l => l.n === 3530).id;
+
+function renderBar(v) {
+    const s = STORES[v];
+    const b = (grp, val, label) => `<button type="button" data-p="${grp}" data-v="${val}" aria-pressed="${(grp === 'state' ? s.state : s.role) === val}">${label}</button>`;
+    document.querySelector(`[data-pbar="${v}"]`).innerHTML =
+        `<span class="pbar__grp"><span>State</span>${b('state', 'empty', 'Empty')}${b('state', 'one', 'One line')}${b('state', 'many', 'Many')}${b('state', 'error', "Couldn't load")}</span>
+         <span class="pbar__grp"><span>Who</span>${b('role', 'editor', 'Treasurer')}${b('role', 'elder', 'Elder (view only)')}</span>`;
+}
+function draw(v) {
+    renderBar(v);
+    const root = document.getElementById('v-' + v);
+    const focusKey = document.activeElement && root.contains(document.activeElement) ? document.activeElement.dataset.field + ':' + document.activeElement.dataset.id : null;
+    root.innerHTML = RENDER[v](STORES[v]);
+    if (focusKey) { const [f, id] = focusKey.split(':'); const el = root.querySelector(`[data-field="${f}"][data-id="${id}"]`); if (el) el.focus(); }
+}
+function openSplit(s, l) { s.split = { id: l.id, draft: quarters(s, l) }; }
+
+document.addEventListener('click', e => {
+    const pb = e.target.closest('.pbar button');
+    if (pb) {
+        const v = pb.closest('.pbar').dataset.pbar, s = STORES[v];
+        if (pb.dataset.p === 'state') setScenario(s, pb.dataset.v); else { s.role = pb.dataset.v; s.split = null; s.tray = null; }
+        return draw(v);
+    }
+    const el = e.target.closest('[data-act]'); if (!el) return;
+    const variant = el.closest('.variant'); if (!variant) return;
+    const v = variant.id.slice(2), s = STORES[v], id = +el.dataset.id, l = id ? byId(s, id) : null;
+    const act = el.dataset.act;
+    if (act === 'sel' && e.target.closest('.b-twist')) return;
+    s.flash = act === 'year' || act === 'start-next' ? s.flash : null;
+    switch (act) {
+        case 'year': s.year = +el.dataset.y; s.split = null; s.sel = v === 'a' ? null : s.sel; if (s.year !== latest(s)) s.flash = null; break;
+        case 'start-next': startNext(s); break;
+        case 'toggle': s.collapsed.has(id) ? s.collapsed.delete(id) : s.collapsed.add(id); break;
+        case 'sel': s.sel = s.sel === id && v === 'c' ? null : id; if (s.split && s.split.id !== id) s.split = null; s.err = null; break;
+        case 'sel-close': s.sel = null; s.split = null; break;
+        case 'tray': s.tray = s.tray === id ? null : id; break;
+        case 'add-child': { const n = addChild(s, id); s.sel = n.id; s.tray = null; s.split = null; break; }
+        case 'add-in': { const n = addInSection(s, el.dataset.sec); s.sel = n.id; break; }
+        case 'add-first': setScenario(s, 'one'); s.sel = s.lines[0].id; break;
+        case 'retire': l.retired = true; s.tray = null; if (s.split && s.split.id === id) s.split = null; break;
+        case 'restore': l.retired = false; break;
+        case 'delete': s.lines = s.lines.filter(x => x.id !== id); s.sel = null; s.tray = null; break;
+        case 'split': s.tray = null; openSplit(s, l); if (v !== 'a') s.sel = id; break;
+        case 'split-save': { const sum = s.split.draft.reduce((a, b) => a + b, 0); if (sum !== amt(s, l)) return; l.q[s.year] = s.split.draft.slice(); s.split = null; break; }
+        case 'split-even': delete l.q[s.year]; s.split = null; break;
+        case 'split-cancel': s.split = null; break;
+        case 'retry': setScenario(s, 'many'); break;
+    }
+    draw(v);
+});
+document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); }
+    if (e.key === 'Enter' && e.target.matches('input[data-field]')) e.target.blur();
+});
+document.addEventListener('input', e => {
+    const f = e.target.dataset.field; if (!f || !/^q\d$/.test(f)) return;
+    const v = e.target.closest('.variant').id.slice(2), s = STORES[v], l = byId(s, +e.target.dataset.id);
+    s.split.draft[+f[1]] = parseInt(e.target.value.replace(/[^\d]/g, ''), 10) || 0;
+    const box = e.target.closest('.split'), year = amt(s, l), sum = s.split.draft.reduce((a, b) => a + b, 0), ok = sum === year;
+    box.classList.toggle('split--bad', !ok);
+    const st = box.querySelector('[data-split-status]');
+    st.className = 'split__status ' + (ok ? 'split__status--ok' : 'split__status--bad'); st.innerHTML = splitStatus(year, sum);
+    box.querySelector('[data-act="split-save"]').disabled = !ok;
+});
+document.addEventListener('change', e => {
+    const f = e.target.dataset.field; if (!f || /^q\d$/.test(f)) return;
+    const variant = e.target.closest('.variant'); if (!variant) return;
+    const v = variant.id.slice(2), s = STORES[v], l = e.target.dataset.id ? byId(s, +e.target.dataset.id) : null;
+    if (f === 'showRetired') s.showRetired = e.target.checked;
+    if (f === 'month') s.month = +e.target.value;
+    if (f === 'name') l.name = e.target.value.trim() || l.name;
+    if (f === 'n') renumber(s, l, e.target.value);
+    if (f === 'amt') setAmount(s, l, e.target.value);
+    draw(v);
+});
+['a', 'b', 'c'].forEach(draw);
+</script>
+</body>
+</html>

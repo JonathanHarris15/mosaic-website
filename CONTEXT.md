@@ -1381,11 +1381,11 @@ Sums by [[Budget line]] and [[Fund]] computed from the [[Ledger]] when asked, ne
 _Avoid_: live report, dashboard
 
 **Budget line**:
-One of the treasurer's numbered codes: 1000–4000 are spending (1000 Staff, 2110 Funeral Home Lease…), 5000 is the savings target, 6000s are revenue (6100 Membership Giving, 6210 Harvest Church, 6230 Parents of Members, 6500 Registration Fees). Lines form a tree; a parent is the sum of its children and only a bottom line takes money or a budget. Mosaic Manager holds the master list; QuickBooks accounts are matched to it **by number**. A line money has touched is **retired**, never deleted.
+One of the treasurer's numbered codes: 1000–4000 are spending (1000 Staff, 2110 Funeral Home Lease…), 5000 is the savings target, 6000s are revenue (6100 Membership Giving, 6210 Harvest Church, 6230 Parents of Members, 6500 Registration Fees). Each line is one of three **kinds**, spending, savings target or revenue, set by its number's range (5000s are all savings target), and a line is the same kind as the line it sits under. Lines form a tree; a parent is the sum of its children and only a bottom line takes money or a budget, so a line holding a budget can't take lines under it. Mosaic Manager holds the master list; QuickBooks accounts are matched to it **by number**. A line money or a budget has touched is **retired**, never deleted: it leaves the pickers but stays in past years. Only a line nothing ever touched (a typo) can be deleted.
 _Avoid_: account code, account, category, bucket
 
 **Budget**:
-The amount planned for each bottom [[Budget line]] for one financial year. The year starts in the month set in finance settings (January unless changed). A quarter's budget is a quarter of the year's, unless that line has its own four quarter amounts for spending that comes unevenly. A new year starts as a copy of the last.
+The amount planned for each bottom [[Budget line]] for one **financial year**. The year starts in the month set in finance settings (January unless changed), and that month is settled once the first budget year exists. A financial year is named by the calendar year it ends in: with a July start, FY2027 runs July 2026 to June 2027. A quarter's budget is a quarter of the year's, unless that line has its own four quarter amounts for spending that comes unevenly. A month's budget is a third of its quarter's; spare cents go to the earliest parts, so the parts always add back up. The **budget balance** is revenue less spending and the savings target. These are planned amounts, not [[Live totals]]. A new year starts as a copy of the last.
 _Avoid_: forecast (that is the projection, which is advice and never fills in a budget)
 
 **Fund**:

@@ -1,9 +1,11 @@
 // Finance page tabs — which of the five an account gets (MOS-23, ADR 0087).
 //
-// Ledger, Budget, Givers and Statements show names and amounts, so they need
-// finance.full, the same key the rules ask for. Reports is open to any
-// finance key: an elder sees live totals there, a member the published
-// report, and which one is decided by a Cloud Function, never by this list.
+// Ledger, Givers and Statements show names and amounts, so they need
+// finance.full, the same key the rules ask for. Budget shows lines and sums,
+// never a name: finance.full edits it, finance.reports reads it through the
+// financeTotals function (MOS-24). Reports is open to any finance key: an
+// elder sees live totals there, a member the published report, and which one
+// is decided by a Cloud Function, never by this list.
 //
 // Loaded as a classic <script> (window.FinanceTabs) and exported for Node.
 
@@ -14,12 +16,12 @@
         ? require('./access-core.js')
         : (/** @type {any} */ (global).AccessCore || null);
 
-    /** @typedef {{ id: string, label: string, symbol: string, needs: 'full'|'any' }} FinanceTab */
+    /** @typedef {{ id: string, label: string, symbol: string, needs: 'full'|'reports'|'any' }} FinanceTab */
 
     /** @type {readonly FinanceTab[]} */
     const TABS = Object.freeze([
         {id: 'ledger', label: 'Ledger', symbol: 'receipt_long', needs: 'full'},
-        {id: 'budget', label: 'Budget', symbol: 'account_tree', needs: 'full'},
+        {id: 'budget', label: 'Budget', symbol: 'account_tree', needs: 'reports'},
         {id: 'givers', label: 'Givers', symbol: 'volunteer_activism', needs: 'full'},
         {id: 'statements', label: 'Statements', symbol: 'description', needs: 'full'},
         {id: 'reports', label: 'Reports', symbol: 'monitoring', needs: 'any'},
@@ -32,7 +34,9 @@
     function tabsFor(account) {
         if (!Access || !Access.canSeeFinance(account)) return [];
         const full = Access.financeFull(account);
-        return TABS.filter((tab) => tab.needs === 'any' || full);
+        const reports = full || Access.financeReports(account);
+        return TABS.filter((tab) => tab.needs === 'any' || full
+            || (tab.needs === 'reports' && reports));
     }
 
     /**
