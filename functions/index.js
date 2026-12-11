@@ -4636,3 +4636,25 @@ exports.quickbooksWriteBack = onDocumentUpdated(
           before || null, after || null);
     },
 );
+
+// MOS-26, ADR 0087. Givers: save, merge, move a gift. Each decides a gift's
+// line from Membership Changes, which only the server may read for a
+// treasurer who is not an elder.
+const {financeGiver: financeGiverCore} = require("./finance-givers");
+
+exports.financeGiver = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await financeGiverCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        const e = /** @type {*} */ (err);
+        if (e && ["unauthenticated", "permission-denied", "invalid-argument",
+          "not-found", "failed-precondition"].includes(e.code)) {
+          throw new HttpsError(e.code, e.message);
+        }
+        throw err;
+      }
+    },
+);

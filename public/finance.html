@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="mosaic.css" />
     <link rel="stylesheet" href="fonts.css" />
     <link rel="stylesheet" href="finance-budget.css" />
+    <link rel="stylesheet" href="finance-givers.css" />
     <link rel="stylesheet" href="finance-settings.css" />
 
     <script src="mobile-shell.js"></script>
@@ -62,12 +63,17 @@
                          x-show="tab === 'budget'">
                     <div id="finance-budget-panel"></div>
                 </section>
+                <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-givers"
+                         x-show="tab === 'givers'">
+                    <div id="finance-givers-panel"></div>
+                </section>
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-settings"
                          x-show="tab === 'settings'">
                     <div id="finance-settings-panel"></div>
                 </section>
                 <section class="m-section mt-gutter" role="tabpanel"
-                         :aria-labelledby="'finance-tab-' + tab" x-show="tab !== 'budget' && tab !== 'settings'">
+                         :aria-labelledby="'finance-tab-' + tab"
+                         x-show="tab !== 'budget' && tab !== 'givers' && tab !== 'settings'">
                     <div class="m-empty">
                         <span class="material-symbols-outlined" x-text="current.symbol"></span>
                         <p x-text="current.line"></p>
@@ -102,6 +108,9 @@
     <script src="budget-core.js"></script>
     <script src="budget-store.js"></script>
     <script src="finance-budget.js"></script>
+    <script src="giver-core.js"></script>
+    <script src="giver-store.js"></script>
+    <script src="finance-givers.js"></script>
     <script src="quickbooks-core.js"></script>
     <script src="finance-settings.js"></script>
     <script src="finance.js"></script>
