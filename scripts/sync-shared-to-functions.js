@@ -100,6 +100,9 @@ const MODULES = [
     // year and quarter rules as the Budget tab, so an elder's numbers and the
     // treasurer's cannot differ.
     'budget-core.js',
+    // MOS-26. The giver callable decides a gift's line, finds a giver and
+    // plans a merge with the same rules the Givers tab shows.
+    'giver-core.js',
     // MS-278. The MCP writes on a Shepherding Profile — a note, a status, a
     // tag, a document — and the rule from MS-262 holds: every tool delegates,
     // and it delegates to THE SAME code the page calls. These four carry the
