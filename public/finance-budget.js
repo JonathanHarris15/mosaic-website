@@ -13,6 +13,10 @@
 // Every rule (what adds up, what may be saved, retire or delete, the year's
 // dates) is BudgetCore's; this file only draws and dispatches.
 //
+// The projection (MOS-37): last year's actual and this year's projected full
+// year, greyed beside each line's budget, from financeTotals for both
+// audiences. Advice only: nothing here ever puts a projection into a budget.
+//
 // Usage: FinanceBudgetTab.mount(element, { db, functions, canEdit }).
 
 (function (global) {
@@ -20,6 +24,7 @@
 
     const Core = /** @type {*} */ (global).BudgetCore;
     const Store = /** @type {*} */ (global).BudgetStore;
+    const Projection = /** @type {*} */ (global).ProjectionCore;
 
     // BudgetCore's shapes, restated (its typedefs live in its own scope).
     /** @typedef {{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}} BudgetLine */
@@ -29,6 +34,8 @@
     /** @typedef {{kind: string, title: string}} Section */
     /** @typedef {{parentId: ?string, kind: ?string}} Adding */
     /** @typedef {{id: string, draft: Array<?number>}} Split */
+    /** @typedef {{thisYear: number, lastYearActual: ?number, projectedFullYear: ?number, method: ?string, basis: *}} LineProjection */
+    /** @typedef {{thisYear: number, lastYear: number, historyStart: ?string, lines: Record<string, LineProjection>}} Projections */
 
     const SECTIONS = Core.KINDS.map((/** @type {string} */ kind) => ({ kind, title: Core.KIND_LABELS[kind] }));
     const sectionTitle = (/** @type {?string} */ kind) => (kind && Core.KIND_LABELS[kind]) || '';
@@ -93,7 +100,8 @@
     /**
      * @typedef {{loading: boolean, error: ?Error, data: BudgetData, year: ?number,
      *   sel: ?string, adding: ?Adding, split: ?Split, collapsed: Set<string>,
-     *   showRetired: boolean, notice: ?{text: string, bad?: boolean}, fieldError: ?string}} TabState
+     *   showRetired: boolean, notice: ?{text: string, bad?: boolean}, fieldError: ?string,
+     *   proj: ?Projections}} TabState
      */
 
     /**
@@ -107,7 +115,7 @@
             // data is set by load() before draw() reads it (draw shows the spinner until then).
             loading: true, error: null, data: /** @type {*} */ (null), year: null,
             sel: null, adding: null, split: null, collapsed: new Set(),
-            showRetired: false, notice: null, fieldError: null,
+            showRetired: false, notice: null, fieldError: null, proj: null,
         };
 
         /** @param {?number} year */
@@ -115,12 +123,21 @@
             s.loading = true;
             draw();
             try {
+                const call = opts.functions && opts.functions.httpsCallable('financeTotals');
                 if (canEdit) {
-                    s.data = await Store.loadAll(opts.db);
+                    // The treasurer reads the books directly; the projection
+                    // still comes from the server, and the tab works without it.
+                    const [data, totals] = await Promise.all([
+                        Store.loadAll(opts.db),
+                        call ? call({}).catch((/** @type {*} */ err) => { console.warn(err); return null; }) : null,
+                    ]);
+                    s.data = data;
+                    s.proj = totals ? totals.data.projections || null : null;
+                    if (!totals) console.warn('Budget projection unavailable: financeTotals failed.');
                 } else {
-                    const call = opts.functions.httpsCallable('financeTotals');
                     const res = await call(year != null ? { year } : {});
                     s.data = fromTotals(res.data);
+                    s.proj = res.data.projections || null;
                 }
                 const asked = year != null ? year : s.data.loadedYear;
                 s.year = Core.openingYear(yearsOf(), today(), s.data.startMonth, asked);
@@ -218,6 +235,7 @@
             const quarterSums = [1, 2, 3, 4].map((quarter) => Core.rollupFor(s.data.lines, b, { quarter }));
             const total = Core.budgetTotals(s.data.lines, sums)[sec.kind];
             const rows = visibleRows(sec.kind);
+            const proj = showProjections();
             let inner = rows.map((node) => {
                 const l = node.line;
                 const bottom = !node.children.length;
@@ -232,12 +250,55 @@
                     ${twist}<span class="budget-num">${l.number}</span>
                     <span class="m-row__main"><span class="m-row__title">${esc(l.name)}</span>${l.retired ? '<span class="m-row__sub">Retired</span>' : ''}</span>
                     <span class="budget-qbars${own ? ' budget-qbars--own' : ''}" aria-hidden="true" title="${qs.map((v, i) => `Q${i + 1} ${Core.formatMoney(v)}`).join(' · ')}">${qs.map((v) => `<span style="height:${Math.max(2, Math.round((v / max) * 22))}px"></span>`).join('')}</span>
-                    <span class="budget-amt">${money(sums[l.id] || 0)}</span></div>`;
+                    ${proj ? projCells(l.id) : ''}<span class="budget-amt">${money(sums[l.id] || 0)}</span></div>`;
             }).join('');
+            if (rows.length && proj) inner = colHead() + inner;
             if (!rows.length) inner = `<div class="budget-none">No ${sec.title.toLowerCase()} lines yet.</div>`;
             if (canEdit) inner += `<button type="button" class="budget-add" data-act="add" data-parent="" data-kind="${sec.kind}">${icon('add')}Add a line to ${sec.title}</button>`;
             return `<section class="m-section"><div class="budget-sechead"><h2 class="m-section__title">${sec.title}</h2>
                 <span class="budget-sectotal">${money(total)}</span></div><div class="m-card-list">${inner}</div></section>`;
+        }
+
+        // ── The projection (MOS-37) ─────────────────────────────────────────
+
+        // In the list only while planning or living the year: beside a past
+        // year's budget, this year's pace would read as that year's result.
+        const showProjections = () => !!s.proj && s.year != null && s.year >= s.proj.thisYear;
+        const dollars = (/** @type {number} */ cents) => Core.formatMoney(Math.round(cents / 100) * 100);
+        /** @param {?number} cents */
+        const projMoney = (cents) => (cents == null ? '<span class="budget-proj__none">—</span>' : esc(dollars(cents)));
+
+        function colHead() {
+            const p = /** @type {Projections} */ (s.proj);
+            return `<div class="budget-colhead" aria-hidden="true"><span class="budget-colhead__fill"></span>
+                <span class="budget-proj">FY${p.lastYear} actual</span><span class="budget-proj">FY${p.thisYear} projected</span>
+                <span class="budget-colhead__amt">FY${s.year} budget</span></div>`;
+        }
+
+        /** @param {string} id */
+        function projCells(id) {
+            const p = /** @type {Projections} */ (s.proj).lines[id];
+            if (!p) return '<span class="budget-proj"></span><span class="budget-proj"></span>';
+            const hover = esc(Projection.basisWords(p));
+            return `<span class="budget-proj" title="FY${p.thisYear - 1} actual">${projMoney(p.lastYearActual)}</span>
+                <span class="budget-proj" title="${hover}">${projMoney(p.projectedFullYear)}</span>`;
+        }
+
+        /** @param {BudgetLine} l */
+        function guide(l) {
+            const all = /** @type {Projections} */ (s.proj);
+            const p = all.lines[l.id];
+            if (!p) return '';
+            const actual = p.lastYearActual == null
+                ? `<span class="budget-guide__none">${all.historyStart ? `History starts ${shortDate(all.historyStart)}` : 'No history yet'}</span>`
+                : esc(dollars(p.lastYearActual));
+            return `<div class="budget-guide">
+                <div class="budget-guide__head">${icon('insights')}To help you decide<span>Advice only. It never fills in a budget.</span></div>
+                <div class="budget-guide__nums">
+                    <div><span>FY${all.lastYear} actual</span><b>${actual}</b></div>
+                    <div><span>FY${all.thisYear} projected</span><b>${p.projectedFullYear == null ? '<span class="budget-guide__none">—</span>' : esc(dollars(p.projectedFullYear))}</b>
+                        ${p.method ? `<small>${Projection.METHOD_LABELS[p.method]}</small>` : ''}</div></div>
+                <p class="budget-hint">${esc(Projection.basisWords(p))}</p></div>`;
         }
 
         const yearTotals = () => Core.budgetTotals(s.data.lines, budget().amounts || {});
@@ -313,6 +374,7 @@
             } else {
                 html += `<div class="budget-computed">FY${s.year} budget <b>${Core.formatMoney(sums[l.id] || 0)}</b></div>`;
             }
+            if (showProjections()) html += guide(l);
             if (s.year != null) html += s.split && s.split.id === l.id ? splitEditor(l) : quarters(l, bottom);
             if (canEdit) html += actions(l, bottom);
             return html;

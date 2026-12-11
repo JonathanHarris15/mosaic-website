@@ -117,6 +117,10 @@ const MODULES = [
     // MOS-32. The spending categorizer: history, Jev, the dollar limit; the
     // sync files with it and Finance settings checks its settings with it.
     'categorize-core.js',
+    // MOS-37. Last year's actual and this year's projected full year: the
+    // totals door computes them and the Budget tab words the hover with the
+    // same module. It requires budget-core.js beside it, which is here too.
+    'projection-core.js',
     // MS-278. The MCP writes on a Shepherding Profile — a note, a status, a
     // tag, a document — and the rule from MS-262 holds: every tool delegates,
     // and it delegates to THE SAME code the page calls. These four carry the
