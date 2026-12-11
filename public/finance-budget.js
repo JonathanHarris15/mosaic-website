@@ -153,8 +153,8 @@
                 root.innerHTML = notice + emptyState();
                 return;
             }
-            root.innerHTML = notice + yearBar() + `<div class="budget-layout">
-                <div class="budget-list">${SECTIONS.map(section).join('')}</div>
+            root.innerHTML = notice + yearBar() + overview() + `<div class="budget-layout">
+                <div class="budget-list">${SECTIONS.map(section).join('')}${closingBalance()}</div>
                 <aside class="budget-side" aria-label="Line details">${side()}</aside></div>`;
         }
 
@@ -240,18 +240,43 @@
                 <span class="budget-sectotal">${money(total)}</span></div><div class="m-card-list">${inner}</div></section>`;
         }
 
+        const yearTotals = () => Core.budgetTotals(s.data.lines, budget().amounts || {});
+        const GRAPH = ['--graph-1', '--graph-2', '--graph-3', '--graph-4', '--graph-5', '--graph-6'];
+
+        // The year at a glance (from the prototype's layout C): three totals,
+        // then where spending goes, one coloured part per top spending line.
+        function overview() {
+            const t = yearTotals();
+            const cards = `<div class="budget-totals">
+                <div class="budget-total"><span>Revenue</span><b>${money(t.revenue)}</b></div>
+                <div class="budget-total"><span>Spending</span><b>${money(t.spending)}</b>${t.savings ? `<small>plus ${Core.formatMoney(t.savings)} savings target</small>` : ''}</div>
+                <div class="budget-total budget-total--bal"><span>Budget balance</span><b>${money(t.balance)}</b><small>Revenue less spending${t.savings ? ' and savings' : ''}</small></div></div>`;
+            const sums = Core.rollupFor(s.data.lines, budget());
+            /** @type {BudgetLine[]} */
+            const tops = /** @type {TreeNode[]} */ (Core.buildTree(s.data.lines).roots)
+                .map((n) => n.line)
+                .filter((l) => l.kind === 'spending' && !l.retired && (sums[l.id] || 0) > 0);
+            if (tops.length < 2 || !t.spending) return cards;
+            const pct = (/** @type {BudgetLine} */ l) => ((sums[l.id] || 0) / t.spending) * 100;
+            const colour = (/** @type {number} */ i) => `var(${GRAPH[i % GRAPH.length]})`;
+            return cards + `<div class="budget-mix">
+                <div class="budget-mix__title">Where FY${s.year} spending goes</div>
+                <div class="budget-mixbar" role="img" aria-label="${esc(tops.map((l) => `${l.name} ${Math.round(pct(l))}%`).join(', '))}">${tops.map((l, i) => `<span style="width:${pct(l)}%;background:${colour(i)}"></span>`).join('')}</div>
+                <div class="budget-legend">${tops.map((l, i) => `<span><i style="background:${colour(i)}"></i>${l.number} ${esc(l.name)}<b>${Math.round(pct(l))}%</b></span>`).join('')}</div></div>`;
+        }
+
+        function closingBalance() {
+            const t = yearTotals();
+            return `<div class="budget-closing"><h2>Budget balance<small>Revenue less spending and the savings target</small></h2>${money(t.balance)}</div>`;
+        }
+
         function side() {
             if (s.adding) return `<div class="m-card budget-panel">${addForm()}</div>`;
             const line = s.sel && lineById(s.sel);
             if (line) return `<div class="m-card budget-panel">${panel(line)}</div>`;
-            const t = Core.budgetTotals(s.data.lines, Core.rollupFor(s.data.lines, budget()));
-            return `<div class="m-card"><div class="budget-sum">
-                    <div class="budget-sumrow"><span>Spending</span>${money(t.spending)}</div>
-                    <div class="budget-sumrow"><span>Savings target</span>${money(t.savings)}</div>
-                    <div class="budget-sumrow"><span>Revenue</span>${money(t.revenue)}</div>
-                    <div class="budget-sumrow budget-sumrow--bal"><span>Budget balance</span>${money(t.balance)}</div>
-                    <p class="budget-hint">Revenue less spending and the savings target.</p></div></div>
-                ${canEdit ? `<div class="m-card">${settings()}</div><p class="budget-hint">Pick a line to change it.</p>` : '<p class="budget-hint">View only. Pick a line to see its quarters.</p>'}`;
+            return canEdit
+                ? `<div class="m-card">${settings()}</div><p class="budget-hint">Pick a line to change it.</p>`
+                : '<p class="budget-hint">View only. Pick a line to see its quarters.</p>';
         }
 
         /** @param {number} q */
