@@ -1388,6 +1388,13 @@ _Avoid_: account code, account, category, bucket
 The amount planned for each bottom [[Budget line]] for one **financial year**. The year starts in the month set in finance settings (January unless changed), and that month is settled once the first budget year exists. A financial year is named by the calendar year it ends in: with a July start, FY2027 runs July 2026 to June 2027. A quarter's budget is a quarter of the year's, unless that line has its own four quarter amounts for spending that comes unevenly. A month's budget is a third of its quarter's; spare cents go to the earliest parts, so the parts always add back up. The **budget balance** is revenue less spending and the savings target. These are planned amounts, not [[Live totals]]. A new year starts as a copy of the last.
 _Avoid_: forecast (that is the projection, which is advice and never fills in a budget)
 
+**Projection**:
+Beside each [[Budget line]] on the Budget tab, for holders of `finance.full` and `finance.reports`: **last year's actual** and **this year's projected full year**. **Straight-line** (at the same pace as so far) until the line has a full year of history behind it with money on it; then **seasonal** (this year so far, measured against how much of last year had happened by the same date). History counts as a full year when it starts in that year's first month or earlier. A line with no money this year and no full year behind it has no projection. Reads the [[Ledger]] and [[Imported history]]. Parents show the sum of their children. Advice only: it never fills in a [[Budget]].
+_Avoid_: forecast, estimate, suggested budget
+
+**Imported history**:
+Money from before Mosaic Manager kept the books, brought in once by a developer script (MOS-38): past Planning Center gifts, kept as [[Ledger]] rows marked imported, and past QuickBooks spending, kept apart from the Ledger. [[Projection]]s and My giving read it; no report, total, statement or deposit match counts it.
+
 **Fund**:
 An envelope inside the church's one bank account: what money is *for* (Member Benevolence, Savings). Made by the finance team; nothing is hard-coded. A fund may start with a **starting balance** on a date: money already set aside, which lowers [[General]] by the same. Every [[Ledger]] row carries one, **General** by default. Money moves between funds by a [[Transfer]], never by a fake expense. A fund is **closed** only at zero, with nothing dated later to refill it and no repeating transfer on it; a closed fund keeps its history, leaves the pickers, and can be opened again. A fund reaches givers only through a [[Payment portal]].
 _Avoid_: account, bucket, designation, givable fund
@@ -1400,7 +1407,7 @@ Money moved from one [[Fund]] to another on a date, with a note. Never a [[Ledge
 _Avoid_: allocation, designation, journal entry, schedule (that word is for a [[Scheduled payment]])
 
 **Ledger**:
-Every movement of money, one row each, in date order: gifts, registrations, spending, bank deposits and adjustments. Each row has a date, a who, a [[Budget line]], a [[Fund]], where it came from (check, cash, Stripe, QuickBooks) and gross, fee and net in whole cents. **Every report, total and statement is a filter and a sum over it**; nothing keeps a running total beside it. A line's sum is gross (what was given or spent); a fund's balance moves by net (what reached the bank). A line someone picked themselves is **changed by hand**: it is never [[Re-file]]d, and a QuickBooks row's new line is sent back to QuickBooks.
+Every movement of money, one row each, in date order: gifts, registrations, spending, bank deposits and adjustments. Each row has a date, a who, a [[Budget line]], a [[Fund]], where it came from (check, cash, Stripe, QuickBooks) and gross, fee and net in whole cents. **Every report, total and statement is a filter and a sum over it**, leaving out rows marked [[Imported history]]; nothing keeps a running total beside it. A line's sum is gross (what was given or spent); a fund's balance moves by net (what reached the bank). A line someone picked themselves is **changed by hand**: it is never [[Re-file]]d, and a QuickBooks row's new line is sent back to QuickBooks.
 _Avoid_: transactions, register, journal
 
 **Giver**:

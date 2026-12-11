@@ -66,6 +66,11 @@
     const isDate = (/** @type {*} */ d) => typeof d === 'string' && DATE_RE.test(d);
     /** A Bank deposit row: the bank's own line, never revenue or a fund's money. */
     const isDeposit = (/** @type {{kind?: string}} */ r) => r.kind === 'deposit';
+    /**
+     * Whether a row counts toward a total or balance: not a deposit (its gifts
+     * already count) and not Imported history (counted by no total).
+     */
+    const counts = (/** @type {{kind?: string, imported?: boolean}} */ r) => !isDeposit(r) && r.imported !== true;
     const filled = (/** @type {*} */ s) => String(s == null ? '' : s).trim() !== '';
 
     /** @param {string} day @return {string} "Jan 10" */
@@ -209,7 +214,7 @@
         /** @type {Map<string, Row[]>} */
         const byDay = new Map();
         for (const r of rows) {
-            if (!mayChange(r)) continue;
+            if (!mayChange(r) || r.imported === true) continue;
             const day = r.receivedDate || r.date;
             if (!byDay.has(day)) byDay.set(day, []);
             /** @type {Row[]} */ (byDay.get(day)).push(r);
@@ -298,7 +303,7 @@
      * @return {Array<{fundId: string, date: string, cents: number}>}
      */
     function fundRows(rows) {
-        return rows.filter((r) => !isDeposit(r)).map((r) => ({
+        return rows.filter(counts).map((r) => ({
             fundId: r.fundId || Funds.GENERAL,
             date: r.date,
             cents: fundCents(r),
@@ -346,7 +351,7 @@
         /** @type {Record<string, number>} */
         const byFund = {};
         for (const r of rows) {
-            if (isDeposit(r) || r.date < range.start || r.date > range.end) continue;
+            if (!counts(r) || r.date < range.start || r.date > range.end) continue;
             const signed = (r.direction === 'out' ? -1 : 1) * (r.grossCents || 0);
             const fund = r.fundId || Funds.GENERAL;
             byFund[fund] = (byFund[fund] || 0) + fundCents(r);

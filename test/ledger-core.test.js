@@ -289,6 +289,14 @@ describe('actuals for the totals door', () => {
         assert.deepStrictEqual(a.funds, { general: 20000 - 4218 + 1000, 'fund-benev': 5000 });
     });
 
+    test('Imported history counts toward no actual and no fund balance', () => {
+        const old = row({ imported: true, source: 'planning_center', grossCents: 7000, date: '2027-01-05', depositId: null });
+        const a = Core.actuals([old], LINES, { start: '2027-01-01', end: '2027-12-31' });
+        assert.deepStrictEqual(a, { lines: {}, funds: {} });
+        assert.deepStrictEqual(Core.fundRows([old]), []);
+        assert.strictEqual(Core.undeposited([row({ imported: true, depositId: null })]).count, 0);
+    });
+
     test('a gift with a fee: its line counts the full gift, its fund what reached the bank', () => {
         const a = Core.actuals([row({ source: 'stripe', lineId: 'l6100', grossCents: 10000, feeCents: 320, netCents: 9680, date: '2027-01-10' })],
             LINES, { start: '2027-01-01', end: '2027-12-31' });

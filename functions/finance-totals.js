@@ -5,15 +5,16 @@
  * elder or pastoral assistant holding `finance.reports` sees budget lines and
  * their sums through this callable instead: the tree and the numbers, never a
  * giver's name. The reply carries the Budget (`budgetTotals`, the planned
- * amounts), each Fund's balance today (`fundBalances`, MOS-25), and what
- * the Ledger shows so far (MOS-27): each line's `actual` for the year and
- * each fund's money in less money out under `actuals`, so none of them
- * share a name.
+ * amounts), each Fund's balance today (`fundBalances`, MOS-25), the
+ * budget projection (`projections`, MOS-37: last year's actual and this
+ * year's projected full year per line, advice only), and what the Ledger
+ * shows so far (MOS-27): each line's `actual` for the year and each fund's
+ * money in less money out under `actuals`, so none of them share a name.
  *
- * The whole Ledger is read per call. A church's Ledger is a few thousand
- * rows a year and this door is opened by hand, so that is cheap for now; a
- * kept running total would be a second truth beside the Ledger
- * (CONTEXT.md, Ledger).
+ * The whole Ledger is read per call for actuals and balances. A church's
+ * Ledger is a few thousand rows a year and this door is opened by hand, so
+ * that is cheap for now; a kept running total would be a second truth beside
+ * the Ledger (CONTEXT.md, Ledger).
  *
  * Every grouping into years and quarters comes from BudgetCore, the same code
  * the Budget tab runs, so the elder's numbers and the treasurer's can't differ.
@@ -26,6 +27,11 @@ const Access = require("./shared/access-core.js");
 const Budget = require("./shared/budget-core.js");
 const Funds = require("./shared/funds-core.js");
 const Ledger = require("./shared/ledger-core.js");
+const Projection = require("./shared/projection-core.js");
+
+// Imported QuickBooks spending (MOS-38): past charges, Ledger-row shaped, kept
+// out of the Ledger so no report counts them. Projections read them.
+const IMPORTED_SPENDING = "finance_import_spending";
 
 /**
  * @typedef {{id: string, number: number, name: string, parentId: ?string,
@@ -45,7 +51,13 @@ const Ledger = require("./shared/ledger-core.js");
  *   budgetTotals: {spending: number, savings: number, revenue: number,
  *   balance: number}, fundBalances: FundBalances,
  *   actuals: ?{range: {start: string, end: string},
- *   funds: Record<string, number>}}} FinanceTotalsReply
+ *   funds: Record<string, number>},
+ *   projections: Projections}} FinanceTotalsReply
+ */
+
+/**
+ * @typedef {{thisYear: number, lastYear: number, historyStart: ?string,
+ *   lines: Record<string, *>}} Projections
  */
 
 /**
@@ -136,6 +148,8 @@ async function financeTotals(db, authCtx, data, today) {
     {lines: {}, funds: {}};
   const actualSums = Budget.rollup(lines, actual.lines);
 
+  const projections = await projectionsFor(db, lines, startMonth, day);
+
   return {
     startMonth,
     years,
@@ -151,7 +165,40 @@ async function financeTotals(db, authCtx, data, today) {
     budgetTotals,
     fundBalances: fundBalances(fundsSnap, transfersSnap, bankSnap, rows, day),
     actuals: range ? {range, funds: actual.funds} : null,
+    projections,
   };
+}
+
+/**
+ * Last year's actual and this year's projected full year for every line,
+ * from the Ledger and imported spending. Only rows from last year's first day
+ * on are read; the earliest row of each tells whether a full year lies
+ * behind them. Names never leave: the core keeps dates and cents only.
+ * @param {*} db Firestore
+ * @param {Array<*>} lines the Budget lines
+ * @param {number} startMonth
+ * @param {string} day YYYY-MM-DD, today
+ * @return {Promise<Projections>}
+ */
+async function projectionsFor(db, lines, startMonth, day) {
+  const thisYear = Budget.periodOf(day, startMonth).year;
+  const from = Budget.fyRange(thisYear - 1, startMonth).start;
+  const recent = (/** @type {string} */ name) =>
+    db.collection(name).where("date", ">=", from).get();
+  const first = (/** @type {string} */ name) =>
+    db.collection(name).orderBy("date").limit(1).get();
+  const [ledgerSnap, importSnap, firstLedger, firstImport] = await Promise.all([
+    recent("finance_ledger"), recent(IMPORTED_SPENDING),
+    first("finance_ledger"), first(IMPORTED_SPENDING),
+  ]);
+  const rows = (/** @type {*} */ snap) =>
+    snap.docs.map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()));
+  const earliest = rows(firstLedger).concat(rows(firstImport))
+      .map((/** @type {*} */ r) => String(r.date || ""))
+      .filter(Boolean)
+      .sort()[0] || null;
+  return Projection.projectAll(lines, rows(ledgerSnap), rows(importSnap),
+      {today: day, startMonth, historyStart: earliest});
 }
 
 /**
