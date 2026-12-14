@@ -41,6 +41,8 @@ const crypto = require("crypto");
 const Access = require("./shared/access-core.js");
 const Budget = require("./shared/budget-core.js");
 const Q = require("./shared/quickbooks-core.js");
+const Funds = require("./shared/funds-core.js");
+const {matchScheduled} = require("./scheduled-match.js");
 const {CHURCH_TIMEZONE} = require("./notification-core");
 const {
   authorizeUrl, exchangeCode, refresh, revoke, api,
@@ -460,7 +462,18 @@ async function sync(deps, opts) {
       },
       postedThrough: result.postedThrough,
     }, {merge: true});
-    return Object.assign({state: "connected"}, result);
+    // MOS-36: new charges may pay Scheduled payments. The rows are in
+    // already; a matching hiccup is retried by the next sync, not reported
+    // as the sync failing.
+    let scheduledPaid = null;
+    try {
+      scheduledPaid = await matchScheduled(deps.db,
+          Funds.churchToday(deps.now()));
+    } catch (err) {
+      console.error("scheduled payments: " +
+        ((/** @type {*} */ (err)).message || err));
+    }
+    return Object.assign({state: "connected", scheduledPaid}, result);
   } catch (err) {
     const after = await statusRef(deps).get();
     const now = after.exists ? after.data().state : "none";
