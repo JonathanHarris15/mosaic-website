@@ -134,15 +134,20 @@ test('the invited person may reply or refuse; the sender may only take it back',
             { offer: false, refuse: false, accept: false, withdraw: true });
     });
 
-test('facing an offer, the holder accepts or refuses and the offerer waits',
+test('facing an offer, the holder accepts or refuses; the offerer may take hers back',
     () => {
         const t = trade({ state: Core.STATES.OFFERED, offered: [COFFEE] });
 
         assert.deepEqual(rowFor(t, BOB).can,
             { offer: false, refuse: true, accept: true, withdraw: false });
         assert.deepEqual(rowFor(t, SARAH).can,
-            { offer: false, refuse: false, accept: false, withdraw: false });
+            { offer: false, refuse: false, accept: false, withdraw: true });
     });
+
+test('the offerer’s row carries what she put up, so it can be shown', () => {
+    const t = trade({ state: Core.STATES.OFFERED, offered: [COFFEE] });
+    assert.deepEqual(rowFor(t, SARAH).offered, [COFFEE]);
+});
 
 test('an uninvited offer is the offerer’s to take back', () => {
     const t = trade({

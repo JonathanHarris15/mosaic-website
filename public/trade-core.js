@@ -311,8 +311,18 @@
             // sent, the offerer pulls an offer they made. Never each other's.
             const opener = trade.origin === ORIGINS.INVITATION
                 ? trade.holderId : trade.counterpartyId;
-            if (s.actorId !== opener) return refuse(REASONS.NOT_YOURS);
-            return settledTo(from, STATES.WITHDRAWN);
+            if (s.actorId === opener) return settledTo(from, STATES.WITHDRAWN);
+
+            // ⚠ A REPLY IS YOUR WORDS TOO. Bob asked Sarah; Sarah put her
+            // Coffee up. The offer is hers to take back — but Bob's ask is
+            // not, so it goes back to waiting on her rather than ending.
+            const replied = trade.origin === ORIGINS.INVITATION &&
+                from === STATES.OFFERED && s.actorId === trade.counterpartyId;
+            if (!replied) return refuse(REASONS.NOT_YOURS);
+            return {
+                ok: true, from: from, to: STATES.INVITED, settles: false,
+                offered: [], chosen: null,
+            };
         }
 
         if (s.action === ACTIONS.OFFER) {

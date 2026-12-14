@@ -55,7 +55,13 @@
         //
         // trade-core permits both; this narrows what is OFFERED, which is the
         // right way round. A screen may show less than the rules allow.
-        const canWithdraw = personId === opener &&
+        //
+        // Somebody who replied to an ask with an offer is waiting too, and
+        // may take the offer back; the ask stays open (trade-core).
+        const replied = trade.origin === Core.ORIGINS.INVITATION &&
+            trade.state === Core.STATES.OFFERED &&
+            personId === trade.counterpartyId;
+        const canWithdraw = (personId === opener || replied) &&
             Core.waitingOn(trade) !== personId;
 
         if (trade.state === Core.STATES.INVITED) {
@@ -276,6 +282,7 @@
             // end it is yours, and from the other end it is theirs.
             placeLabel: trade.holderId === personId ? 'Your date' : 'Their date',
             can: actionsFor(trade, personId),
+            origin: trade.origin,
             offered: trade.offered || [],
             assignment: trade.assignment,
             eventName: trade.eventName,

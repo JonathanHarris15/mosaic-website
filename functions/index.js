@@ -1201,7 +1201,9 @@ async function tradeMove(request, run) {
   const {personId} = await linkedPerson.callerOf(db, request.auth.uid);
   if (!personId) {
     throw new HttpsError(
-        "permission-denied", "Only a linked account can arrange a swap.");
+        "permission-denied",
+        "Your account is not linked to your name in the directory yet. " +
+        "Ask an editor to link it, then try again.");
   }
 
   const result = await run(db, {

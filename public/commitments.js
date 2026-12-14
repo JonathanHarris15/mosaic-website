@@ -71,6 +71,18 @@
         return 'Something went wrong. Try again in a moment.';
     }
 
+    // A swap refused by the server says why in its own words (trade-writes
+    // WORDING), and those are the ones to show. The answer-a-place wording
+    // above is wrong here: "That place is not yours to answer for" told
+    // somebody taking back their own offer that it was not theirs.
+    const SAID_BY_SERVER = ['permission-denied', 'failed-precondition',
+        'aborted', 'not-found', 'invalid-argument'];
+    function swapError(e) {
+        const code = String((e && e.code) || '').replace(/^functions\//, '');
+        if (SAID_BY_SERVER.indexOf(code) !== -1 && e.message) return e.message;
+        return friendlyError(e);
+    }
+
     window.commitmentsPage = function commitmentsPage() {
         return {
             loading: true,
@@ -536,7 +548,7 @@
                     await call({ tradeId: swap.id });
                     this.trades = this.trades.filter(t => t.id !== swap.id);
                 } catch (e) {
-                    this.say(friendlyError(e));
+                    this.say(swapError(e));
                 } finally {
                     this.busy = null;
                 }
@@ -660,7 +672,7 @@
                     this.say('Asked ' + this.nameOf(person.id) + '.');
                     if (this.invitesLeft(this.asking) <= 0) this.asking = null;
                 } catch (e) {
-                    this.say(friendlyError(e));
+                    this.say(swapError(e));
                 } finally {
                     this.busy = null;
                 }
@@ -726,7 +738,7 @@
                         ? 'Done — it is yours now.'
                         : 'Offered. They will pick one.');
                 } catch (e) {
-                    this.say(friendlyError(e));
+                    this.say(swapError(e));
                 } finally {
                     this.busy = null;
                 }
@@ -748,7 +760,7 @@
                     await this.reload();
                     this.say('Swapped. Both are confirmed.');
                 } catch (e) {
-                    this.say(friendlyError(e));
+                    this.say(swapError(e));
                 } finally {
                     this.busy = null;
                 }
@@ -761,7 +773,22 @@
             },
 
             async withdrawSwap(swap) {
-                await this.move('withdrawTrade', swap, 'Taken back.');
+                // Taking back a reply leaves their ask standing (trade-core).
+                const reply = !swap.mine &&
+                    swap.origin === window.TradeCore.ORIGINS.INVITATION;
+                await this.move('withdrawTrade', swap, reply
+                    ? 'Offer taken back. Their ask is still open to you.'
+                    : 'Taken back.');
+            },
+
+            // What you put up, so an offer you are waiting on says what it
+            // was. Role names, never slugs; dates read as dates.
+            offeredLine(swap) {
+                const put = (swap && swap.offered) || [];
+                if (!put.length) return '';
+                return 'In return: ' + put.map(a =>
+                    this.roleNameFor(a.roleSlug) + ' · ' + this.longDateOf(a.date))
+                    .join(', ');
             },
 
             async move(name, swap, said) {
@@ -778,7 +805,7 @@
                     if (this.trades.length) await this.loadPeople();
                     this.say(said);
                 } catch (e) {
-                    this.say(friendlyError(e));
+                    this.say(swapError(e));
                 } finally {
                     this.busy = null;
                 }

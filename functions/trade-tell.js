@@ -61,6 +61,9 @@ function tellsFor(before, after, ctx) {
 
   /** @type {Array<Tell>} */
   let out = [];
+  // An offer taken back from a reply is the invitee's own act; telling
+  // them "Bob asked you" again would be their own news back.
+  if (to === Trade.STATES.INVITED && from === Trade.STATES.OFFERED) return [];
   if (to === Trade.STATES.INVITED) {
     out = [{personId: after.counterpartyId, kind: KIND.INVITED, state: to}];
   } else if (to === Trade.STATES.OFFERED) {
