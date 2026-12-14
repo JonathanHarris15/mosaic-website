@@ -94,13 +94,13 @@
             <aside class="lo-palette" aria-labelledby="palette-title" x-show="!problem">
                 <h2 class="m-label lo-palette__title" id="palette-title" x-text="placeHint">Add to the end</h2>
                 <div class="lo-palette__kinds" id="kind-palette">
-                    <template x-for="kind in kinds" :key="kind">
-                        <button type="button" class="lo-kind-btn" :disabled="!editing"
+                    <template x-for="kind in tiles" :key="kind">
+                        <button type="button" class="lo-kind-btn" :disabled="!editing || tileTaken(kind)"
                                 :data-kind="kind"
                                 @pointerdown="kindPointerDown($event, kind)"
                                 @click="placeKindFromTile(kind)"
                                 :aria-label="tileLabel(kind)">
-                            <span class="material-symbols-outlined lo-kind-btn__grip" x-show="editing" aria-hidden="true">drag_indicator</span>
+                            <span class="material-symbols-outlined lo-kind-btn__grip" x-show="editing && !tileTaken(kind)" aria-hidden="true">drag_indicator</span>
                             <span class="material-symbols-outlined" aria-hidden="true" x-text="kindIcon(kind)"></span>
                             <span x-text="kindLabel(kind)"></span>
                         </button>
@@ -185,12 +185,12 @@
                              @click="selectElement(el.id)">
                             <span class="material-symbols-outlined lo-row__handle" x-show="editing" title="Drag to move" aria-hidden="true">drag_indicator</span>
                             <span class="lo-row__num" x-text="index + 1"></span>
-                            <span class="material-symbols-outlined lo-row__icon" aria-hidden="true" x-text="kindIcon(el.kind)"></span>
+                            <span class="material-symbols-outlined lo-row__icon" aria-hidden="true" x-text="elementIcon(el)"></span>
                             <span class="lo-row__main">
                                 <span class="lo-row__name" x-text="displayName(el)"></span>
                                 <span class="lo-row__meta" x-show="elementMeta(el)" x-text="elementMeta(el)"></span>
                             </span>
-                            <span class="lo-row__badge" x-text="kindLabel(el.kind)"></span>
+                            <span class="lo-row__badge" x-text="elementKindLabel(el)"></span>
                             <span class="material-symbols-outlined lo-row__note" x-show="el.hasNote" title="Takes a note on the Sunday">sticky_note_2</span>
                         </div>
                     </template>
@@ -208,11 +208,11 @@
                         <div class="lo-inspector__panel">
                             <div class="lo-inspector__head">
                                 <span class="lo-inspector__glyph">
-                                    <span class="material-symbols-outlined" x-text="kindIcon(inspectorElement.kind)"></span>
+                                    <span class="material-symbols-outlined" x-text="elementIcon(inspectorElement)"></span>
                                 </span>
                                 <div class="lo-inspector__lead">
                                     <span class="m-label" id="inspector-title"
-                                          x-text="kindLabel(inspectorElement.kind) + ' · No. ' + (inspectorIndex + 1)"></span>
+                                          x-text="elementKindLabel(inspectorElement) + ' · No. ' + (inspectorIndex + 1)"></span>
                                     <span class="lo-inspector__title" x-text="displayName(inspectorElement)"></span>
                                 </div>
                                 <span class="lo-inspector__acts" x-show="editing">
@@ -238,7 +238,7 @@
                                 <span class="m-label">Name</span>
                                 <input class="m-input" type="text" maxlength="60" :value="inspectorElement.name"
                                        :placeholder="inspectorElement.kind === 'hymn' ? 'Hymn' : ''"
-                                       :disabled="!editing" :aria-label="'Name of this ' + kindLabel(inspectorElement.kind)"
+                                       :disabled="!editing" :aria-label="'Name of this ' + elementKindLabel(inspectorElement)"
                                        @change="renameElement(inspectorElement.id, $event)" @keydown.enter.prevent="$el.blur()" />
                             </label>
                             <p class="lo-hint" x-show="inspectorElement.kind === 'hymn'">Optional label for this slot. Blank shows as Hymn. The Sunday still picks the hymn from the book.</p>

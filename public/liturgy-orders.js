@@ -71,6 +71,7 @@ const KIND_ICONS = Object.freeze({
     prayer: 'volunteer_activism',
     person: 'person',
     other: 'more_horiz',
+    baptism: 'water_drop',
 });
 
 function liturgyOrdersPage() {
@@ -96,6 +97,9 @@ function liturgyOrdersPage() {
         ],
         orderName: '',
         kinds: Core.KINDS,
+        // The five kinds, then the baptism: a person event that is a list of
+        // candidates (ADR-0006). It is placed as itself, once per order.
+        tiles: Core.KINDS.concat([Core.BAPTISM_ID]),
         primitives: Core.PRIMITIVES,
         _sortable: null,
         // Service Guide Printable linked on the open order (MS-762). Names
@@ -159,8 +163,29 @@ function liturgyOrdersPage() {
             return (this.libraryPrintables || []).filter(p => p && p.template && p.id !== linked);
         },
 
-        kindLabel(kind) { return Core.KIND_LABELS[kind] || kind; },
+        /** @param {string} kind */
+        kindLabel(kind) {
+            if (kind === Core.BAPTISM_ID) return 'Baptism';
+            return Core.KIND_LABELS[kind] || kind;
+        },
+        // The baptism reads as itself, so it is not mistaken for a Person
+        // Event that happens to be named Baptism and holds one person.
+        /** @param {any} el */
+        elementKindLabel(el) {
+            if (!el) return '';
+            return this.kindLabel(el.id === Core.BAPTISM_ID ? Core.BAPTISM_ID : el.kind);
+        },
+        /** @param {any} el */
+        elementIcon(el) {
+            if (!el) return '';
+            return this.kindIcon(el.id === Core.BAPTISM_ID ? Core.BAPTISM_ID : el.kind);
+        },
+        /** @param {string} kind */
+        tileTaken(kind) {
+            return kind === Core.BAPTISM_ID && Core.orderHasBaptism(this.catalog, this.selectedOrder.id);
+        },
         tileLabel(kind) {
+            if (this.tileTaken(kind)) return 'This order already has the Baptism.';
             const where = this.inspectorIndex >= 0 ? 'after the selected element' : 'to the end';
             return 'Add ' + this.kindLabel(kind) + ' ' + where + '. Drag it to a spot in the order.';
         },
@@ -401,12 +426,14 @@ function liturgyOrdersPage() {
         // be placed again: each place is its own instance. An index from a
         // drop is where the tile landed, and it wins over the selection.
         placeKind(kind, index) {
-            if (!kind) return;
+            if (!kind || this.tileTaken(kind)) return;
             let at = index;
             if (at === undefined && this.inspectorIndex >= 0) at = this.inspectorIndex + 1;
             let made = null;
             if (!this._apply(cat => {
-                made = Core.placeKind(cat, this.selectedOrder.id, kind, at);
+                made = kind === Core.BAPTISM_ID
+                    ? Core.placeBaptism(cat, this.selectedOrder.id, at)
+                    : Core.placeKind(cat, this.selectedOrder.id, kind, at);
                 return made.catalog;
             })) return;
             if (made && made.element) this.selectedElementId = made.element.id;
@@ -440,7 +467,7 @@ function liturgyOrdersPage() {
         // The tile stays put. A pointer past a few pixels drags a copy, and
         // the gap line shows where the new instance will land.
         kindPointerDown(event, kind) {
-            if (!this.editing || !kind || event.button !== 0) return;
+            if (!this.editing || !kind || event.button !== 0 || this.tileTaken(kind)) return;
             const startX = event.clientX;
             const startY = event.clientY;
             const tile = event.currentTarget;

@@ -502,3 +502,40 @@ test('serviceGuideTarget disables when no Printable is linked or the id is unkno
     assert.equal(missing.enabled, false);
     assert.equal(missing.printableId, 'gone');
 });
+
+// A Person Event named "Baptism" is one person. The baptism — the
+// candidates list that writes `baptismDate` (ADR-0006) — is the element
+// with the id `baptism`, so the palette places that one, not a lookalike.
+test('the palette places the baptism itself, keeping its id', () => {
+    const made = Core.addOrder(Core.standardCatalog(), { name: 'Baptism week' });
+    const placed = Core.placeBaptism(made.catalog, made.order.id, 0);
+    const order = Core.orderById(placed.catalog, made.order.id);
+    assert.deepEqual(Array.from(order.elementIds), ['baptism']);
+    assert.equal(placed.element.id, 'baptism');
+    assert.equal(placed.element.kind, 'person');
+    assert.equal(/** @type {any} */ (placed.element).primitive, 'people');
+    assert.equal(placed.element.name, 'Baptism');
+});
+
+test('the baptism lands where it was dropped', () => {
+    const made = Core.addOrder(Core.standardCatalog(), { name: 'Baptism week' });
+    let cat = Core.placeKind(made.catalog, made.order.id, 'hymn', 0).catalog;
+    cat = Core.placeKind(cat, made.order.id, 'hymn', 1).catalog;
+    const placed = Core.placeBaptism(cat, made.order.id, 1);
+    const ids = Core.orderById(placed.catalog, made.order.id).elementIds;
+    assert.equal(ids[1], 'baptism');
+    assert.equal(ids.length, 3);
+});
+
+test('an order holds the baptism once', () => {
+    assert.equal(Core.orderHasBaptism(Core.standardCatalog(), 'standard'), true);
+    assert.throws(() => Core.placeBaptism(Core.standardCatalog(), 'standard', 0), /already has the Baptism/);
+});
+
+test('the baptism comes back after Standard dropped it', () => {
+    const without = Core.removeFromOrder(Core.standardCatalog(), 'standard', 'baptism');
+    assert.equal(Core.orderHasBaptism(without, 'standard'), false);
+    const placed = Core.placeBaptism(without, 'standard', 10);
+    assert.equal(placed.element.id, 'baptism');
+    assert.deepEqual(Core.validateCatalog ? Core.validateCatalog(placed.catalog) : [], []);
+});
