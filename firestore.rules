@@ -1641,9 +1641,17 @@ service cloud.firestore {
     // finance_private holds a church's QuickBooks and Stripe tokens (MOS-28,
     // ADR 0087, ADR 0088). Only Cloud Functions read or write it; no client
     // may, finance.full included.
+    // finance_ledger is read by finance.full but written only by Cloud
+    // Functions (MOS-27): a check's budget line depends on Membership
+    // Changes the treasurer may not read, so financeEntry decides it, and
+    // QuickBooks and Stripe rows come from their syncs.
     match /{financeCollection}/{financePath=**} {
-      allow read, write: if financeCollection.matches('finance_.*')
+      allow read: if financeCollection.matches('finance_.*')
         && financeCollection != 'finance_private'
+        && financeFull();
+      allow write: if financeCollection.matches('finance_.*')
+        && financeCollection != 'finance_private'
+        && financeCollection != 'finance_ledger'
         && financeFull();
     }
   }

@@ -111,6 +111,17 @@ const MODULES = [
     // the daily job and the totals door must agree with the Budget tab to the
     // cent and to the day.
     'funds-core.js',
+    // MOS-27. What a check or cash entry needs and the row it makes, what may
+    // change, and the actuals the totals door sums: the callable and the
+    // Ledger tab must agree. Requires funds-core.js, so it comes after it.
+    'ledger-core.js',
+    // MOS-36, MOS-34. When two vendor names are the same vendor: matching a
+    // charge to a Scheduled payment and the categorizer's history both ask here.
+    'vendor-core.js',
+    // MOS-36. When a Scheduled payment falls and which charge pays it: the
+    // sync's matcher, the elder's door and the Scheduled tab must agree. Needs
+    // funds-core.js (the rule) and vendor-core.js, so it comes after both.
+    'scheduled-core.js',
     // MOS-37. Last year's actual and this year's projected full year: the
     // totals door computes them and the Budget tab words the hover with the
     // same module. It requires budget-core.js beside it, which is here too.

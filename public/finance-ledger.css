@@ -1,0 +1,138 @@
+/* The Ledger tab of the Finance page (MOS-27). Mockup 01: the list on the
+   left with headline cards and filters, the Checks & cash panel and the
+   Undeposited list on the right. Everything else comes from mosaic.css
+   (.m-card, .m-btn, .m-field, .m-seg, .m-search, .m-notice …). */
+
+#finance-ledger-panel > .m-notice { margin-bottom: var(--space-sm); }
+.ledger-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-md); align-items: start; }
+.ledger-main { min-width: 0; display: grid; gap: var(--space-sm); }
+.ledger-main > * { min-width: 0; }
+.ledger-side { display: grid; gap: var(--space-md); }
+.ledger-money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger-neg { color: var(--error); }
+.ledger-in { color: var(--success); font-weight: 700; }
+.ledger-unknown { font-size: 15px; font-weight: 500; color: var(--on-surface-variant); }
+.ledger-num { color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.ledger-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--on-surface-variant); }
+.ledger-sub { margin: 2px 0 0; font-size: 14px; color: var(--on-surface-variant); }
+.ledger-err { display: block; font-size: 13px; color: var(--error); }
+.ledger-link { border: 0; background: none; padding: 0; color: var(--primary); font: 600 13px var(--font-sans); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Headline cards */
+.ledger-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-sm); }
+.ledger-card { display: block; text-align: left; background: var(--surface-container); border: 0; border-radius: var(--radius-lg); padding: 12px 14px; font: inherit; color: inherit; }
+.ledger-card > span { display: block; font-size: 13px; color: var(--on-surface-variant); }
+.ledger-card b { display: block; margin-top: 2px; font-family: var(--font-serif); font-size: 24px; font-weight: 600; color: var(--on-surface); }
+button.ledger-card { cursor: pointer; }
+button.ledger-card:hover { background: var(--surface-container-high); }
+.ledger-card--flag b { color: var(--error); }
+
+/* Filters */
+.ledger-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
+.ledger-bar__fill { flex: 1 1 auto; }
+.ledger-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.ledger-chip { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--outline-variant); background: var(--surface-container-lowest); color: var(--on-surface); font: 500 14px var(--font-sans); cursor: pointer; }
+.ledger-chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.ledger-fund select { min-width: 150px; height: 36px; border-radius: 999px; }
+.ledger-range { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.ledger-range input { width: 150px; height: 36px; border-radius: 999px; }
+
+/* The list */
+.ledger-head { margin-top: var(--space-sm); }
+.ledger-title, .ledger-panel__title { margin: 0; font-family: var(--font-serif); font-size: 24px; font-weight: 600; color: var(--primary); line-height: 1.2; }
+.ledger-scroll { overflow-x: auto; }
+.ledger-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 14.5px; }
+.ledger-table th { text-align: left; padding: 8px 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--on-surface-variant); border-bottom: 1.5px solid var(--on-surface); white-space: nowrap; }
+.ledger-table td { padding: 10px; border-bottom: 1px solid var(--outline-variant); vertical-align: middle; }
+.ledger-row { cursor: pointer; }
+.ledger-row:hover td { background: var(--surface-container-low); }
+.ledger-row:focus-visible { outline: 2px solid var(--tertiary); outline-offset: -2px; }
+.ledger-row--picked td { background: var(--surface-container-high); }
+.ledger-row--picked td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+.ledger-row--deposit td { background: var(--surface-container); }
+.ledger-row--deposit:hover td { background: var(--surface-container-high); }
+.ledger-row--child .ledger-who { padding-left: 22px; }
+.ledger-hook { color: var(--on-surface-variant); margin-right: 6px; }
+.ledger-date { white-space: nowrap; width: 64px; }
+.ledger-who { font-weight: 600; min-width: 140px; }
+.ledger-who i { font-weight: 500; }
+.ledger-line { min-width: 150px; }
+.ledger-hand { font-size: 12px; color: var(--on-surface-variant); }
+.ledger-from { color: var(--on-surface-variant); font-size: 13.5px; min-width: 110px; }
+.ledger-amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ledger-table th.ledger-amt, .ledger-table th.ledger-fee { text-align: right; }
+.ledger-fee { text-align: right; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger-fundtag { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.ledger-flag, .ledger-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.ledger-flag, .ledger-tag--warn { background: var(--error-container); color: var(--on-error-container); }
+.ledger-tag--ok { background: var(--success-container, var(--surface-container-high)); color: var(--success); }
+.ledger-tag .material-symbols-outlined { font-size: 16px; }
+.ledger-empty { padding: 28px 16px; }
+.ledger-empty .ledger-hint { margin-top: 4px; }
+
+/* The panel */
+.ledger-panel { display: grid; gap: 14px; }
+.ledger-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ledger-kicker { font-size: 13px; color: var(--on-surface-variant); }
+.ledger-kind, .ledger-seg { display: flex; }
+.ledger-kind .m-seg__opt, .ledger-seg .m-seg__opt { flex: 1 1 0; text-transform: none; letter-spacing: 0; font-size: 15px; min-height: 42px; }
+.ledger-seg .m-seg__opt { font-size: 14px; min-height: 38px; }
+.ledger-form { display: grid; gap: 12px; }
+.ledger-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ledger-two:has(> :only-child) { grid-template-columns: 1fr; }
+.m-field__label small { font-weight: 400; color: var(--on-surface-variant); }
+.ledger-picked { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px 0 12px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-container-lowest); font-size: 15px; font-weight: 500; }
+.ledger-picked > span:not(.material-symbols-outlined) { flex: 1 1 auto; }
+.ledger-picked > .material-symbols-outlined { font-size: 20px; color: var(--on-surface-variant); }
+.ledger-matches { display: grid; margin-top: 4px; border: 1px solid var(--outline-variant); border-radius: var(--radius); overflow: hidden; }
+.ledger-matches button { display: flex; align-items: center; gap: 6px; width: 100%; padding: 9px 10px; border: 0; border-bottom: 1px solid var(--outline-variant); background: var(--surface-container-lowest); font: 500 14px var(--font-sans); color: var(--on-surface); text-align: left; cursor: pointer; }
+.ledger-matches button:last-child { border-bottom: 0; color: var(--primary); }
+.ledger-matches button:hover { background: var(--surface-container); }
+.ledger-matches .material-symbols-outlined { font-size: 18px; color: var(--primary); }
+.ledger-matches small { margin-left: auto; color: var(--error); font-size: 12px; }
+.ledger-newgiver { display: grid; gap: 8px; padding: 10px; border-radius: var(--radius); background: var(--surface-container-low); }
+.ledger-row-acts { display: flex; gap: 8px; }
+.ledger-lands { display: flex; gap: 8px; padding: 12px; border-radius: var(--radius-lg); background: var(--surface-container); font-size: 14px; line-height: 1.45; }
+.ledger-lands > .material-symbols-outlined { font-size: 20px; color: var(--success); }
+.ledger-lands--bad { background: var(--error-container); color: var(--on-error-container); }
+.ledger-lands--bad > .material-symbols-outlined { color: inherit; }
+.ledger-lands .ledger-link { margin-left: 4px; }
+.ledger-save { width: 100%; min-height: 48px; font-size: 16px; }
+.ledger-delete { justify-self: center; color: var(--error); }
+.ledger-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+.ledger-facts dt { color: var(--on-surface-variant); }
+.ledger-facts dd { margin: 0; }
+
+/* Undeposited */
+.ledger-undep { display: grid; gap: 8px; }
+.ledger-undep__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ledger-undep__head .ledger-panel__title { font-size: 21px; }
+.ledger-undep__head .ledger-money { font-size: 14px; color: var(--on-surface-variant); }
+.ledger-ugroup { display: grid; gap: 6px; }
+.ledger-ugroup h4 { margin: 6px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--on-surface-variant); }
+.ledger-uitem { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--radius); background: var(--surface-container); font: 400 14.5px var(--font-sans); color: var(--on-surface); text-align: left; cursor: pointer; }
+.ledger-uitem:hover, .ledger-uitem--picked { background: var(--surface-container-high); }
+.ledger-uitem b { font-weight: 600; }
+.ledger-allin { display: flex; align-items: center; gap: 6px; }
+.ledger-allin .material-symbols-outlined { color: var(--success); font-size: 20px; }
+
+@media (min-width: 1100px) {
+    .ledger-side { position: sticky; top: 16px; }
+}
+@media (max-width: 1099px) {
+    .ledger-layout { grid-template-columns: minmax(0, 1fr); }
+    /* On a phone or narrow window, entering Sunday's checks comes first. */
+    .ledger-side { order: -1; }
+}
+@media (max-width: 699px) {
+    .ledger-from, .ledger-fee { display: none; }
+    .ledger-table { min-width: 0; }
+    .ledger-who, .ledger-line { min-width: 0; }
+    .ledger-cards { grid-template-columns: 1fr 1fr; }
+    .ledger-range { display: flex; flex: 1 1 100%; min-width: 0; }
+    .ledger-range input { flex: 1 1 0; width: 0; min-width: 0; }
+    .ledger-bar__fill { display: none; }
+    .ledger-fund { flex: 1 1 auto; }
+    .ledger-fund select { width: 100%; }
+    .ledger-card b { font-size: 20px; }
+}

@@ -138,13 +138,46 @@ async function seedGiving(db, admin) {
             {kind, name, email, address, personIds, outsideLineId, needsLook, mergedInto: null});
     }
     const giverName = Object.fromEntries(GIVERS.map((g) => [g[0], g[2]]));
+    let checkNo = 1000;
     for (const [id, giverId, date, cents, lineId, lineReason] of GIFTS) {
+        // Older gifts went to the bank long ago: give them a deposit id, so
+        // they stay off the Undeposited list (MOS-27).
         await db.collection('finance_ledger').doc('seed-' + id).set({
             date, direction: 'in', source: 'check', giverId, who: giverName[giverId],
             lineId, lineReason, lineByHand: false, fundId: 'general', kind: 'gift',
-            grossCents: cents, feeCents: 0, netCents: cents, depositId: null,
+            grossCents: cents, feeCents: 0, netCents: cents, depositId: 'seed-history',
+            check: {number: String(++checkNo), date}, receivedDate: date,
             needsLook: false, imported: false,
         });
+    }
+}
+
+/**
+ * This month's Ledger (MOS-27), made up: a QuickBooks deposit with the
+ * Sunday gifts linked to it, a deposit nothing is linked to yet, spending
+ * (one needing a look, one from the Member Benevolence fund), and checks
+ * and cash still waiting for the bank.
+ * @param {any} db
+ */
+async function seedLedger(db) {
+    const base = {feeCents: 0, needsLook: false, imported: false, lineByHand: false, check: null, receivedDate: null};
+    /** @type {Record<string, object>} */
+    const rows = {
+        'qb_Deposit_seed1': {date: '2026-12-08', direction: 'in', source: 'quickbooks', kind: 'deposit', giverId: null, who: 'Bank deposit', lineId: null, lineReason: '', fundId: 'general', grossCents: 81000, netCents: 81000, depositId: null},
+        'seed-d1': {date: '2026-12-07', direction: 'in', source: 'check', kind: 'gift', giverId: 'g-ada', who: 'Ada Lindqvist', lineId: 'l6100', lineReason: 'Ada Lindqvist was a Member on Dec 7, 2026', fundId: 'fund-benevolence', grossCents: 20000, netCents: 20000, depositId: 'qb_Deposit_seed1', check: {number: '2214', date: '2026-12-05'}, receivedDate: '2026-12-07'},
+        'seed-d2': {date: '2026-12-07', direction: 'in', source: 'check', kind: 'gift', giverId: 'g-okafor', who: 'Ben & Cleo Okafor', lineId: 'l6100', lineReason: 'Ben Okafor was a Member on Dec 7, 2026', fundId: 'general', grossCents: 55000, netCents: 55000, depositId: 'qb_Deposit_seed1', check: {number: '881', date: '2026-12-06'}, receivedDate: '2026-12-07'},
+        'seed-d3': {date: '2026-12-07', direction: 'in', source: 'cash', kind: 'gift', giverId: null, who: 'Anonymous', lineId: 'l6100', lineReason: 'Cash with no giver: on the Member gifts line', fundId: 'general', grossCents: 6000, netCents: 6000, depositId: 'qb_Deposit_seed1', receivedDate: '2026-12-07'},
+        'qb_Deposit_seed2': {date: '2026-12-02', direction: 'in', source: 'quickbooks', kind: 'deposit', giverId: null, who: 'Bank deposit', lineId: null, lineReason: '', fundId: 'general', grossCents: 25000, netCents: 25000, depositId: null},
+        'qb_Purchase_seed1_1': {date: '2026-12-09', direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who: 'Corner Cafe', lineId: 'l3100', lineReason: 'QuickBooks account 3100 Hospitality', fundId: 'general', grossCents: 4218, netCents: 4218, depositId: null},
+        'qb_Purchase_seed2_1': {date: '2026-12-06', direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who: 'The Larch family', lineId: 'l3100', lineReason: 'QuickBooks account 3100 Hospitality', fundId: 'fund-benevolence', grossCents: 64000, netCents: 64000, depositId: null},
+        'qb_Purchase_seed3_1': {date: '2026-12-04', direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who: 'Paper Barn', lineId: null, lineReason: 'QuickBooks account 9999 has no budget line', fundId: 'general', grossCents: 31240, netCents: 31240, depositId: null, needsLook: true},
+        'qb_Purchase_seed4_1': {date: '2026-12-01', direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who: 'Elm Street Hall', lineId: 'l2110', lineReason: 'QuickBooks account 2110 Hall Rent', fundId: 'general', grossCents: 120000, netCents: 120000, depositId: null},
+        'seed-u1': {date: '2026-12-10', direction: 'in', source: 'check', kind: 'gift', giverId: 'g-dov', who: 'Dov Marsh', lineId: 'l6290', lineReason: 'No one linked was a Member on Dec 10, 2026', fundId: 'general', grossCents: 10000, netCents: 10000, depositId: null, check: {number: '330', date: '2026-12-08'}, receivedDate: '2026-12-10'},
+        'seed-u2': {date: '2026-12-10', direction: 'in', source: 'check', kind: 'gift', giverId: 'g-harbor', who: 'Harbor Fellowship', lineId: 'l6210', lineReason: 'Not linked to anyone in People', fundId: 'general', grossCents: 150000, netCents: 150000, depositId: null, check: {number: '5120', date: '2026-12-01'}, receivedDate: '2026-12-10'},
+        'seed-u3': {date: '2026-12-03', direction: 'in', source: 'check', kind: 'gift', giverId: 'g-varga', who: 'Ruth & Sol Varga', lineId: 'l6230', lineReason: 'Not linked to anyone in People', fundId: 'general', grossCents: 25000, netCents: 25000, depositId: null, check: {number: '77', date: '2026-11-30'}, receivedDate: '2026-12-03'},
+    };
+    for (const [id, row] of Object.entries(rows)) {
+        await db.collection('finance_ledger').doc(id).set(Object.assign({}, base, row));
     }
 }
 
@@ -175,11 +208,14 @@ async function main() {
     for (const spec of ACCOUNTS) await seedAccount(auth, db, spec);
     await seedGiving(db, admin);
     await seedBooks(db);
+    await seedLedger(db);
+    await seedScheduled(db);
 
     console.log('Seeded Finance emulator accounts (password ' + PASSWORD + '):');
     ACCOUNTS.forEach((a) => console.log(`  ${a.who}@mosaic.emulator.test`));
     console.log('  open http://localhost:5005/finance.html?emulator=1&emulatorUser=treasurer');
     console.log('  Givers: http://localhost:5005/finance.html?emulator=1&emulatorUser=treasurer#givers');
+    console.log('  Ledger: http://localhost:5005/finance.html?emulator=1&emulatorUser=treasurer#ledger');
 }
 
 /**
@@ -299,6 +335,69 @@ async function seedHistory(db) {
             });
         }
     }
+}
+
+/**
+ * Scheduled payments (MOS-36): a missionary sent to monthly (one month paid,
+ * one missed), a quarterly church plant, an autopay, hall rent, one ended;
+ * QuickBooks charges that paid some of them; and three monthly charges from a
+ * vendor nobody tracks yet, so "Track it?" shows. Every name, link and amount
+ * is invented. Dates are near December 2026.
+ * @param {any} db
+ */
+async function seedScheduled(db) {
+    for (const [id, number, name, parentId] of [
+        ['l3200', 3200, 'Missions', 'l3000'],
+        ['l2130', 2130, 'Software', 'l2000'],
+    ]) {
+        await db.collection('finance_lines').doc(id).set({number, name, parentId, kind: 'spending', retired: false});
+    }
+    const payments = {
+        's-faraway': {payee: 'Faraway Mission', vendorKey: 'faraway mission', cents: 25000, lineId: 'l3200',
+            rule: {day: 1}, method: 'link', payLink: 'https://give.example.org/faraway', note: 'The Ortega family',
+            start: '2026-09-01', end: null},
+        's-riverbend': {payee: 'Riverbend Church Plant', vendorKey: 'riverbend church plant', cents: 50000, lineId: 'l3200',
+            rule: {day: 15, months: [3, 6, 9, 12]}, method: 'check', payLink: '', note: '',
+            start: '2026-01-01', end: null},
+        's-hub': {payee: 'Chorus Hub', vendorKey: 'chorus hub', cents: 12900, lineId: 'l2130',
+            rule: {day: 20}, method: 'autopay', payLink: '', note: 'Church database',
+            start: '2026-01-01', end: null},
+        's-hall': {payee: 'Cedar Hall Rentals', vendorKey: 'cedar hall rentals', cents: 120000, lineId: 'l2110',
+            rule: {day: 5}, method: 'link', payLink: 'https://pay.example.com/cedar-hall', note: '',
+            start: '2026-01-01', end: null},
+        's-copier': {payee: 'Brightline Copier Lease', vendorKey: 'brightline copier lease', cents: 8900, lineId: 'l2120',
+            rule: {day: 10}, method: 'autopay', payLink: '', note: '',
+            start: '2025-09-01', end: '2026-08-31'},
+    };
+    for (const [id, p] of Object.entries(payments)) await db.collection('finance_scheduled').doc(id).set(p);
+
+    /** @type {Array<[string, string, string, number, string]>} [id, who, date, cents, lineId] */
+    const charges = [
+        ['qb_Purchase_s1_1', 'Faraway Mission', '2026-10-02', 25000, 'l3200'],
+        ['qb_Purchase_s2_1', 'Faraway Mission', '2026-12-03', 25000, 'l3200'],
+        ['qb_Purchase_s3_1', 'Chorus Hub', '2026-11-20', 12900, 'l2130'],
+        ['qb_Purchase_s9_1', 'Chorus Hub', '2026-10-20', 12900, 'l2130'],
+        ['qb_Purchase_s4_1', 'Cedar Hall Rentals', '2026-11-05', 120000, 'l2110'],
+        ['qb_Purchase_s5_1', 'PixelForge Inc.', '2026-09-14', 1999, 'l2130'],
+        ['qb_Purchase_s6_1', 'PixelForge Inc.', '2026-10-14', 1999, 'l2130'],
+        ['qb_Purchase_s7_1', 'PixelForge Inc.', '2026-11-14', 1999, 'l2130'],
+        ['qb_Purchase_s8_1', 'Corner Bakery', '2026-11-29', 4317, 'l3100'],
+    ];
+    for (const [id, who, date, cents, lineId] of charges) {
+        await db.collection('finance_ledger').doc(id).set({
+            date, direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who, memo: '',
+            lineId, fundId: 'general', grossCents: cents, feeCents: 0, netCents: cents,
+            needsLook: false, lineReason: '', lineByHand: false,
+        });
+    }
+    const marks = {
+        's-faraway_2026-10-01': {scheduledId: 's-faraway', date: '2026-10-01', state: 'paid', by: 'quickbooks', rowId: 'qb_Purchase_s1_1'},
+        's-faraway_2026-12-01': {scheduledId: 's-faraway', date: '2026-12-01', state: 'paid', by: 'quickbooks', rowId: 'qb_Purchase_s2_1'},
+        's-hub_2026-10-20': {scheduledId: 's-hub', date: '2026-10-20', state: 'paid', by: 'quickbooks', rowId: 'qb_Purchase_s9_1'},
+        's-hub_2026-11-20': {scheduledId: 's-hub', date: '2026-11-20', state: 'paid', by: 'quickbooks', rowId: 'qb_Purchase_s3_1'},
+        's-hall_2026-11-05': {scheduledId: 's-hall', date: '2026-11-05', state: 'paid', by: 'quickbooks', rowId: 'qb_Purchase_s4_1'},
+    };
+    for (const [id, m] of Object.entries(marks)) await db.collection('finance_scheduled_marks').doc(id).set(m);
 }
 
 main().catch((e) => {

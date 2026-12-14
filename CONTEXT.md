@@ -1407,7 +1407,7 @@ Money moved from one [[Fund]] to another on a date, with a note. Never a [[Ledge
 _Avoid_: allocation, designation, journal entry, schedule (that word is for a [[Scheduled payment]])
 
 **Ledger**:
-Every movement of money, one row each, in date order: gifts, registrations, spending, bank deposits and adjustments. Each row has a date, a who, a [[Budget line]], a [[Fund]], where it came from (check, cash, Stripe, QuickBooks) and gross, fee and net in whole cents. **Every report, total and statement is a filter and a sum over it**, leaving out rows marked [[Imported history]]; nothing keeps a running total beside it.
+Every movement of money, one row each, in date order: gifts, registrations, spending, bank deposits and adjustments. Each row has a date, a who, a [[Budget line]], a [[Fund]], where it came from (check, cash, Stripe, QuickBooks) and gross, fee and net in whole cents. **Every report, total and statement is a filter and a sum over it**, leaving out rows marked [[Imported history]]; nothing keeps a running total beside it. A line's sum is gross (what was given or spent); a fund's balance moves by net (what reached the bank). A line someone picked themselves is **changed by hand**: it is never [[Re-file]]d, and a QuickBooks row's new line is sent back to QuickBooks.
 _Avoid_: transactions, register, journal
 
 **Giver**:
@@ -1432,7 +1432,7 @@ _Avoid_: recategorize, reclassify
 Folding a duplicate [[Giver]] into the one that stays. Every gift moves and is [[Re-file]]d by its own date; the one that stays keeps its name and gains the other's People and any missing email or address. The merged Giver is kept, pointing at the one that stays, so a later email match still finds it.
 
 **Checks & cash**:
-The screen where gifts that came in by hand are entered: giver, amount, check number, check date, received date, fund. Cash may be anonymous; nothing else may.
+The screen where gifts that came in by hand are entered: giver, amount, check number, check date, received date, fund. Cash may be anonymous; nothing else may. A gift is dated, and its [[Member gift]] question asked, on the day it was **received**, not the date on the check. Anonymous cash lands on the line for Member gifts unless the treasurer picks another. An entry can be fixed or deleted until it is linked to a [[Bank deposit]]; after that only its line and fund change, until it is unlinked.
 
 **Undeposited**:
 Checks and cash entered but not yet linked to a [[Bank deposit]], grouped by received date. The treasurer's to-do list.
@@ -1462,8 +1462,12 @@ _Avoid_: donation page, giving form, givable fund
 Money paid through a form's Stripe payment question. It can go to any [[Budget line]] and [[Fund]] but is always marked registration, so it is never a gift: never on a statement, in My giving or in giving totals.
 
 **Scheduled payment**:
-Money the church sends or is charged on a schedule (a missionary each month, an autopay), kept on a [[Budget line]]. Marked paid when its QuickBooks charge arrives; missed ones turn red.
+Money the church sends or is charged on a schedule (a missionary each month, an autopay), kept on a [[Budget line]], with its **payee** (who it goes to), how it's paid (pay link, autopay or check), an optional pay link and a note. Its dates come from the same rule as a repeating [[Transfer]] (a day of the month, every month or chosen months) and are **computed, never stored**, like a [[Task occurrence]]; a date has a **mark** only once something is said about it. A date is **paid** when a QuickBooks charge from the same vendor, within 10% or $5 of the amount (whichever is more), lands within 10 days either side of it (each charge pays one date), or when the treasurer marks it paid by hand; **skipped** by hand; otherwise upcoming, due, or **missed** (red) once those 10 days pass with no charge. The **Upcoming** list shows the next two months, missed and due dates from the last two, and paid or skipped ones for two weeks. A year's **commitments** add up every date in it, by payee and by line, except skipped ones. **Stopped** by giving it a last date, so past dates and their marks stay; only one with no marks can be deleted. Elders read them without pay links or notes.
 _Avoid_: bill, subscription, recurring expense
+
+**Repeating charge**:
+Three or more charges in a row from one vendor, a month or a year apart, each about the same amount as the newest, the newest still recent: spotted in QuickBooks spending and offered as a [[Scheduled payment]] ("Looks like PixelForge charges $19.99 every month. Track it?"). Tracking it makes an autopay from today; dismissing it means that vendor is never offered again. Two vendor names are one vendor when their **vendor key** matches: lowercase, punctuation and company endings (Inc, LLC, Co) dropped. The spending categorizer (MOS-34) is to learn from the same key.
+_Avoid_: subscription, recurring expense, detected payment, suggestion
 
 **Published report**:
 A frozen copy of a budget report the treasurer publishes for members. Staff see [[Live totals]]; members see only published copies, which later changes never alter. Opened by `finance.member_report`.

@@ -5,10 +5,16 @@
  * elder or pastoral assistant holding `finance.reports` sees budget lines and
  * their sums through this callable instead: the tree and the numbers, never a
  * giver's name. The reply carries the Budget (`budgetTotals`, the planned
- * amounts), each Fund's balance today (`fundBalances`, MOS-25) and the
+ * amounts), each Fund's balance today (`fundBalances`, MOS-25), the
  * budget projection (`projections`, MOS-37: last year's actual and this
- * year's projected full year per line, advice only); Live totals from the
- * Ledger join it in MOS-27 under their own key, so none of them share a name.
+ * year's projected full year per line, advice only), and what the Ledger
+ * shows so far (MOS-27): each line's `actual` for the year and each fund's
+ * money in less money out under `actuals`, so none of them share a name.
+ *
+ * The whole Ledger is read per call for actuals and balances. A church's
+ * Ledger is a few thousand rows a year and this door is opened by hand, so
+ * that is cheap for now; a kept running total would be a second truth beside
+ * the Ledger (CONTEXT.md, Ledger).
  *
  * Every grouping into years and quarters comes from BudgetCore, the same code
  * the Budget tab runs, so the elder's numbers and the treasurer's can't differ.
@@ -20,6 +26,7 @@
 const Access = require("./shared/access-core.js");
 const Budget = require("./shared/budget-core.js");
 const Funds = require("./shared/funds-core.js");
+const Ledger = require("./shared/ledger-core.js");
 const Projection = require("./shared/projection-core.js");
 
 // Imported QuickBooks spending (MOS-38): past charges, Ledger-row shaped, kept
@@ -28,8 +35,8 @@ const IMPORTED_SPENDING = "finance_import_spending";
 
 /**
  * @typedef {{id: string, number: number, name: string, parentId: ?string,
- *   kind: string, retired: boolean, budget: number, quarters: number[]}}
- *   TotalsLine
+ *   kind: string, retired: boolean, budget: number, quarters: number[],
+ *   actual: number}} TotalsLine
  */
 
 /**
@@ -43,6 +50,8 @@ const IMPORTED_SPENDING = "finance_import_spending";
  *   range: ?{start: string, end: string}, lines: TotalsLine[],
  *   budgetTotals: {spending: number, savings: number, revenue: number,
  *   balance: number}, fundBalances: FundBalances,
+ *   actuals: ?{range: {start: string, end: string},
+ *   funds: Record<string, number>},
  *   projections: Projections}} FinanceTotalsReply
  */
 
@@ -91,14 +100,17 @@ async function financeTotals(db, authCtx, data, today) {
   }
 
   const [settingsSnap, linesSnap, budgetsSnap, fundsSnap, transfersSnap,
-    bankSnap] = await Promise.all([
+    bankSnap, ledgerSnap] = await Promise.all([
     db.collection("finance_settings").doc("main").get(),
     db.collection("finance_lines").get(),
     db.collection("finance_budgets").get(),
     db.collection("finance_funds").get(),
     db.collection("finance_transfers").get(),
     db.collection("finance_bank_balances").get(),
+    db.collection("finance_ledger").get(),
   ]);
+  const rows = ledgerSnap.docs.map((/** @type {*} */ d) =>
+    Object.assign({id: d.id}, d.data()));
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
   const startMonth = Number.isInteger(settings.fyStartMonth) ?
     settings.fyStartMonth : 1;
@@ -131,6 +143,10 @@ async function financeTotals(db, authCtx, data, today) {
   const budgetTotals = Budget.budgetTotals(lines, budget.amounts || {});
   const quarterSums = [1, 2, 3, 4].map((quarter) =>
     Budget.rollupFor(lines, budget, {quarter}));
+  const range = year == null ? null : Budget.fyRange(year, startMonth);
+  const actual = range ? Ledger.actuals(rows, lines, range) :
+    {lines: {}, funds: {}};
+  const actualSums = Budget.rollup(lines, actual.lines);
 
   const projections = await projectionsFor(db, lines, startMonth, day);
 
@@ -138,15 +154,17 @@ async function financeTotals(db, authCtx, data, today) {
     startMonth,
     years,
     year,
-    range: year == null ? null : Budget.fyRange(year, startMonth),
+    range,
     lines: lines
         .sort((/** @type {*} */ a, /** @type {*} */ b) => a.number - b.number)
         .map((/** @type {*} */ l) => Object.assign({}, l, {
           budget: yearSums[l.id] || 0,
           quarters: quarterSums.map((q) => q[l.id] || 0),
+          actual: actualSums[l.id] || 0,
         })),
     budgetTotals,
-    fundBalances: fundBalances(fundsSnap, transfersSnap, bankSnap, day),
+    fundBalances: fundBalances(fundsSnap, transfersSnap, bankSnap, rows, day),
+    actuals: range ? {range, funds: actual.funds} : null,
     projections,
   };
 }
@@ -185,21 +203,21 @@ async function projectionsFor(db, lines, startMonth, day) {
 
 /**
  * Every fund's balance at the end of today, in FundsCore's order (General
- * first). The Ledger's rows join the sum in MOS-27; until then a fund is its
- * starting balance and its transfers.
+ * first): starting balance, transfers, and the Ledger rows labelled with it.
  * @param {*} fundsSnap finance_funds
  * @param {*} transfersSnap finance_transfers
  * @param {*} bankSnap finance_bank_balances
+ * @param {Array<*>} rows finance_ledger
  * @param {string} day YYYY-MM-DD
  * @return {FundBalances} balances, never who entered them
  */
-function fundBalances(fundsSnap, transfersSnap, bankSnap, day) {
+function fundBalances(fundsSnap, transfersSnap, bankSnap, rows, day) {
   const docs = (/** @type {*} */ snap) =>
     snap.docs.map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()));
   const data = {
     funds: docs(fundsSnap),
     transfers: docs(transfersSnap),
-    rows: [],
+    rows: Ledger.fundRows(rows),
     bankBalances: docs(bankSnap),
   };
   const bank = Funds.latestBankBalance(data.bankBalances, day);

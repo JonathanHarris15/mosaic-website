@@ -1,0 +1,109 @@
+// A fake Firestore over a flat map of document paths, enough for the finance
+// callables' unit tests (MOS-26, MOS-27): doc get/set/update/delete,
+// collection get, where('==' | '>=' | '<=' | '!=') get, transactions and
+// batches. Every write is kept in `writes` as [kind, path], so a test can say
+// nothing was written. Not a test file: it has no tests of its own.
+
+const OPS = {
+    '==': (/** @type {*} */ a, /** @type {*} */ b) => a === b,
+    '!=': (/** @type {*} */ a, /** @type {*} */ b) => a !== b,
+    '>=': (/** @type {*} */ a, /** @type {*} */ b) => a >= b,
+    '<=': (/** @type {*} */ a, /** @type {*} */ b) => a <= b,
+};
+
+/**
+ * @param {Record<string, *>} docs path -> data. A field named createdAt keeps
+ *   its object as given (a stamp with toMillis/toDate); everything else is copied.
+ */
+function fakeDb(docs) {
+    const store = new Map(Object.entries(docs).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
+    for (const [k, v] of Object.entries(docs)) if (v && v.createdAt) store.get(k).createdAt = v.createdAt;
+    let n = 0;
+    /** @type {Array<[string, string]>} */
+    const writes = [];
+
+    /** @param {string} kind @param {string} path @param {*} [data] */
+    function apply(kind, path, data) {
+        writes.push([kind, path]);
+        if (kind === 'delete') store.delete(path);
+        else store.set(path, kind === 'set' ? Object.assign({}, data) : Object.assign({}, store.get(path), data));
+    }
+    /** @param {string} path */
+    function docRef(path) {
+        return {
+            id: path.split('/').pop(),
+            path,
+            get: async () => snap(path),
+            set: async (/** @type {*} */ data) => apply('set', path, data),
+            update: async (/** @type {*} */ data) => {
+                if (!store.has(path)) throw Object.assign(new Error('No document to update'), { code: 5 });
+                apply('update', path, data);
+            },
+            delete: async () => apply('delete', path),
+            /** @param {string} name */
+            collection: (name) => colRef(path + '/' + name),
+        };
+    }
+    /** @param {string} path */
+    function snap(path) {
+        const data = store.get(path);
+        return { id: path.split('/').pop(), ref: docRef(path), exists: data !== undefined, data: () => data, get: (/** @type {string} */ f) => data && data[f] };
+    }
+    /** @param {string} path @param {Array<[string, string, *]>} filters */
+    function query(path, filters) {
+        return {
+            where: (/** @type {string} */ f, /** @type {string} */ op, /** @type {*} */ v) => {
+                if (!(op in OPS)) throw new Error('fake-firestore: no ' + op);
+                return query(path, filters.concat([[f, op, v]]));
+            },
+            get: async () => {
+                const depth = path.split('/').length + 1;
+                const docsHere = [...store.keys()]
+                    .filter((k) => k.startsWith(path + '/') && k.split('/').length === depth)
+                    .filter((k) => filters.every(([f, op, v]) => /** @type {*} */ (OPS)[op](store.get(k)[f], v)))
+                    .map(snap);
+                return { docs: docsHere, size: docsHere.length, empty: !docsHere.length, forEach: (/** @type {Function} */ fn) => docsHere.forEach((d) => fn(d)) };
+            },
+        };
+    }
+    /** @param {string} path */
+    function colRef(path) {
+        return Object.assign(query(path, []), {
+            doc: (/** @type {string} */ id) => docRef(path + '/' + (id || ('auto' + (++n)))),
+        });
+    }
+    function recorder() {
+        /** @type {Array<[string, string, *]>} */
+        const ops = [];
+        return {
+            ops,
+            set: (/** @type {*} */ ref, /** @type {*} */ data) => { ops.push(['set', ref.path, data]); },
+            update: (/** @type {*} */ ref, /** @type {*} */ data) => { ops.push(['update', ref.path, data]); },
+            delete: (/** @type {*} */ ref) => { ops.push(['delete', ref.path, null]); },
+        };
+    }
+    return {
+        store,
+        writes,
+        collection: colRef,
+        /** @param {Function} fn */
+        async runTransaction(fn) {
+            const tx = Object.assign(recorder(), { get: (/** @type {*} */ x) => x.get() });
+            const out = await fn(tx);
+            for (const [kind, path, data] of tx.ops) apply(kind, path, data);
+            return out;
+        },
+        batch() {
+            const b = recorder();
+            return Object.assign(b, { commit: async () => { for (const [kind, path, data] of b.ops) apply(kind, path, data); } });
+        },
+    };
+}
+
+/** A stamp that answers toMillis/toDate like a Firestore Timestamp. @param {string} iso */
+function stamp(iso) {
+    const d = new Date(iso);
+    return { toMillis: () => d.getTime(), toDate: () => d };
+}
+
+module.exports = { fakeDb, stamp };
