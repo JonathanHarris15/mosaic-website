@@ -49,6 +49,11 @@ test('an offer waiting on the holder tells the holder, replied or uninvited', ()
     assert.deepEqual(owed(null, uninvited), [{personId: 'bob', kind: 'offered', state: 'offered'}]);
 });
 
+test('taking back a reply tells nobody: it was her own act, and his ask stands', () => {
+    const reply = trade({state: 'offered', offered: [{occurrenceId: 'o2'}]});
+    assert.deepEqual(owed(reply, trade()), []);
+});
+
 test('an ending tells each party except whoever ended it', () => {
     assert.deepEqual(owed(trade(), trade({state: 'refused', closedBy: 'ann'})),
         [{personId: 'bob', kind: 'ended', state: 'refused'}]);

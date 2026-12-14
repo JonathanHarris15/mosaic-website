@@ -538,6 +538,13 @@ function step(db, spec, action) {
     });
     if (!plan.ok) return refusalFor(plan.reason);
 
+    // An offer taken back from a reply: the ask stands, nothing has ended.
+    const to = /** @type {*} */ (plan).to;
+    if (to === tradeCore.STATES.INVITED) {
+      tx.update(ref, {state: to, offered: [], offeredAt: null});
+      return {ok: true, tradeId: trade.id, state: to};
+    }
+
     // ⚠ WHO ENDED IT IS RECORDED, and it is not bookkeeping (MS-212). It is
     // what stops the app telling somebody their own news back: the person who
     // tapped Refuse gets no notice about a refusal, and the person on the other

@@ -724,6 +724,12 @@
                                         </div>
                                         <div x-show="swap.textLine" class="text-[12px] text-on-surface-variant mt-[2px]"
                                              x-text="swap.textLine"></div>
+                                        <!-- What you put up (asked for by a member who
+                                             could not remember). Only the offerer's end:
+                                             the holder has "See what they offered". -->
+                                        <div x-show="!group.mine && offeredLine(swap)"
+                                             class="text-[12.5px] text-on-surface mt-[3px]"
+                                             x-text="offeredLine(swap)"></div>
                                     </div>
                                     <button x-show="swap.can.withdraw" type="button"
                                             :disabled="busy" @click="withdrawSwap(swap)"
