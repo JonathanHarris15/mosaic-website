@@ -299,3 +299,26 @@ test('duplicate order keeps the Service Guide printable id', async () => {
     assert.equal(page.linkedPrintableId, 'sunday-guide');
     assert.notEqual(page.selectedOrderId, 'standard');
 });
+
+test('the Baptism tile places the baptism, and greys out once the order has it', async () => {
+    const page = await loadedPage();
+    page.addOrder();
+    assert.ok(page.tiles.includes('baptism'));
+    assert.equal(page.tileTaken('baptism'), false);
+    page.placeKindFromTile('baptism');
+    assert.deepEqual(page.selectedOrder.elementIds, ['baptism']);
+    assert.equal(page.selectedElementId, 'baptism');
+    assert.equal(page.tileTaken('baptism'), true);
+    assert.equal(page.tileTaken('person'), false);
+    page.placeKindFromTile('baptism');
+    assert.deepEqual(page.selectedOrder.elementIds, ['baptism']);
+});
+
+test('the baptism row reads Baptism; a person event named Baptism still reads Person Event', async () => {
+    const page = await loadedPage();
+    const real = Core.elementById(page.catalog, 'baptism');
+    assert.equal(page.elementKindLabel(real), 'Baptism');
+    page.placeKind('person');
+    const lookalike = Core.elementById(page.catalog, page.selectedElementId);
+    assert.equal(page.elementKindLabel(lookalike), 'Person Event');
+});

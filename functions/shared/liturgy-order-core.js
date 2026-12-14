@@ -64,6 +64,8 @@
     const PROSE_MAX = 1000;
 
     const STANDARD_ORDER_ID = 'standard';
+    // The one person event whose Sunday value is a list (ADR-0006).
+    const BAPTISM_ID = 'baptism';
 
     const COLLECTIONS = Object.freeze({
         orders: 'liturgy_orders',
@@ -212,7 +214,7 @@
         if (el.kind === 'hymn') return 'song';
         if (el.kind === 'scripture') return 'scripture';
         if (el.kind === 'prayer') return 'prayer';
-        if (el.kind === 'person') return el.id === 'baptism' ? 'people' : 'person';
+        if (el.kind === 'person') return el.id === BAPTISM_ID ? 'people' : 'person';
         return 'other';
     }
 
@@ -775,6 +777,34 @@
         return { catalog: next, element: copyElement(element) };
     }
 
+    function orderHasBaptism(catalog, orderId) {
+        const order = orderById(catalog, orderId);
+        return !!order && order.elementIds.indexOf(BAPTISM_ID) !== -1;
+    }
+
+    // Place the baptism on an order. A Person Event named "Baptism" is one
+    // person; the baptism is the element with the id `baptism`, whose Sunday
+    // value is the candidates list and whose save writes each candidate's
+    // `baptismDate` (ADR-0006). So it is placed as itself, not born fresh: the
+    // same id in every order that carries it, at most once per order.
+    function placeBaptism(catalog, orderId, index) {
+        const next = cloneCatalog(catalog);
+        const order = next.orders.find(function (o) { return o.id === orderId; });
+        if (!order) throw new Error('That order is gone.');
+        if (!order.elements) order.elements = [];
+        if (order.elements.some(function (el) { return el.id === BAPTISM_ID; })) {
+            throw new Error('This order already has the Baptism.');
+        }
+        const known = next.elements.find(function (el) { return el.id === BAPTISM_ID; });
+        const element = known ? copyElement(known) : seedElement(BAPTISM_ID, 'Baptism', 'person');
+        const at = typeof index === 'number' && index >= 0 && index <= order.elements.length
+            ? index : order.elements.length;
+        order.elements.splice(at, 0, element);
+        if (!known) next.elements.push(copyElement(element));
+        syncPool(next);
+        return { catalog: next, element: copyElement(element) };
+    }
+
     // Older call: a primitive plus a name. It becomes a kind, held in the
     // collection until an order takes it.
     function addElement(catalog, fields) {
@@ -1090,6 +1120,9 @@
         serviceGuideTarget: serviceGuideTarget,
         addToOrder: addToOrder,
         removeFromOrder: removeFromOrder,
+        placeBaptism: placeBaptism,
+        orderHasBaptism: orderHasBaptism,
+        BAPTISM_ID: BAPTISM_ID,
         moveInOrder: moveInOrder,
         validateCatalog: validateCatalog,
     };
