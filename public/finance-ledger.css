@@ -167,3 +167,11 @@ button.ledger-card:hover { background: var(--surface-container-high); }
 .ledger-match > span:nth-child(2) { flex: 1 1 160px; }
 .ledger-match > .material-symbols-outlined { font-size: 18px; color: var(--success); }
 .ledger-match .ledger-link { font-size: 13px; }
+
+/* The spending categorizer's pick on a row that Needs a look (MOS-32). */
+.ledger-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.ledger-pick__line { color: var(--on-surface-variant); }
+.ledger-auto { white-space: nowrap; }
+.ledger-pickbox { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface-container); }
+.ledger-pickbox__line { font-weight: 600; }
+.ledger-pickbox .m-btn { justify-self: start; margin-top: 4px; }

@@ -9,8 +9,7 @@
 
 const Translate = require("./shared/liturgy-translate-core.js");
 
-const MODEL = "jev-latest";
-const ENDPOINT = "https://api.typesafe.ai/v1/systemone";
+const {MODEL, askJev} = require("./jev-client.js");
 
 /**
  * Drop the question text before the plan goes back to the browser.
@@ -55,37 +54,17 @@ async function judge(apiKey, payload, fetchImpl) {
     return forTheClient(Translate.plan(sources, targets, opts));
   }
 
-  const doFetch = fetchImpl || fetch;
-  try {
-    const res = await doFetch(ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Authorization": "Bearer " + apiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        state: built.state,
-        questions: built.questions,
-      }),
-    });
-    if (!res.ok) {
-      console.warn("translateLiturgy: TypeSafe responded " + res.status);
-      return local();
-    }
-    const data = await res.json();
-    return forTheClient(Translate.plan(sources, targets, {
-      mode: mode,
-      sourceOrder: opts.sourceOrder,
-      targetOrder: opts.targetOrder,
-      answers: (data && data.answers) || {},
-      usage: (data && data.usage) || null,
-    }));
-  } catch (err) {
-    const message = err && err.message ? err.message : err;
-    console.warn("translateLiturgy: " + message);
-    return local();
-  }
+  const reply = await askJev(apiKey, built, {
+    fetch: fetchImpl, label: "translateLiturgy",
+  });
+  if (!reply) return local();
+  return forTheClient(Translate.plan(sources, targets, {
+    mode: mode,
+    sourceOrder: opts.sourceOrder,
+    targetOrder: opts.targetOrder,
+    answers: reply.answers,
+    usage: reply.usage,
+  }));
 }
 
 module.exports = {
