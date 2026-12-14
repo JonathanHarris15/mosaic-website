@@ -24,6 +24,8 @@
         {id: 'ledger', label: 'Ledger', symbol: 'receipt_long', needs: 'full'},
         {id: 'budget', label: 'Budget', symbol: 'account_tree', needs: 'reports'},
         {id: 'funds', label: 'Funds', symbol: 'savings', needs: 'reports'},
+        // MOS-36. Its own tab, like Funds: the Budget tab is long already.
+        {id: 'scheduled', label: 'Scheduled', symbol: 'event_repeat', needs: 'reports'},
         {id: 'givers', label: 'Givers', symbol: 'volunteer_activism', needs: 'full'},
         {id: 'statements', label: 'Statements', symbol: 'description', needs: 'full'},
         {id: 'reports', label: 'Reports', symbol: 'monitoring', needs: 'any'},

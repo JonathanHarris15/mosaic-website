@@ -121,6 +121,10 @@ const MODULES = [
     // MOS-32. The spending categorizer: history, Jev, the dollar limit; the
     // sync files with it and Finance settings checks its settings with it.
     'categorize-core.js',
+    // MOS-36. When a Scheduled payment falls and which charge pays it: the
+    // sync's matcher, the elder's door and the Scheduled tab must agree. Needs
+    // funds-core.js (the rule) and vendor-core.js, so it comes after both.
+    'scheduled-core.js',
     // MOS-37. Last year's actual and this year's projected full year: the
     // totals door computes them and the Budget tab words the hover with the
     // same module. It requires budget-core.js beside it, which is here too.
