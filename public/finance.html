@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="finance-givers.css" />
     <link rel="stylesheet" href="finance-ledger.css" />
     <link rel="stylesheet" href="finance-settings.css" />
+    <link rel="stylesheet" href="finance-scheduled.css" />
 
     <script src="mobile-shell.js"></script>
     <link rel="stylesheet" href="mobile-shell.css" />
@@ -72,6 +73,10 @@
                          x-show="tab === 'funds'">
                     <div id="finance-funds-panel"></div>
                 </section>
+                <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-scheduled"
+                         x-show="tab === 'scheduled'">
+                    <div id="finance-scheduled-panel"></div>
+                </section>
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-givers"
                          x-show="tab === 'givers'">
                     <div id="finance-givers-panel"></div>
@@ -82,7 +87,7 @@
                 </section>
                 <section class="m-section mt-gutter" role="tabpanel"
                          :aria-labelledby="'finance-tab-' + tab"
-                         x-show="!['ledger', 'budget', 'funds', 'givers', 'settings'].includes(tab)">
+                         x-show="!['ledger', 'budget', 'funds', 'scheduled', 'givers', 'settings'].includes(tab)">
                     <div class="m-empty">
                         <span class="material-symbols-outlined" x-text="current.symbol"></span>
                         <p x-text="current.line"></p>
@@ -121,6 +126,10 @@
     <script src="funds-core.js"></script>
     <script src="funds-store.js"></script>
     <script src="finance-funds.js"></script>
+    <script src="vendor-core.js"></script>
+    <script src="scheduled-core.js"></script>
+    <script src="scheduled-store.js"></script>
+    <script src="finance-scheduled.js"></script>
     <script src="giver-core.js"></script>
     <script src="giver-store.js"></script>
     <script src="finance-givers.js"></script>
