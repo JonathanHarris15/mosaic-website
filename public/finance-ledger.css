@@ -136,3 +136,11 @@ button.ledger-card:hover { background: var(--surface-container-high); }
     .ledger-fund select { width: 100%; }
     .ledger-card b { font-size: 20px; }
 }
+
+/* The spending categorizer's pick on a row that Needs a look (MOS-32). */
+.ledger-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.ledger-pick__line { color: var(--on-surface-variant); }
+.ledger-auto { white-space: nowrap; }
+.ledger-pickbox { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface-container); }
+.ledger-pickbox__line { font-weight: 600; }
+.ledger-pickbox .m-btn { justify-self: start; margin-top: 4px; }

@@ -22,6 +22,7 @@
     const Core = /** @type {*} */ (global).LedgerCore;
     const Store = /** @type {*} */ (global).LedgerStore;
     const Funds = /** @type {*} */ (global).FundsCore;
+    const Cat = /** @type {*} */ (global).CategorizeCore;
     const Money = /** @type {*} */ (global).BudgetCore;
     const Givers = /** @type {*} */ (global).GiverStore;
 
@@ -239,10 +240,27 @@
             return `${shortDate(from, true)} to ${shortDate(to, true)}`;
         }
 
+        /**
+         * The categorizer's pick on a row that Needs a look (MOS-32), when it
+         * names a line that can still take charges.
+         * @param {*} r
+         * @return {?*} the pick
+         */
+        function pickOf(r) {
+            const p = r.needsLook && !r.lineByHand && r.pick;
+            return p && p.lineId && lineById(p.lineId) ? p : null;
+        }
+
         /** @param {*} r */
         function lineCell(r) {
             if (r.kind === 'deposit') return '';
-            if (r.needsLook || !r.lineId) return `<span class="ledger-flag">Needs a look</span>`;
+            if (r.needsLook || !r.lineId) {
+                const p = pickOf(r);
+                const flag = `<span class="ledger-flag">Needs a look</span>`;
+                if (!p) return flag;
+                return `${flag}<span class="ledger-pick"><span class="ledger-pick__line">${p.source === 'jev' ? 'Jev' : 'Usually'}: ${lineLabel(p.lineId)}</span>
+                    <button type="button" class="m-btn m-btn--secondary m-btn--sm ledger-accept" data-act="accept" data-id="${esc(r.id)}"${s.busy ? ' disabled' : ''}>Accept</button></span>`;
+            }
             return lineLabel(r.lineId) + (r.lineByHand ? ' <span class="ledger-hand" title="Changed by hand">· by hand</span>' : '');
         }
 
@@ -269,7 +287,7 @@
                 <td class="ledger-who">${o.child ? '<span class="ledger-hook" aria-hidden="true">↳</span>' : ''}${deposit ? `<b>${esc(r.who || 'Bank deposit')}</b>` : who}</td>
                 <td class="ledger-line">${deposit ? depositWords(r, o.children || []) : lineCell(r)}</td>
                 <td class="ledger-fundcell">${fund}</td>
-                <td class="ledger-from">${esc(Core.cameFrom(r))}</td>
+                <td class="ledger-from">${esc(Core.cameFrom(r))}${Cat.rowLabel(r) ? ` · <span class="ledger-auto">${esc(Cat.rowLabel(r))}</span>` : ''}</td>
                 <td class="ledger-amt">${amount}</td>
                 ${fees ? `<td class="ledger-fee">${r.feeCents ? dollars(r.feeCents) : '—'}</td>` : ''}
             </tr>`;
@@ -391,11 +409,19 @@
             const facts = `<dl class="ledger-facts"><dt>Date</dt><dd>${shortDate(r.date, true)}</dd>
                 <dt>Amount</dt><dd>${r.direction === 'out' ? '−' : ''}${dollars(r.grossCents || 0)}${r.feeCents ? ` <small>(fee ${dollars(r.feeCents)})</small>` : ''}</dd>
                 <dt>Came from</dt><dd>${esc(Core.cameFrom(r))}</dd>
-                ${r.lineReason ? `<dt>Why this line</dt><dd>${esc(r.lineReason)}</dd>` : ''}</dl>`;
+                ${r.lineReason ? `<dt>${r.needsLook ? 'Why it needs a look' : 'Why this line'}</dt><dd>${esc(r.lineReason)}</dd>` : ''}</dl>`;
+            const p = pickOf(r);
+            const pickBox = p ? `<div class="ledger-pickbox">
+                    <div class="ledger-kicker">${p.source === 'jev' ? 'Jev\'s pick' : 'Its usual line'}</div>
+                    <div class="ledger-pickbox__line">${lineLabel(p.lineId)}</div>
+                    <p class="ledger-hint">${esc(p.reason)}.${p.held ? ' ' + esc(p.held) + '.' : ''}</p>
+                    <button type="button" class="m-btn m-btn--primary" data-act="accept" data-id="${esc(r.id)}"${s.busy ? ' disabled' : ''}>${icon('check')}Accept ${esc((lineById(p.lineId) || {name: 'this line'}).name)}</button>
+                </div>` : '';
             return `<div class="ledger-panel__head"><div><div class="ledger-kicker">${deposit ? 'Bank deposit' : r.direction === 'out' ? 'Money out' : 'Money in'}</div>
                 <h3 class="ledger-panel__title">${esc(r.who || (deposit ? 'Bank deposit' : ''))}</h3></div>
                 <button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="close" aria-label="Close">${icon('close')}</button></div>
-                ${facts}
+ ${facts}
+                ${pickBox}
                 ${deposit ? '<p class="ledger-hint">A bank deposit is the bank\'s side of gifts already counted, so it has no line or fund of its own. Linking checks and cash to it comes next.</p>'
                     : `<p class="ledger-hint">${why}</p>
                     <label class="m-field"><span class="m-field__label">Budget line</span>${linePicker(r.needsLook ? null : r.lineId, 'picked.lineId')}</label>
@@ -511,6 +537,31 @@
             }
         }
 
+        /**
+         * Accept a row's pick in one click: the same change as picking that
+         * line by hand, so it is written back to QuickBooks.
+         * @param {string} id
+         */
+        async function accept(id) {
+            const r = allRows().find((x) => x.id === id);
+            const p = r && pickOf(r);
+            if (!r || !p || s.busy) return;
+            s.busy = true;
+            s.fieldError = null;
+            draw();
+            try {
+                await Store.call(opts.functions, { action: 'label', id: r.id, lineId: p.lineId });
+                s.notice = { text: `Saved: ${r.who || 'the charge'} is on ${(lineById(p.lineId) || { name: 'its line' }).name}.` };
+                if (s.picked && s.picked.id === id) s.picked = null;
+                s.busy = false;
+                await refresh();
+            } catch (err) {
+                s.busy = false;
+                s.notice = { text: /** @type {Error} */ (err).message, bad: true };
+                draw();
+            }
+        }
+
         /** @param {string} id */
         function pick(id) {
             const r = allRows().find((x) => x.id === id);
@@ -589,6 +640,7 @@
             else if (act === 'save') save();
             else if (act === 'remove') remove();
             else if (act === 'relabel') relabelPicked();
+            else if (act === 'accept') accept(el.dataset.id);
         });
 
         root.addEventListener('keydown', (ev) => {

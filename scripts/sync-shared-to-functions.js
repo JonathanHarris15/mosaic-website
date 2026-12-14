@@ -118,6 +118,9 @@ const MODULES = [
     // MOS-36, MOS-34. When two vendor names are the same vendor: matching a
     // charge to a Scheduled payment and the categorizer's history both ask here.
     'vendor-core.js',
+    // MOS-32. The spending categorizer: history, Jev, the dollar limit; the
+    // sync files with it and Finance settings checks its settings with it.
+    'categorize-core.js',
     // MOS-36. When a Scheduled payment falls and which charge pays it: the
     // sync's matcher, the elder's door and the Scheduled tab must agree. Needs
     // funds-core.js (the rule) and vendor-core.js, so it comes after both.
