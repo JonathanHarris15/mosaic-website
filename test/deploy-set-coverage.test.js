@@ -33,9 +33,10 @@ const NOT_SHIPPED_BY_THE_JOB = [
     'syncMemberTagToRole', 'syncElderRoleToTag', 'smsCheckQuota', 'smsSendTest',
     'notificationReachability', 'deleteFormTemplate',
     'shepherdingTask',
-    // MOS-28: these need INTUIT_CLIENT_ID and INTUIT_CLIENT_SECRET, and a
-    // deploy fails while a secret they name is missing. They join the set
-    // once the Intuit app exists and both secrets are set.
+    // MOS-28: QuickBooks is off until the Intuit app exists. They join the
+    // set together with QUICKBOOKS=on in the deploy's dotenv, once
+    // INTUIT_CLIENT_ID and INTUIT_CLIENT_SECRET are set
+    // (test/quickbooks-deploy-gate.test.js).
     'quickbooksStart', 'quickbooksFinish', 'quickbooksDisconnect',
     'quickbooksSync', 'quickbooksRetry', 'quickbooksNightly',
     'quickbooksWriteBack',
