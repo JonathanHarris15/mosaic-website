@@ -769,6 +769,7 @@
         return { catalog: next, element: copyElement(element) };
     }
 
+    /** @param {any} catalog @param {string} orderId */
     function orderHasBaptism(catalog, orderId) {
         const order = orderById(catalog, orderId);
         return !!order && order.elementIds.indexOf(BAPTISM_ID) !== -1;
@@ -779,15 +780,16 @@
     // value is the candidates list and whose save writes each candidate's
     // `baptismDate` (ADR-0006). So it is placed as itself, not born fresh: the
     // same id in every order that carries it, at most once per order.
+    /** @param {any} catalog @param {string} orderId @param {number} [index] */
     function placeBaptism(catalog, orderId, index) {
         const next = cloneCatalog(catalog);
-        const order = next.orders.find(function (o) { return o.id === orderId; });
+        const order = next.orders.find(/** @param {any} o */ function (o) { return o.id === orderId; });
         if (!order) throw new Error('That order is gone.');
         if (!order.elements) order.elements = [];
-        if (order.elements.some(function (el) { return el.id === BAPTISM_ID; })) {
+        if (order.elements.some(/** @param {any} el */ function (el) { return el.id === BAPTISM_ID; })) {
             throw new Error('This order already has the Baptism.');
         }
-        const known = next.elements.find(function (el) { return el.id === BAPTISM_ID; });
+        const known = next.elements.find(/** @param {any} el */ function (el) { return el.id === BAPTISM_ID; });
         const element = known ? copyElement(known) : seedElement(BAPTISM_ID, 'Baptism', 'person');
         const at = typeof index === 'number' && index >= 0 && index <= order.elements.length
             ? index : order.elements.length;

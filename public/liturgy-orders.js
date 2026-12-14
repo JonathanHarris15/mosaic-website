@@ -163,20 +163,24 @@ function liturgyOrdersPage() {
             return (this.libraryPrintables || []).filter(p => p && p.template && p.id !== linked);
         },
 
+        /** @param {string} kind */
         kindLabel(kind) {
             if (kind === Core.BAPTISM_ID) return 'Baptism';
             return Core.KIND_LABELS[kind] || kind;
         },
         // The baptism reads as itself, so it is not mistaken for a Person
         // Event that happens to be named Baptism and holds one person.
+        /** @param {any} el */
         elementKindLabel(el) {
             if (!el) return '';
             return this.kindLabel(el.id === Core.BAPTISM_ID ? Core.BAPTISM_ID : el.kind);
         },
+        /** @param {any} el */
         elementIcon(el) {
             if (!el) return '';
             return this.kindIcon(el.id === Core.BAPTISM_ID ? Core.BAPTISM_ID : el.kind);
         },
+        /** @param {string} kind */
         tileTaken(kind) {
             return kind === Core.BAPTISM_ID && Core.orderHasBaptism(this.catalog, this.selectedOrder.id);
         },

@@ -513,7 +513,7 @@ test('the palette places the baptism itself, keeping its id', () => {
     assert.deepEqual(Array.from(order.elementIds), ['baptism']);
     assert.equal(placed.element.id, 'baptism');
     assert.equal(placed.element.kind, 'person');
-    assert.equal(placed.element.primitive, 'people');
+    assert.equal(/** @type {any} */ (placed.element).primitive, 'people');
     assert.equal(placed.element.name, 'Baptism');
 });
 
