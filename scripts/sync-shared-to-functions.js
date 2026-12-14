@@ -129,6 +129,10 @@ const MODULES = [
     // totals door computes them and the Budget tab words the hover with the
     // same module. It requires budget-core.js beside it, which is here too.
     'projection-core.js',
+    // MOS-29. Whether a Bank deposit is Explained, its split by budget line
+    // and what an Adjustment is: the link callable, the QuickBooks write-back
+    // and the Ledger tab must agree to the cent.
+    'deposit-core.js',
     // MOS-34. Who gets a Year-end statement, what is on it, when it needs
     // correcting, and the letter: the PDF the function draws and the preview
     // and list on the Statements tab must agree.

@@ -128,15 +128,16 @@ function fakeQuickBooks(clock) {
             });
             return reply(200, {CDCResponse: [{QueryResponse}], time: clock.now().toISOString()});
         }
-        const read = /^\/(purchase|bill)\/(\w+)$/.exec(path);
+        const TYPES = /** @type {Record<string, string>} */ ({purchase: 'Purchase', bill: 'Bill', deposit: 'Deposit'});
+        const read = /^\/(purchase|bill|deposit)\/(\w+)$/.exec(path);
         if (read && method === 'GET') {
-            const type = read[1] === 'bill' ? 'Bill' : 'Purchase';
+            const type = TYPES[read[1]];
             const t = books[type].get(read[2]);
             return t ? reply(200, {[type]: t}) : reply(400, {Fault: {Error: [{Message: 'Object Not Found', code: '610'}]}});
         }
-        const write = /^\/(purchase|bill)$/.exec(path);
+        const write = /^\/(purchase|bill|deposit)$/.exec(path);
         if (write && method === 'POST') {
-            const type = write[1] === 'bill' ? 'Bill' : 'Purchase';
+            const type = TYPES[write[1]];
             const sent = JSON.parse(body);
             const cur = books[type].get(String(sent.Id));
             if (!cur) return reply(400, {Fault: {Error: [{Message: 'Object Not Found', code: '610'}]}});

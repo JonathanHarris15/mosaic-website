@@ -153,21 +153,31 @@ async function seedGiving(db, admin) {
 }
 
 /**
- * This month's Ledger (MOS-27), made up: a QuickBooks deposit with the
- * Sunday gifts linked to it, a deposit nothing is linked to yet, spending
- * (one needing a look, one from the Member Benevolence fund), and checks
- * and cash still waiting for the bank.
+ * This month's Ledger (MOS-27, MOS-29), made up: a QuickBooks deposit with
+ * the Sunday gifts linked to it (Explained, split sent to QuickBooks), one a
+ * cent off, two nothing is linked to yet (each with checks on the
+ * Undeposited list that add up to it), spending (one needing a look, one
+ * from the Member Benevolence fund), and checks and cash still waiting.
  * @param {any} db
  */
 async function seedLedger(db) {
+    /** A QuickBooks deposit nothing is linked to yet. @param {string} date @param {number} cents */
+    const deposit = (date, cents) => ({date, direction: 'in', source: 'quickbooks', kind: 'deposit', giverId: null, who: 'Checking',
+        lineId: null, lineReason: '', fundId: 'general', grossCents: cents, netCents: cents, depositId: null,
+        status: 'unexplained', differenceCents: cents, giftCount: 0, adjustmentCount: 0, split: null,
+        quickbooks: {entity: 'Deposit', id: date, bankAccountName: 'Checking', lines: []}});
     const base = {feeCents: 0, needsLook: false, imported: false, lineByHand: false, check: null, receivedDate: null};
     /** @type {Record<string, object>} */
     const rows = {
-        'qb_Deposit_seed1': {date: '2026-12-08', direction: 'in', source: 'quickbooks', kind: 'deposit', giverId: null, who: 'Bank deposit', lineId: null, lineReason: '', fundId: 'general', grossCents: 81000, netCents: 81000, depositId: null},
+        'qb_Deposit_seed1': Object.assign(deposit('2026-12-08', 81000), {status: 'explained', differenceCents: 0, giftCount: 3, adjustmentCount: 0,
+            split: [{lineId: 'l6100', cents: 81000}], writeBack: {state: 'saved', split: [{lineId: 'l6100', cents: 81000}]}}),
         'seed-d1': {date: '2026-12-07', direction: 'in', source: 'check', kind: 'gift', giverId: 'g-ada', who: 'Ada Lindqvist', lineId: 'l6100', lineReason: 'Ada Lindqvist was a Member on Dec 7, 2026', fundId: 'fund-benevolence', grossCents: 20000, netCents: 20000, depositId: 'qb_Deposit_seed1', check: {number: '2214', date: '2026-12-05'}, receivedDate: '2026-12-07'},
         'seed-d2': {date: '2026-12-07', direction: 'in', source: 'check', kind: 'gift', giverId: 'g-okafor', who: 'Ben & Cleo Okafor', lineId: 'l6100', lineReason: 'Ben Okafor was a Member on Dec 7, 2026', fundId: 'general', grossCents: 55000, netCents: 55000, depositId: 'qb_Deposit_seed1', check: {number: '881', date: '2026-12-06'}, receivedDate: '2026-12-07'},
         'seed-d3': {date: '2026-12-07', direction: 'in', source: 'cash', kind: 'gift', giverId: null, who: 'Anonymous', lineId: 'l6100', lineReason: 'Cash with no giver: on the Member gifts line', fundId: 'general', grossCents: 6000, netCents: 6000, depositId: 'qb_Deposit_seed1', receivedDate: '2026-12-07'},
-        'qb_Deposit_seed2': {date: '2026-12-02', direction: 'in', source: 'quickbooks', kind: 'deposit', giverId: null, who: 'Bank deposit', lineId: null, lineReason: '', fundId: 'general', grossCents: 25000, netCents: 25000, depositId: null},
+        'qb_Deposit_seed2': deposit('2026-12-05', 25000),
+        'qb_Deposit_seed3': deposit('2026-12-11', 160000),
+        'qb_Deposit_seed4': Object.assign(deposit('2026-12-09', 48001), {differenceCents: 1, giftCount: 1}),
+        'seed-d4': {date: '2026-12-07', direction: 'in', source: 'cash', kind: 'gift', giverId: null, who: 'Anonymous', lineId: 'l6100', lineReason: 'Cash with no giver: on the Member gifts line', fundId: 'general', grossCents: 48000, netCents: 48000, depositId: 'qb_Deposit_seed4', receivedDate: '2026-12-07'},
         'qb_Purchase_seed1_1': {date: '2026-12-09', direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who: 'Corner Cafe', lineId: 'l3100', lineReason: 'QuickBooks account 3100 Hospitality', fundId: 'general', grossCents: 4218, netCents: 4218, depositId: null},
         'qb_Purchase_seed2_1': {date: '2026-12-06', direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who: 'The Larch family', lineId: 'l3100', lineReason: 'QuickBooks account 3100 Hospitality', fundId: 'fund-benevolence', grossCents: 64000, netCents: 64000, depositId: null},
         'qb_Purchase_seed3_1': {date: '2026-12-04', direction: 'out', source: 'quickbooks', kind: 'spending', giverId: null, who: 'Paper Barn', lineId: null, lineReason: 'QuickBooks account 9999 has no budget line', fundId: 'general', grossCents: 31240, netCents: 31240, depositId: null, needsLook: true},

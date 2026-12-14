@@ -245,7 +245,7 @@ function api(fetchFn, apiBase, realmId, accessToken) {
     },
 
     /**
-     * @param {string} entity Purchase | Bill
+     * @param {string} entity Purchase | Bill | Deposit
      * @param {string} id
      * @return {Promise<*>}
      */
