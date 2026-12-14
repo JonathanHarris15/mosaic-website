@@ -4538,8 +4538,17 @@ exports.financeScheduled = onCall(
 //   firebase functions:secrets:set INTUIT_CLIENT_SECRET
 // The ghost project holds the app's sandbox keys and talks to Intuit's
 // sandbox; every other deployment talks to production QuickBooks.
-const INTUIT_CLIENT_ID = defineSecret("INTUIT_CLIENT_ID");
-const INTUIT_CLIENT_SECRET = defineSecret("INTUIT_CLIENT_SECRET");
+//
+// QuickBooks is OFF until a deployment's functions dotenv says QUICKBOOKS=on
+// (the deploy workflows write it). firebase deploy loads every function in
+// this file, even with --only, and stops on any defineSecret that has no
+// value; so the secrets are only declared once they exist. Off, the
+// functions still load and say "QuickBooks isn't set up for this site yet".
+const QUICKBOOKS_ON = process.env.QUICKBOOKS === "on";
+const INTUIT_CLIENT_ID = QUICKBOOKS_ON ?
+  defineSecret("INTUIT_CLIENT_ID") : null;
+const INTUIT_CLIENT_SECRET = QUICKBOOKS_ON ?
+  defineSecret("INTUIT_CLIENT_SECRET") : null;
 const {
   start: quickbooksStartCore,
   finish: quickbooksFinishCore,
@@ -4551,7 +4560,8 @@ const {
 const {API_PRODUCTION, API_SANDBOX} = require("./quickbooks-client");
 // TYPESAFE_API_KEY: the spending categorizer asks Jev after each sync
 // (MOS-32). Without it, charges simply wait in Needs a look.
-const QB_SECRETS = [INTUIT_CLIENT_ID, INTUIT_CLIENT_SECRET, TYPESAFE_API_KEY];
+const QB_SECRETS = INTUIT_CLIENT_ID && INTUIT_CLIENT_SECRET ?
+  [INTUIT_CLIENT_ID, INTUIT_CLIENT_SECRET, TYPESAFE_API_KEY] : [];
 // A first full read can take minutes. The sync's lease is as long as this, so
 // a run that is cut off holds Refresh up for nine minutes at most.
 const QB_TIMEOUT_SECONDS = 540;
@@ -4573,10 +4583,10 @@ function quickbooksDeps() {
     db: admin.firestore(),
     fetch: (/** @type {*} */ url, /** @type {*} */ init) => fetch(url, init),
     now: () => new Date(),
-    app: {
+    app: INTUIT_CLIENT_ID && INTUIT_CLIENT_SECRET ? {
       clientId: INTUIT_CLIENT_ID.value(),
       clientSecret: INTUIT_CLIENT_SECRET.value(),
-    },
+    } : null,
     apiBase: sandbox ? API_SANDBOX : API_PRODUCTION,
     allowedOrigins: origins,
     jevKey: TYPESAFE_API_KEY.value() || "",
@@ -4598,7 +4608,8 @@ function quickbooksCallable(body) {
         } catch (e) {
           const err = /** @type {*} */ (e);
           const codes = ["unauthenticated", "permission-denied",
-            "invalid-argument", "failed-precondition", "unavailable"];
+            "invalid-argument", "failed-precondition", "unavailable",
+            "not-found"];
           if (err && codes.includes(err.code)) {
             throw new HttpsError(err.code, err.message);
           }
@@ -4703,6 +4714,52 @@ exports.financeEntry = onCall(
           throw new HttpsError(e.code, e.message);
         }
         throw err;
+      }
+    },
+);
+
+// MOS-33, ADR 0087. The quarterly report: staff (finance.reports and up)
+// build it live for any range; the treasurer publishes a frozen copy, which
+// members read through publishedReports. finance_published_reports is
+// written only here (rules refuse clients), so a copy never changes.
+const {
+  financeReport: financeReportCore,
+  publishedReports: publishedReportsCore,
+} = require("./finance-report");
+
+/**
+ * Turn a refusal from a finance door into an HttpsError.
+ * @param {*} err the error thrown
+ * @return {*} an HttpsError for a refusal, the error itself otherwise
+ */
+function financeRefusal(err) {
+  if (err && ["unauthenticated", "permission-denied", "invalid-argument",
+    "not-found"].includes(err.code)) {
+    return new HttpsError(err.code, err.message);
+  }
+  return err;
+}
+
+exports.financeReport = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await financeReportCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        throw financeRefusal(err);
+      }
+    },
+);
+
+exports.publishedReports = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await publishedReportsCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        throw financeRefusal(err);
       }
     },
 );
