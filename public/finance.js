@@ -1,15 +1,9 @@
 // Finance page (MOS-23). Who gets in, and which tabs they see. Each tab says
 // what will live there until its own ticket builds it.
 
-// What each tab will hold, keyed by tab id. Reports has two lines because it
-// IS two things: Live totals for finance.full and finance.reports, the
-// Published report for finance.member_report.
-/** @type {Readonly<Record<string, string | {live: string, published: string}>>} */
+// What each tab will hold until its ticket builds it, keyed by tab id.
+/** @type {Readonly<Record<string, string>>} */
 const FINANCE_TAB_LINES = Object.freeze({
-    reports: {
-        live: 'Live totals by budget line and fund will show here. Never who gave.',
-        published: 'Finance reports will show here once they are published to members.',
-    },
 });
 
 // The tabs that draw themselves, and the global each one mounts through.
@@ -21,6 +15,7 @@ const FINANCE_TAB_MOUNTS = Object.freeze({
     givers: 'FinanceGiversTab',
     ledger: 'FinanceLedgerTab',
     statements: 'FinanceStatementsTab',
+    reports: 'FinanceReportsTab',
     settings: 'FinanceSettingsTab',
 });
 
@@ -53,10 +48,7 @@ function financePage() {
 
         get current() {
             const tab = this.tabs.find((t) => t.id === this.tab) || {symbol: '', id: ''};
-            const said = FINANCE_TAB_LINES[tab.id] || '';
-            const line = typeof said === 'string' ? said
-                : (this.seesLiveTotals ? said.live : said.published);
-            return {symbol: tab.symbol, line};
+            return {symbol: tab.symbol, line: FINANCE_TAB_LINES[tab.id] || ''};
         },
 
         /** @param {string} id */
@@ -73,8 +65,10 @@ function financePage() {
         // through financeScheduled. Givers (MOS-26): finance.full only, writes through
         // financeGiver. Ledger (MOS-27): finance.full only, writes through
         // financeEntry. Statements (MOS-34): finance.full only, through
-        // financeStatements. Settings (MOS-28): finance.full only, through
-        // the quickbooks* callables.
+        // financeStatements. Settings (MOS-28): finance.full only, through the
+        // quickbooks* callables. Reports (MOS-33): Live totals for
+        // finance.full and finance.reports through financeReport, the
+        // Published report for finance.member_report through publishedReports.
         mountTab() {
             const id = this.tab;
             if (!FINANCE_TAB_MOUNTS[id] || this.mounted[id]) return;
@@ -88,6 +82,7 @@ function financePage() {
                     db: w.firebase.firestore(),
                     functions: w.firebase.app().functions('us-central1'),
                     canEdit: this.editsBudget,
+                    live: this.seesLiveTotals,
                     uid: auth.currentUser && auth.currentUser.uid,
                 });
             });

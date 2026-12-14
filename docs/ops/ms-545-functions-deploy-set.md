@@ -8,7 +8,7 @@ target first, then ship through that path. No one-off
 ## Standing `--only` targets
 
 ```
-hosting,functions:publicForm,functions:answerLink,functions:onAttendanceCreated,functions:syncAccountRankToPerson,functions:sendPrayerRequestNow,functions:sendPrayerRequestTexts,functions:notifyEldersOnPrayerComplete,functions:smsInbound,functions:mcp,functions:notificationOverview,functions:notificationHistory,functions:notificationRevokeToken,functions:notificationTestPush,functions:translateLiturgy,functions:oosUpdateLiturgy,functions:takeAssignment,functions:judgeCoverList,functions:answerAssignment,functions:inviteToTrade,functions:withdrawTrade,functions:refuseTrade,functions:offerTrade,functions:acceptTrade,functions:setCoverReach,functions:clearTradeNotice,functions:endTradesOnFilledPlace,functions:convertServiceInvolvement,functions:sendEventAnnouncementTells,functions:sendAssignmentNudges,functions:textNewAssignment,functions:sendHeldTradeInvitations,functions:tellTradeParties,functions:sendHeldTradeTells,functions:convertConfirmedAssignments,functions:reconcileCoverOnOccurrence,functions:updateOrderOfServiceUsageStats,functions:noticeLiturgicalRoles,functions:sendLiturgicalRoleNotices,functions:financeTotals,functions:financeScheduled,functions:financeGiver,functions:writeRepeatingTransfers,functions:financeEntry,functions:financeStatements,firestore:rules,storage
+hosting,functions:publicForm,functions:answerLink,functions:onAttendanceCreated,functions:syncAccountRankToPerson,functions:sendPrayerRequestNow,functions:sendPrayerRequestTexts,functions:notifyEldersOnPrayerComplete,functions:smsInbound,functions:mcp,functions:notificationOverview,functions:notificationHistory,functions:notificationRevokeToken,functions:notificationTestPush,functions:translateLiturgy,functions:oosUpdateLiturgy,functions:takeAssignment,functions:judgeCoverList,functions:answerAssignment,functions:inviteToTrade,functions:withdrawTrade,functions:refuseTrade,functions:offerTrade,functions:acceptTrade,functions:setCoverReach,functions:clearTradeNotice,functions:endTradesOnFilledPlace,functions:convertServiceInvolvement,functions:sendEventAnnouncementTells,functions:sendAssignmentNudges,functions:textNewAssignment,functions:sendHeldTradeInvitations,functions:tellTradeParties,functions:sendHeldTradeTells,functions:convertConfirmedAssignments,functions:reconcileCoverOnOccurrence,functions:updateOrderOfServiceUsageStats,functions:noticeLiturgicalRoles,functions:sendLiturgicalRoleNotices,functions:financeTotals,functions:financeScheduled,functions:financeGiver,functions:writeRepeatingTransfers,functions:financeEntry,functions:financeStatements,functions:financeReport,functions:publishedReports,firestore:rules,storage
 ```
 
 | Target | Why it is in the set |
@@ -55,6 +55,8 @@ meant opening the tab did each of them twice.
 | `functions:writeRepeatingTransfers` | Each morning at 5:00 church time, writes the repeating transfers between Funds that fell due (MOS-25). Export name in `functions/index.js` (`onSchedule`). Without this target a treasurer's monthly "General → Savings" never happens. Ids are `repeatingId_date`, so a re-run writes nothing twice. |
 | `functions:financeEntry` | Checks & cash on the Ledger (MOS-27): add, fix, delete, and change a row's budget line or fund. Export name in `functions/index.js` (`onCall`). Without this target the treasurer can't enter a check: rules refuse every client write to `finance_ledger`. |
 | `functions:financeStatements` | Year-end statements (MOS-34): preview one, make a calendar year's PDFs into Storage, zip them, set the letter's logo. Export name in `functions/index.js` (`onCall`). Without this target the Statements tab can show the list and the letter but can't make or zip a statement. |
+| `functions:financeReport` | The quarterly report (MOS-33): builds it for `finance.reports` and up, and lets `finance.full` publish a frozen copy. Export name in `functions/index.js` (`onCall`). Without it the Reports tab shows nothing to staff, and nothing can be published: rules refuse every client write to `finance_published_reports`. |
+| `functions:publishedReports` | Published reports for members (MOS-33). Export name in `functions/index.js` (`onCall`). Without it a member's Reports tab is empty: every `finance_*` collection is closed to them. |
 | `firestore:rules` | Live `firestore.rules` (MS-565). Without this target a Hosting merge that needs a rules hole (MS-530 / #69 Pastoral Assistant `lastNoteAt`) ships writers against the old rules. `firestore:indexes` stays out of this set. |
 | `storage` | Live `storage.rules` (MS-693). The Firebase CLI storage target is the rules file and nothing else — it uploads no objects. It was missing from this set until MS-693, so **every change to `storage.rules` since the file existed has gone unshipped by this job**. The Resources library is the first surface whose read gate lives there: without this target members would be refused every file in it. |
 
@@ -112,6 +114,26 @@ call that does not answer, still translates by kind and position. The
 ghost workflow writes a non-sending placeholder when that project has
 no `TYPESAFE_API_KEY` yet, the same way it does for `GEMINI_KEY`.
 
+## QuickBooks (MOS-28) is off until its secrets exist
+
+`firebase deploy` loads every function in `functions/index.js`, even with
+`--only`, and stops on any `defineSecret` with no value. PR 408 declared
+`INTUIT_CLIENT_ID` / `INTUIT_CLIENT_SECRET` unconditionally and broke every
+prod deploy until the fix. Now they are declared only when the deploy's
+dotenv has `QUICKBOOKS=on`. Off, the `quickbooks*` functions still load, and
+Connect says "QuickBooks isn't set up for this site yet".
+
+To turn it on for a project:
+
+1. Set both secrets on that project (`firebase functions:secrets:set ...`).
+2. Add `'QUICKBOOKS=on'` to that workflow's "Write functions dotenv" step.
+3. For the church job, add the seven `functions:quickbooks*` targets to the
+   list and take them out of `NOT_SHIPPED_BY_THE_JOB`.
+   `test/quickbooks-deploy-gate.test.js` fails if steps 2 and 3 disagree.
+
+A new `defineSecret` anywhere else needs its value set on **both**
+projects before it merges, or the same gate.
+
 ## Dry-run (MS-600) — Maintain CLEAR before live
 
 Same B path as MS-545 / MS-557 / MS-565. Plan only, through the
@@ -126,7 +148,7 @@ gh workflow run "Deploy Firebase (hosting + publicForm)" --ref MS-598 -f dry_run
 ```
 
 Then open the run under Actions and confirm the log prints
-`targets=hosting,functions:publicForm,functions:answerLink,functions:onAttendanceCreated,functions:syncAccountRankToPerson,functions:sendPrayerRequestNow,functions:sendPrayerRequestTexts,functions:notifyEldersOnPrayerComplete,functions:smsInbound,functions:mcp,functions:notificationOverview,functions:notificationHistory,functions:notificationRevokeToken,functions:notificationTestPush,functions:translateLiturgy,functions:oosUpdateLiturgy,functions:takeAssignment,functions:judgeCoverList,functions:answerAssignment,functions:inviteToTrade,functions:withdrawTrade,functions:refuseTrade,functions:offerTrade,functions:acceptTrade,functions:setCoverReach,functions:clearTradeNotice,functions:endTradesOnFilledPlace,functions:convertServiceInvolvement,functions:sendEventAnnouncementTells,functions:sendAssignmentNudges,functions:textNewAssignment,functions:sendHeldTradeInvitations,functions:tellTradeParties,functions:sendHeldTradeTells,functions:convertConfirmedAssignments,functions:reconcileCoverOnOccurrence,functions:updateOrderOfServiceUsageStats,functions:noticeLiturgicalRoles,functions:sendLiturgicalRoleNotices,functions:financeTotals,functions:financeScheduled,functions:financeGiver,functions:writeRepeatingTransfers,functions:financeEntry,functions:financeStatements,firestore:rules,storage`
+`targets=hosting,functions:publicForm,functions:answerLink,functions:onAttendanceCreated,functions:syncAccountRankToPerson,functions:sendPrayerRequestNow,functions:sendPrayerRequestTexts,functions:notifyEldersOnPrayerComplete,functions:smsInbound,functions:mcp,functions:notificationOverview,functions:notificationHistory,functions:notificationRevokeToken,functions:notificationTestPush,functions:translateLiturgy,functions:oosUpdateLiturgy,functions:takeAssignment,functions:judgeCoverList,functions:answerAssignment,functions:inviteToTrade,functions:withdrawTrade,functions:refuseTrade,functions:offerTrade,functions:acceptTrade,functions:setCoverReach,functions:clearTradeNotice,functions:endTradesOnFilledPlace,functions:convertServiceInvolvement,functions:sendEventAnnouncementTells,functions:sendAssignmentNudges,functions:textNewAssignment,functions:sendHeldTradeInvitations,functions:tellTradeParties,functions:sendHeldTradeTells,functions:convertConfirmedAssignments,functions:reconcileCoverOnOccurrence,functions:updateOrderOfServiceUsageStats,functions:noticeLiturgicalRoles,functions:sendLiturgicalRoleNotices,functions:financeTotals,functions:financeScheduled,functions:financeGiver,functions:writeRepeatingTransfers,functions:financeEntry,functions:financeStatements,functions:financeReport,functions:publishedReports,firestore:rules,storage`
 and `dry_run=true`. App Check must stay `monitor`.
 
 Live (push to `main`, or `workflow_dispatch` without `dry_run=true`) waits

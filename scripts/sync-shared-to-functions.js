@@ -130,6 +130,10 @@ const MODULES = [
     // correcting, and the letter: the PDF the function draws and the preview
     // and list on the Statements tab must agree.
     'statement-core.js',
+    // MOS-33. The quarterly report: the report door builds it and freezes it
+    // when published, and the Reports tab draws it, from the same model.
+    // Requires budget-core.js, funds-core.js and ledger-core.js beside it.
+    'report-core.js',
     // MS-278. The MCP writes on a Shepherding Profile — a note, a status, a
     // tag, a document — and the rule from MS-262 holds: every tool delegates,
     // and it delegates to THE SAME code the page calls. These four carry the

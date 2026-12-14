@@ -1645,6 +1645,8 @@ service cloud.firestore {
     // Functions (MOS-27): a check's budget line depends on Membership
     // Changes the treasurer may not read, so financeEntry decides it, and
     // QuickBooks and Stripe rows come from their syncs.
+    // finance_published_reports is written only by financeReport (MOS-33):
+    // a copy published to members must never change after it is published.
     match /{financeCollection}/{financePath=**} {
       allow read: if financeCollection.matches('finance_.*')
         && financeCollection != 'finance_private'
@@ -1652,6 +1654,7 @@ service cloud.firestore {
       allow write: if financeCollection.matches('finance_.*')
         && financeCollection != 'finance_private'
         && financeCollection != 'finance_ledger'
+        && financeCollection != 'finance_published_reports'
         && financeFull();
     }
   }
