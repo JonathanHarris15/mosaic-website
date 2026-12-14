@@ -326,18 +326,18 @@ test('whoever opened it can withdraw it while it is still live', () => {
 
 test('somebody who replied with an offer can take the offer back, and the ask stands', () => {
     const replied = invitation(null, { state: Trade.STATES.OFFERED, offered: [COFFEE] });
-    const result = plan({
+    const result = /** @type {*} */ (plan({
         trade: replied, action: Trade.ACTIONS.WITHDRAW, actorId: SARAH,
-    });
+    }));
     assert.equal(result.ok, true);
     assert.equal(result.to, Trade.STATES.INVITED, 'Bob still asked her');
     assert.deepEqual(result.offered, []);
 });
 
 test('an invitation not yet answered has no offer of hers to take back', () => {
-    const result = plan({
+    const result = /** @type {*} */ (plan({
         trade: invitation(), action: Trade.ACTIONS.WITHDRAW, actorId: SARAH,
-    });
+    }));
     assert.equal(result.ok, false);
     assert.equal(result.reason, Trade.REASONS.NOT_YOURS);
 });

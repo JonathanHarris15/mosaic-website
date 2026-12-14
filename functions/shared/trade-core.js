@@ -327,10 +327,7 @@
             const replied = trade.origin === ORIGINS.INVITATION &&
                 from === STATES.OFFERED && s.actorId === trade.counterpartyId;
             if (!replied) return refuse(REASONS.NOT_YOURS);
-            return {
-                ok: true, from: from, to: STATES.INVITED, settles: false,
-                offered: [], chosen: null,
-            };
+            return settledTo(from, STATES.INVITED);
         }
 
         if (s.action === ACTIONS.OFFER) {

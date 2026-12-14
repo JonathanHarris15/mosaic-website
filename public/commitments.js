@@ -77,6 +77,7 @@
     // somebody taking back their own offer that it was not theirs.
     const SAID_BY_SERVER = ['permission-denied', 'failed-precondition',
         'aborted', 'not-found', 'invalid-argument'];
+    /** @param {*} e @return {string} */
     function swapError(e) {
         const code = String((e && e.code) || '').replace(/^functions\//, '');
         if (SAID_BY_SERVER.indexOf(code) !== -1 && e.message) return e.message;
@@ -783,10 +784,11 @@
 
             // What you put up, so an offer you are waiting on says what it
             // was. Role names, never slugs; dates read as dates.
+            /** @param {*} swap @return {string} */
             offeredLine(swap) {
                 const put = (swap && swap.offered) || [];
                 if (!put.length) return '';
-                return 'In return: ' + put.map(a =>
+                return 'In return: ' + put.map((/** @type {*} */ a) =>
                     this.roleNameFor(a.roleSlug) + ' · ' + this.longDateOf(a.date))
                     .join(', ');
             },

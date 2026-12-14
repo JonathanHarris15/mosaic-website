@@ -539,9 +539,10 @@ function step(db, spec, action) {
     if (!plan.ok) return refusalFor(plan.reason);
 
     // An offer taken back from a reply: the ask stands, nothing has ended.
-    if (plan.to === tradeCore.STATES.INVITED) {
-      tx.update(ref, {state: plan.to, offered: [], offeredAt: null});
-      return {ok: true, tradeId: trade.id, state: plan.to};
+    const to = /** @type {*} */ (plan).to;
+    if (to === tradeCore.STATES.INVITED) {
+      tx.update(ref, {state: to, offered: [], offeredAt: null});
+      return {ok: true, tradeId: trade.id, state: to};
     }
 
     // ⚠ WHO ENDED IT IS RECORDED, and it is not bookkeeping (MS-212). It is
