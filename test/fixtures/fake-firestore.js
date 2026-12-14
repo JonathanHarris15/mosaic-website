@@ -1,10 +1,11 @@
 // A fake Firestore over a flat map of document paths, enough for the finance
-// callables' unit tests (MOS-26, MOS-27, MOS-29): doc get/set/update/delete,
-// collection get, where('==' | '>=' | '<=' | '!=') get, transactions and
-// batches. A transaction is retried, as Firestore's is, when a document it
+// callables' unit tests (MOS-26, MOS-27, MOS-29): doc get/set (with
+// merge)/update/delete, collection get, where('==' | '>=' | '<=' | '!=')
+// get, transactions and batches. A transaction is retried, as Firestore's is, when a document it
 // read (or the answer to a query it ran) changed before it committed, so two
 // callers racing for the same row can be tested. Every write is kept in
-// `writes` as [kind, path], so a test can say nothing was written. Not a test file: it has no tests of its own.
+// `writes` as [kind, path], so a test can say nothing was written. Not a
+// test file: it has no tests of its own.
 
 const OPS = {
     '==': (/** @type {*} */ a, /** @type {*} */ b) => a === b,
@@ -40,7 +41,7 @@ function fakeDb(docs) {
             path,
             get: async () => snap(path),
             peek: () => path + '@' + (versions.get(path) || 0),
-            set: async (/** @type {*} */ data) => apply('set', path, data),
+            set: async (/** @type {*} */ data, /** @type {*} */ opts) => apply(opts && opts.merge ? 'update' : 'set', path, data),
             update: async (/** @type {*} */ data) => {
                 if (!store.has(path)) throw Object.assign(new Error('No document to update'), { code: 5 });
                 apply('update', path, data);

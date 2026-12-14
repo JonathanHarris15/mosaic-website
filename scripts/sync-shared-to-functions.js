@@ -130,6 +130,10 @@ const MODULES = [
     // and what an Adjustment is: the link callable, the QuickBooks write-back
     // and the Ledger tab must agree to the cent.
     'deposit-core.js',
+    // MOS-34. Who gets a Year-end statement, what is on it, when it needs
+    // correcting, and the letter: the PDF the function draws and the preview
+    // and list on the Statements tab must agree.
+    'statement-core.js',
     // MOS-33. The quarterly report: the report door builds it and freezes it
     // when published, and the Reports tab draws it, from the same model.
     // Requires budget-core.js, funds-core.js and ledger-core.js beside it.

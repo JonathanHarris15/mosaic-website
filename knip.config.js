@@ -47,6 +47,11 @@ const CAPACITOR = [
 // declared in functions/package.json (root tests import that copy).
 const NOT_ROOT_DEPS = ['sharp', 'playwright', '@modelcontextprotocol/sdk'];
 
+// Declared at the root for the unit job, which installs root dependencies
+// only: root tests load functions/statement-pdf.js (MOS-34), which requires
+// it. Nothing at the root imports it by name.
+const FOR_ROOT_TESTS = ['pdf-lib'];
+
 // Authored copies knip cannot see: sync-shared-to-functions.js names them in
 // MODULES and copies them into functions/shared. Requiring the script is safe;
 // it only writes when it is the main module.
@@ -54,7 +59,7 @@ const { MODULES } = require('./scripts/sync-shared-to-functions.js');
 const syncedEntries = MODULES.map((name) => path.join('public', name));
 
 module.exports = {
-    ignoreDependencies: [...CAPACITOR, ...NOT_ROOT_DEPS],
+    ignoreDependencies: [...CAPACITOR, ...NOT_ROOT_DEPS, ...FOR_ROOT_TESTS],
     ignoreBinaries: ['java'],
     workspaces: {
         '.': {
