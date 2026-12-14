@@ -18,6 +18,7 @@ const FINANCE_TAB_LINES = Object.freeze({
 const FINANCE_TAB_MOUNTS = Object.freeze({
     budget: 'FinanceBudgetTab',
     funds: 'FinanceFundsSection',
+    scheduled: 'FinanceScheduledSection',
     givers: 'FinanceGiversTab',
     ledger: 'FinanceLedgerTab',
     settings: 'FinanceSettingsTab',
@@ -68,7 +69,8 @@ function financePage() {
         // A tab built by its own ticket draws itself into its panel the
         // first time it opens. Budget (MOS-24) and Funds (MOS-25): the
         // treasurer edits through the collections, an elder reads through
-        // financeTotals. Givers (MOS-26): finance.full only, writes through
+        // financeTotals. Scheduled payments (MOS-36): the same, the elder
+        // through financeScheduled. Givers (MOS-26): finance.full only, writes through
         // financeGiver. Ledger (MOS-27): finance.full only, writes through
         // financeEntry. Settings (MOS-28): finance.full only, through the
         // quickbooks* callables.
