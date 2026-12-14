@@ -361,6 +361,8 @@
                 return;
             }
             const connected = s.status && s.status.state === 'connected';
+            const had = /** @type {?HTMLElement} */ (root.querySelector('[data-auto]:focus'));
+            const focused = had && had.getAttribute('data-auto');
             root.innerHTML = `
                 <div class="qb-page">
                     ${s.notice ? notice(s.notice) : ''}
@@ -379,6 +381,9 @@
                     </section>
                     ${drawAuto()}
                 </div>`;
+            // A save redraws the card; the field being typed in keeps the cursor.
+            const back = focused && /** @type {?HTMLInputElement} */ (root.querySelector(`[data-auto="${focused}"]`));
+            if (back) back.focus();
         }
 
         root.addEventListener('click', (ev) => {
@@ -392,6 +397,11 @@
             else if (act === 'disconnect') disconnect();
             else if (act === 'retry') retry(String(btn.getAttribute('data-row')));
             else if (act === 'save-auto') saveAuto();
+        });
+        root.addEventListener('input', (ev) => {
+            const input = /** @type {HTMLInputElement} */ (ev.target);
+            const auto = /** @type {?('limitDollars' | 'confidencePercent' | 'historyMin')} */ (input.getAttribute('data-auto'));
+            if (auto) s.auto[auto] = input.value;
         });
         root.addEventListener('change', (ev) => {
             const input = /** @type {HTMLInputElement} */ (ev.target);
