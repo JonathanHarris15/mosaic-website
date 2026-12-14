@@ -4,7 +4,6 @@
 // What each tab will hold until its ticket builds it, keyed by tab id.
 /** @type {Readonly<Record<string, string>>} */
 const FINANCE_TAB_LINES = Object.freeze({
-    statements: 'Year-end giving statements will be made here, ready to download.',
 });
 
 // The tabs that draw themselves, and the global each one mounts through.
@@ -15,6 +14,7 @@ const FINANCE_TAB_MOUNTS = Object.freeze({
     scheduled: 'FinanceScheduledSection',
     givers: 'FinanceGiversTab',
     ledger: 'FinanceLedgerTab',
+    statements: 'FinanceStatementsTab',
     reports: 'FinanceReportsTab',
     settings: 'FinanceSettingsTab',
 });
@@ -64,7 +64,8 @@ function financePage() {
         // financeTotals. Scheduled payments (MOS-36): the same, the elder
         // through financeScheduled. Givers (MOS-26): finance.full only, writes through
         // financeGiver. Ledger (MOS-27): finance.full only, writes through
-        // financeEntry. Settings (MOS-28): finance.full only, through the
+        // financeEntry. Statements (MOS-34): finance.full only, through
+        // financeStatements. Settings (MOS-28): finance.full only, through the
         // quickbooks* callables. Reports (MOS-33): Live totals for
         // finance.full and finance.reports through financeReport, the
         // Published report for finance.member_report through publishedReports.
