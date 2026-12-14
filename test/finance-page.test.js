@@ -43,24 +43,24 @@ test('Finance is a drawer destination, so its page wears the hamburger', () => {
     assert.equal(DashboardNav.classifyPage('finance.html').mode, 'drawer');
 });
 
-test('seven tabs in order; Budget and Funds open to finance.reports, Reports to any key, Settings to finance.full', () => {
+test('eight tabs in order; Budget, Funds and Scheduled open to finance.reports, Reports to any key, Settings to finance.full', () => {
     assert.deepEqual(FinanceTabs.TABS.map((t) => t.id),
-        ['ledger', 'budget', 'funds', 'givers', 'statements', 'reports', 'settings']);
+        ['ledger', 'budget', 'funds', 'scheduled', 'givers', 'statements', 'reports', 'settings']);
     assert.deepEqual(FinanceTabs.TABS.map((t) => t.needs),
-        ['full', 'reports', 'reports', 'full', 'full', 'any', 'full']);
+        ['full', 'reports', 'reports', 'reports', 'full', 'full', 'any', 'full']);
 });
 
 test('the treasurer and a super admin get every tab', () => {
     for (const account of [treasurer(), saved('super_admin')]) {
         assert.deepEqual(FinanceTabs.tabsFor(account).map((t) => t.id),
-            ['ledger', 'budget', 'funds', 'givers', 'statements', 'reports', 'settings']);
+            ['ledger', 'budget', 'funds', 'scheduled', 'givers', 'statements', 'reports', 'settings']);
     }
 });
 
-test('an elder sees the Budget and Funds, read-only, beside Reports (MOS-24, MOS-25)', () => {
+test('an elder sees the Budget, Funds and Scheduled payments, read-only, beside Reports (MOS-24, MOS-25, MOS-36)', () => {
     for (const preset of ['elder', 'pastoral_assistant']) {
         assert.deepEqual(FinanceTabs.tabsFor(saved(preset)).map((t) => t.id),
-            ['budget', 'funds', 'reports'], preset);
+            ['budget', 'funds', 'scheduled', 'reports'], preset);
     }
 });
 
