@@ -1,7 +1,9 @@
 /* Finance → Settings: the QuickBooks connection card (MOS-28). Everything
    else comes from mosaic.css (.m-card, .m-btn, .m-notice, .m-status …). */
 
-.qb-page { display: grid; gap: var(--space-md); max-width: 760px; }
+.qb-page { display: grid; gap: var(--space-md) var(--space-lg); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.qb-page > .m-notice, .qb-page > .qb-section--wide { grid-column: 1 / -1; }
+@media (max-width: 960px) { .qb-page { grid-template-columns: minmax(0, 1fr); } }
 .qb-section .m-section__title { font-size: 21px; color: var(--primary); margin-bottom: 8px; }
 .qb-card { padding: 18px 20px; display: grid; gap: 14px; }
 .qb-head { display: flex; align-items: center; gap: 12px; }
@@ -34,8 +36,14 @@
 }
 .qb-failed .m-row__sub, .qb-failed .m-row__title { white-space: normal; overflow: visible; text-overflow: clip; }
 
-/* MOS-33. The church name for report headings. */
-.settings-hint { font-size: 13px; color: var(--on-surface-variant); }
+/* Church details, Budget year, Giving lines (finance audit). */
+.settings-hint { margin: 0; font-size: 13px; color: var(--on-surface-variant); }
+.settings-address { min-height: 64px; resize: vertical; }
+.settings-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+.settings-fact { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.settings-locked { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.settings-locked .material-symbols-outlined { font-size: 18px; color: var(--on-surface-variant); }
+@media (max-width: 640px) { .settings-pair { grid-template-columns: 1fr; } }
 
 /* Filing charges by themselves (MOS-32). */
 .cat-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); }

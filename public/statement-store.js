@@ -1,7 +1,8 @@
 // Statement Store — the Statements tab's reads and writes (MOS-34).
 //
-// finance_settings/statementTemplate  body, church, churchAddress, logo
-//                                     {type, name} (the letter; written here)
+// finance_settings/statementTemplate  the letter: body and logo {type, name}, written
+//                                     here. Its old church and churchAddress are read
+//                                     only as a fallback for Church details (main).
 // finance_statements/{year}_{giverId} what each statement listed when made
 //                                     (written by the financeStatements function)
 // finance_ledger, finance_givers,
@@ -30,14 +31,16 @@
      */
     async function loadYear(db, year) {
         const { from, to } = Core.yearRange(year);
-        const [rowsSnap, giversSnap, fundsSnap, recSnap, tplSnap] = await Promise.all([
+        const [rowsSnap, giversSnap, fundsSnap, recSnap, tplSnap, mainSnap] = await Promise.all([
             db.collection('finance_ledger').where('date', '>=', from).where('date', '<=', to).get(),
             db.collection('finance_givers').get(),
             db.collection('finance_funds').get(),
             db.collection('finance_statements').where('year', '==', year).get(),
             db.collection('finance_settings').doc('statementTemplate').get(),
+            db.collection('finance_settings').doc('main').get(),
         ]);
         const t = tplSnap.exists ? tplSnap.data() : {};
+        const church = Core.churchDetails(mainSnap.exists ? mainSnap.data() : {}, t);
         /** @type {Record<string, string>} */
         const fundNames = { general: 'General' };
         for (const f of docs(fundsSnap)) fundNames[f.id] = f.name;
@@ -48,8 +51,8 @@
             fundNames,
             template: {
                 body: typeof t.body === 'string' && t.body.trim() ? t.body : Core.DEFAULT_TEMPLATE.body,
-                church: t.church || '',
-                churchAddress: t.churchAddress || '',
+                church: church.church,
+                churchAddress: church.churchAddress,
                 logo: t.logo || null,
                 saved: tplSnap.exists && typeof t.body === 'string',
             },
@@ -58,14 +61,14 @@
 
     /**
      * @param {*} db
-     * @param {{body: string, church: string, churchAddress: string}} t
+     * The letter's words. The church's name and address are Church details
+     * in Settings, saved there.
+     * @param {{body: string}} t
      * @param {?string} uid
      */
     function saveTemplate(db, t, uid) {
         return db.collection('finance_settings').doc('statementTemplate').set({
             body: t.body,
-            church: t.church.trim(),
-            churchAddress: t.churchAddress.trim(),
             updatedAt: /** @type {*} */ (global).firebase.firestore.FieldValue.serverTimestamp(),
             updatedBy: uid || null,
         }, { merge: true });

@@ -187,3 +187,15 @@ test('logo: a PNG is kept and drawn at the top of the letter; something else is 
     await call(db, files, {action: 'logo', data: null});
     assert.equal(db.store.get('finance_settings/statementTemplate').logo, null);
 });
+
+// Finance audit: one church name. Church details in Settings print on the
+// letter; a preview's draft can't change them.
+test('the letter prints the church name and address from Church details in Settings', async () => {
+    const db = church({'finance_settings/main': {churchName: 'Harbor Hill Church', churchAddress: '1 Bay Road\nPort Lavaca, TX 77979'}});
+    const files = fakeFiles();
+    const reply = await call(db, files, {action: 'preview', year: 2027, giverId: 'gAda',
+        template: {body: 'Dear {name}, from {church}.\n\n{gifts}\n\nNo goods or services were given.', church: 'Typed In A Draft'}});
+    const text = pdfText(Buffer.from(reply.pdf, 'base64')).join(' ');
+    assert.match(text, /Harbor Hill Church/);
+    assert.doesNotMatch(text, /Grace Hill|Typed In A Draft/);
+});

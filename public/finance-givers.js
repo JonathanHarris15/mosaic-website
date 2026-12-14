@@ -1,11 +1,12 @@
 // The Givers tab of the Finance page (MOS-26).
 //
-// The same shape as the Budget tab: the list on the left, a side card on the
-// right. The list is every giver (merged ones hidden), searchable, with a
-// Needs a look filter and each giver's total for this calendar year. The side
-// card edits the picked giver: details, linked People, outside line, its
-// gifts (each can be moved to another giver), and merging it into another.
-// With nothing picked, it holds the two church lines a gift lands on.
+// The list is a table across the page: every giver (merged ones hidden),
+// searchable, filtered (needs a look, people, organizations, not linked) and
+// sorted by name or by what they gave this calendar year. A picked giver opens
+// across the page too: what they gave, Member gifts against outside ones,
+// who is linked, and their gifts (each can be moved to another giver), with
+// merging below. Edit details opens the form beside it, or over it on a phone.
+// The two church lines a gift lands on are set in Settings.
 //
 // Only `finance.full` opens this tab (finance-tabs.js). Every rule is
 // GiverCore's; every write to a giver goes through the financeGiver function
@@ -43,7 +44,9 @@
             /** @type {?Error} */ error: null,
             /** @type {*} */ data: null,
             query: '',
-            needsLookOnly: false,
+            /** @type {'all'|'look'|'people'|'orgs'|'unlinked'} */ show: 'all',
+            /** @type {'name'|'given'} */ sort: 'name',
+            editing: false,
             /** @type {?string} */ sel: null,
             /** @type {?Draft} */ draft: null,
             /** @type {?Array<*>} */ gifts: null,
@@ -85,6 +88,7 @@
         /** @param {?string} id */
         async function pick(id) {
             s.sel = id;
+            s.editing = id === 'new';
             s.merging = null;
             s.moving = null;
             s.fieldError = null;
@@ -95,9 +99,7 @@
                 ? { id: null, kind: 'person', name: '', email: '', address: '', personIds: [], outsideLineId: null, needsLook: false }
                 : g ? { id: g.id, kind: g.kind, name: g.name, email: g.email, address: g.address, personIds: g.personIds.slice(), outsideLineId: g.outsideLineId, needsLook: g.needsLook } : null;
             draw();
-            // On a narrow screen the card sits above the list: bring it into view.
-            const side = root.querySelector('.givers-side');
-            if (id && side && global.matchMedia && global.matchMedia('(max-width: 1023px)').matches) side.scrollIntoView({ block: 'start' });
+            if (id) global.scrollTo && global.scrollTo({ top: 0 });
             if (g) {
                 try {
                     s.gifts = await Store.giftsOf(opts.db, g.id);
@@ -124,47 +126,57 @@
             const focused = /** @type {*} */ (document.activeElement);
             const keep = focused && root.contains(focused) && focused.dataset && focused.dataset.keep
                 ? { key: focused.dataset.keep, at: focused.selectionStart } : null;
-            root.innerHTML = notice + bar() + `<div class="givers-layout${s.draft ? ' givers-layout--picked' : ''}">
-                <div class="givers-list">${list()}</div>
-                <aside class="givers-side" aria-label="Giver details">${side()}</aside></div>`;
+            root.innerHTML = notice + (s.draft ? detail() : bar() + list());
             if (keep) {
                 const el = /** @type {*} */ (root.querySelector(`[data-keep="${keep.key}"]`));
                 if (el) { el.focus(); if (keep.at != null) el.setSelectionRange(keep.at, keep.at); }
             }
         }
 
+        const FILTERS = /** @type {Array<[string, string]>} */ ([['all', 'All'], ['look', 'Needs a look'], ['people', 'People'], ['orgs', 'Organizations'], ['unlinked', 'Not linked to People']]);
+
         function bar() {
             const flagged = s.data.givers.filter((/** @type {Giver} */ g) => !g.mergedInto && g.needsLook).length;
+            const chip = (/** @type {string} */ id, /** @type {string} */ label) => `<button type="button" class="givers-chip" data-act="show" data-show="${id}" aria-pressed="${s.show === id}">${id === 'look' ? icon('flag') : ''}${label}${id === 'look' ? `<b>${flagged}</b>` : ''}</button>`;
             return `<div class="givers-bar">
                 <span class="m-search givers-search">${icon('search')}
                     <input type="search" placeholder="Search givers, emails or people" aria-label="Search givers" data-field="query" data-keep="query" value="${esc(s.query)}"/></span>
-                <button type="button" class="givers-chip" data-act="needs-look" aria-pressed="${s.needsLookOnly}">${icon('flag')}Needs a look<b>${flagged}</b></button>
+                <div class="givers-chips" role="group" aria-label="Show">${FILTERS.map(([id, label]) => chip(id, label)).join('')}</div>
                 <span class="givers-bar__fill"></span>
                 <button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="pick" data-id="new">${icon('add')}New giver</button>
             </div>`;
         }
 
+        /** Who is linked, said once: nothing when it is the giver's own name. @param {Giver} g */
+        function linkedWords(g) {
+            if (!g.personIds.length) return '<span class="givers-unlinked">Not linked</span>';
+            const names = g.personIds.map((id) => (personById(id) || { name: 'Someone no longer in People' }).name);
+            if (names.length === 1 && names[0].trim().toLowerCase() === g.name.trim().toLowerCase()) return `<span class="givers-linked">${icon('link')}Linked</span>`;
+            return esc(names.join(', '));
+        }
+
         function list() {
-            const rows = Core.listGivers(s.data.givers, s.query, s.needsLookOnly, peopleIndex());
             if (!s.data.givers.length) {
                 return `<div class="m-empty"><span class="material-symbols-outlined">volunteer_activism</span>
                     <p>No givers yet. Add one here, or they'll appear as gifts come in.</p></div>`;
             }
-            if (!rows.length) return `<div class="givers-none">${s.needsLookOnly ? 'Nothing needs a look.' : 'No giver matches that search.'}</div>`;
-            const head = `<div class="givers-head"><span>Giver</span><span>Given in ${year}</span></div>`;
-            return head + `<div class="m-card-list">${rows.map((/** @type {Giver} */ g) => {
-                const names = g.personIds.map((id) => (personById(id) || { name: 'Someone no longer in People' }).name);
-                const sub = [Core.KIND_LABELS[g.kind]].concat(names.length ? [names.join(', ')] : ['Not linked to People']);
-                return `<div class="m-row m-row--interactive givers-row${s.sel === g.id ? ' m-row--current' : ''}" role="button" tabindex="0" data-act="pick" data-id="${esc(g.id)}" aria-pressed="${s.sel === g.id}">
-                    <span class="m-row__main"><span class="m-row__title">${esc(g.name)}${g.needsLook ? ' <span class="givers-flag">Needs a look</span>' : ''}</span>
-                    <span class="m-row__sub">${esc(sub.join(' · '))}</span></span>
-                    ${money(s.data.totals[g.id] || 0)}</div>`;
-            }).join('')}</div>`;
-        }
-
-        function side() {
-            if (!s.draft) return settingsCard();
-            return giverCard();
+            const keep = /** @type {Record<string, (g: Giver) => boolean>} */ ({
+                all: () => true, look: (g) => g.needsLook, people: (g) => g.kind !== 'organization',
+                orgs: (g) => g.kind === 'organization', unlinked: (g) => !g.personIds.length,
+            })[s.show];
+            const total = (/** @type {Giver} */ g) => s.data.totals[g.id] || 0;
+            const rows = Core.listGivers(s.data.givers, s.query, false, peopleIndex()).filter(keep);
+            if (s.sort === 'given') rows.sort((/** @type {Giver} */ a, /** @type {Giver} */ b) => total(b) - total(a) || a.name.localeCompare(b.name));
+            if (!rows.length) return `<div class="givers-none">${s.show === 'look' ? 'Nothing needs a look.' : 'No giver matches.'}</div>`;
+            const sortHead = (/** @type {string} */ key, /** @type {string} */ label, /** @type {string} */ cls) => `<th scope="col" class="${cls}" aria-sort="${s.sort === key ? (key === 'name' ? 'ascending' : 'descending') : 'none'}">
+                <button type="button" class="givers-sort" data-act="sort" data-sort="${key}">${label}${s.sort === key ? icon(key === 'name' ? 'arrow_upward' : 'arrow_downward') : ''}</button></th>`;
+            return `<div class="givers-count">${rows.length} giver${rows.length === 1 ? '' : 's'}</div>
+                <table class="givers-table"><thead><tr>${sortHead('name', 'Giver', '')}<th scope="col" class="givers-kindcol">Kind</th><th scope="col" class="givers-linkcol">Linked in People</th>${sortHead('given', `Given in ${year}`, 'givers-amt')}</tr></thead>
+                <tbody>${rows.map((/** @type {Giver} */ g) => `<tr class="givers-row" tabindex="0" role="button" data-act="pick" data-id="${esc(g.id)}">
+                    <td class="givers-name">${esc(g.name)}${g.needsLook ? ' <span class="givers-flag">Needs a look</span>' : ''}</td>
+                    <td class="givers-kindcol">${esc(Core.KIND_LABELS[g.kind])}</td>
+                    <td class="givers-linkcol">${linkedWords(g)}</td>
+                    <td class="givers-amt">${money(total(g))}</td></tr>`).join('')}</tbody></table>`;
         }
 
         /** The lines a gift may land on, as <option>s. @param {?string} chosen */
@@ -173,35 +185,48 @@
                 .map((/** @type {*} */ l) => `<option value="${esc(l.id)}" ${l.id === chosen ? 'selected' : ''}>${l.number} ${esc(l.name)}</option>`).join('');
         }
 
-        function settingsCard() {
-            const options = (/** @type {?string} */ chosen) => '<option value="">Choose a line…</option>' + lineOptions(chosen);
-            const live = s.data.givers.filter((/** @type {Giver} */ g) => !g.mergedInto);
-            return `<div class="m-card givers-panel">
-                <div><div class="givers-kicker">Givers</div><h3 class="givers-title">${live.length} giver${live.length === 1 ? '' : 's'}</h3></div>
-                <p class="givers-hint">Pick a giver to see their gifts and details. A gift is a <b>Member gift</b> when anyone linked to its giver was a Member on the gift's date. Any other gift lands on the giver's <b>outside line</b>, or the default below.</p>
-                <label class="m-field"><span class="m-label">Line for Member gifts</span>
-                    <select class="m-select" data-act="setting" data-key="memberLineId">${options(s.data.memberLineId)}</select></label>
-                <label class="m-field"><span class="m-label">Default outside line</span>
-                    <select class="m-select" data-act="setting" data-key="outsideLineId">${options(s.data.outsideLineId)}</select></label>
-                <p class="givers-hint">Changing these affects new gifts only. Gifts already in keep their line.</p>
-                ${s.fieldError ? `<span class="givers-err" role="alert">${esc(s.fieldError)}</span>` : ''}
+        /** A picked giver, across the page; a new one is only its form. */
+        function detail() {
+            const d = /** @type {Draft} */ (s.draft);
+            const back = `<button type="button" class="m-btn m-btn--quiet m-btn--sm givers-back" data-act="close">${icon('arrow_back')}All givers</button>`;
+            if (!d.id) return back + `<div class="givers-new">${giverCard()}</div>`;
+            const saved = giverById(d.id);
+            const look = saved && saved.needsLook ? `<div class="givers-look">${icon('flag')}<div><b>Needs a look.</b> This giver came in with an email nobody matched. Its gifts land on the outside line until you link the right people and confirm.
+                <div class="givers-look__acts"><button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="confirm">Confirm giver</button>
+                <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="merge-open">Merge into an existing giver</button></div></div></div>` : '';
+            const head = `<div class="givers-detail__head"><div><div class="givers-kicker">${esc(Core.KIND_LABELS[d.kind])}${saved && saved.email ? ` · ${esc(saved.email)}` : ''}</div>
+                <h2 class="givers-name-title">${esc(saved ? saved.name : d.name)}</h2></div>
+                <button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="edit" aria-pressed="${s.editing}">${icon('edit')}Edit details</button></div>`;
+            const main = `<div class="givers-detail__main">${summary(/** @type {Giver} */ (saved))}${look}${gifts()}
+                ${saved && !saved.needsLook ? mergeBlock() : ''}${saved && saved.needsLook && s.merging ? mergeBlock() : ''}</div>`;
+            const side = s.editing ? `<aside class="givers-side fin-side fin-side--sheet fin-side--open" aria-label="Giver details">
+                <div class="fin-side__bar"><b>Edit details</b><button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="edit">${icon('close')}Close</button></div>${giverCard()}</aside>` : '';
+            return back + head + `<div class="givers-detail${s.editing ? ' givers-detail--editing' : ''}">${main}${side}</div>`;
+        }
+
+        /** What this giver gave this year, and on which lines. @param {Giver} g */
+        function summary(g) {
+            const own = (s.gifts || []).filter(Core.isGiverRow);
+            const thisYear = own.filter((/** @type {*} */ r) => String(r.date).slice(0, 4) === String(year));
+            const member = thisYear.filter((/** @type {*} */ r) => r.lineId === s.data.memberLineId).reduce((/** @type {number} */ t, /** @type {*} */ r) => t + (r.grossCents || 0), 0);
+            const given = s.data.totals[g.id] || 0;
+            const tile = (/** @type {string} */ label, /** @type {string} */ value, /** @type {string} */ sub) => `<div class="givers-tile"><span>${label}</span><b>${value}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+            const people = g.personIds.map((id) => esc((personById(id) || { name: 'Someone no longer in People' }).name));
+            return `<div class="givers-tiles">
+                ${tile(`Given in ${year}`, money(given), s.gifts ? `${thisYear.length} gift${thisYear.length === 1 ? '' : 's'}` : '')}
+                ${tile('Member gifts', s.gifts ? money(member) : '…', s.gifts ? `Outside: ${Money.formatMoney(given - member)}` : '')}
+                ${tile('Linked in People', people.length ? people.join(', ') : '<span class="givers-unlinked">Nobody</span>', people.length ? '' : 'Gifts land on the outside line')}
             </div>`;
         }
 
         function giverCard() {
             const d = /** @type {Draft} */ (s.draft);
-            const saved = d.id ? giverById(d.id) : null;
             const kinds = Core.KINDS.map((/** @type {string} */ k) => `<button type="button" class="m-seg__opt" data-act="kind" data-kind="${k}" aria-pressed="${d.kind === k}">${Core.KIND_LABELS[k]}</button>`).join('');
             const fallback = lineById(s.data.outsideLineId);
             const outsideOptions = `<option value="">Church default${fallback ? `: ${fallback.number}` : ''}</option>` + lineOptions(d.outsideLineId);
-            const look = saved && saved.needsLook ? `<div class="givers-look">${icon('flag')}<div><b>Needs a look.</b> This giver came in with an email nobody matched. Its gifts land on the outside line until you link the right people and confirm.
-                <div class="givers-look__acts"><button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="confirm">Confirm giver</button>
-                <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="merge-open">Merge into an existing giver</button></div></div></div>` : '';
             return `<div class="m-card givers-panel">
-                <div class="givers-panel__head"><div><div class="givers-kicker">${d.id ? Core.KIND_LABELS[d.kind] : 'New giver'}</div>
-                    <h3 class="givers-title">${esc(d.name || 'Unnamed giver')}</h3></div>
-                    <button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="close" aria-label="Close">${icon('close')}</button></div>
-                ${look}
+                <div class="givers-panel__head"><div><div class="givers-kicker">${d.id ? 'Details' : 'New giver'}</div>
+                    <h3 class="givers-title">${esc(d.name || 'Unnamed giver')}</h3></div></div>
                 <form class="givers-form" data-form="giver" novalidate>
                     <div class="m-seg givers-kinds" role="group" aria-label="Kind of giver">${kinds}</div>
                     <label class="m-field"><span class="m-label">Name, as it reads on a statement</span>
@@ -213,13 +238,10 @@
                     ${peoplePicker(d)}
                     <label class="m-field"><span class="m-label">Outside line</span>
                         <select class="m-select" data-field="outsideLineId">${outsideOptions}</select>
-                        <span class="givers-hint">Used when no one linked was a Member on the gift's date.</span></label>
+                        <span class="givers-hint">Used when no one linked was a Member on the gift's date. The church default is set in <a href="#settings">Settings</a>.</span></label>
                     ${s.fieldError ? `<span class="givers-err" role="alert">${esc(s.fieldError)}</span>` : ''}
                     <div><button type="submit" class="m-btn m-btn--primary m-btn--sm" ${s.busy ? 'disabled' : ''}>${d.id ? 'Save' : 'Add giver'}</button></div>
                 </form>
-                ${d.id ? gifts() : ''}
-                ${d.id && saved && !saved.needsLook ? mergeBlock() : ''}
-                ${d.id && saved && saved.needsLook && s.merging ? mergeBlock() : ''}
             </div>`;
         }
 
@@ -242,19 +264,20 @@
         }
 
         function gifts() {
-            if (s.gifts == null) return `<div class="givers-sub"><h4>Gifts</h4><div class="m-loading"><span class="m-spinner"></span></div></div>`;
+            if (s.gifts == null) return `<div class="givers-sub"><h3>Gifts</h3><div class="m-loading"><span class="m-spinner"></span></div></div>`;
             const own = s.gifts.filter(Core.isGiverRow);
-            if (!own.length) return `<div class="givers-sub"><h4>Gifts</h4><p class="givers-hint">No gifts yet.</p></div>`;
-            return `<div class="givers-sub"><h4>Gifts <span>${own.length}</span></h4><div class="givers-gifts">${own.map((/** @type {*} */ r) => {
-                const moving = s.moving && s.moving.giftId === r.id;
-                return `<div class="givers-gift">
-                    <div class="givers-gift__main"><span class="givers-gift__date">${esc(Core.formatDay(r.date))}</span>
-                        <span class="givers-gift__line">${esc(r.kind === 'registration' ? 'Registration · ' + lineLabel(r.lineId) : lineLabel(r.lineId))}${r.lineByHand ? ' · changed by hand' : ''}</span>
-                        ${r.lineReason ? `<span class="givers-gift__why">${esc(r.lineReason)}</span>` : ''}</div>
-                    ${money(r.grossCents)}
-                    <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="move-open" data-id="${esc(r.id)}">Move</button>
-                    ${moving ? movePicker() : ''}</div>`;
-            }).join('')}</div></div>`;
+            if (!own.length) return `<div class="givers-sub"><h3>Gifts</h3><p class="givers-hint">No gifts yet.</p></div>`;
+            return `<div class="givers-sub"><h3>Gifts <span>${own.length}</span></h3><table class="givers-gifts"><thead><tr>
+                <th scope="col">Date</th><th scope="col">Budget line</th><th scope="col" class="givers-amt">Amount</th><th scope="col"><span class="sr-only">Move</span></th></tr></thead><tbody>
+                ${own.map((/** @type {*} */ r) => {
+                    const moving = s.moving && s.moving.giftId === r.id;
+                    return `<tr class="givers-gift"><td class="givers-gift__date">${esc(Core.formatDay(r.date))}</td>
+                        <td><span class="givers-gift__line">${esc(r.kind === 'registration' ? 'Registration · ' + lineLabel(r.lineId) : lineLabel(r.lineId))}${r.lineByHand ? ' · changed by hand' : ''}</span>
+                        ${r.lineReason ? `<span class="givers-gift__why">${esc(r.lineReason)}</span>` : ''}</td>
+                        <td class="givers-amt">${money(r.grossCents)}</td>
+                        <td class="givers-gift__act"><button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="move-open" data-id="${esc(r.id)}">Move</button></td></tr>
+                        ${moving ? `<tr class="givers-gift--moving"><td colspan="4">${movePicker()}</td></tr>` : ''}`;
+                }).join('')}</tbody></table></div>`;
         }
 
         /** @param {string} query @param {?string} exclude */
@@ -344,7 +367,9 @@
                 case 'retry': load(); return;
                 case 'pick': pick(id); return;
                 case 'close': pick(null); return;
-                case 'needs-look': s.needsLookOnly = !s.needsLookOnly; break;
+                case 'edit': s.editing = !s.editing; s.fieldError = null; break;
+                case 'show': s.show = el.dataset.show; break;
+                case 'sort': s.sort = el.dataset.sort; break;
                 case 'kind': if (d) d.kind = el.dataset.kind; break;
                 case 'link': if (d) { d.personIds.push(id); s.peopleQuery = ''; } break;
                 case 'unlink': if (d) d.personIds = d.personIds.filter((p) => p !== id); break;
@@ -402,14 +427,6 @@
 
         root.addEventListener('change', (/** @type {*} */ e) => {
             const t = e.target;
-            if (t.dataset.act === 'setting') {
-                const key = t.dataset.key;
-                run(async () => {
-                    await Store.saveChurchLines(opts.db, s.data.lines, { [key]: t.value || null });
-                    return 'Saved. New gifts will use it.';
-                }, null);
-                return;
-            }
             if (t.dataset.field === 'outsideLineId' && s.draft) s.draft.outsideLineId = t.value || null;
         });
 

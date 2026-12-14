@@ -117,6 +117,26 @@
             sel: null, adding: null, split: null, collapsed: new Set(),
             showRetired: false, notice: null, fieldError: null, proj: null,
         };
+        /** @type {?{year: number, lines: Record<string, number>}} what each line has spent or taken in so far */
+        let soFar = null;
+        /** @param {*} reply financeTotals' answer */
+        const keepSoFar = (reply) => {
+            if (!reply || reply.year == null) return;
+            /** @type {Record<string, number>} */
+            const lines = {};
+            for (const l of reply.lines || []) lines[l.id] = l.actual || 0;
+            soFar = { year: reply.year, lines };
+        };
+        /** The treasurer reads the books directly, so a year's actuals come on their own. @param {number} year */
+        async function loadSoFar(year) {
+            const call = opts.functions && opts.functions.httpsCallable('financeTotals');
+            if (!call || (soFar && soFar.year === year)) return;
+            try {
+                const res = await call({ year });
+                keepSoFar(res.data);
+                if (s.year === year) draw();
+            } catch (err) { console.warn(err); }
+        }
 
         /** @param {?number} year */
         async function load(year) {
@@ -133,11 +153,13 @@
                     ]);
                     s.data = data;
                     s.proj = totals ? totals.data.projections || null : null;
+                    if (totals) keepSoFar(totals.data);
                     if (!totals) console.warn('Budget projection unavailable: financeTotals failed.');
                 } else {
                     const res = await call(year != null ? { year } : {});
                     s.data = fromTotals(res.data);
                     s.proj = res.data.projections || null;
+                    keepSoFar(res.data);
                 }
                 const asked = year != null ? year : s.data.loadedYear;
                 s.year = Core.openingYear(yearsOf(), today(), s.data.startMonth, asked);
@@ -172,7 +194,7 @@
             }
             root.innerHTML = notice + yearBar() + overview() + `<div class="budget-layout">
                 <div class="budget-list">${SECTIONS.map(section).join('')}${closingBalance()}</div>
-                <aside class="budget-side" aria-label="Line details">${side()}</aside></div>`;
+                <aside class="budget-side fin-side fin-side--sheet${s.sel || s.adding ? ' fin-side--open' : ''}" aria-label="Line details">${side()}</aside></div>`;
         }
 
         function emptyState() {
@@ -180,8 +202,8 @@
                 ? `<button type="button" class="m-btn m-btn--primary" data-act="add" data-parent="">${icon('add')}Add the first line</button>`
                 : '';
             const adding = s.adding ? `<div class="m-card budget-panel" style="max-width:420px">${addForm()}</div>` : '';
-            return `<div class="m-empty"><p>No budget lines yet. ${canEdit ? 'Add them here, or a developer can load last year\'s spreadsheet.' : 'The treasurer hasn\'t set up the budget.'}</p>${s.adding ? '' : action}</div>
-                ${adding}${canEdit ? `<div class="m-card" style="max-width:420px;margin-top:var(--space-md)">${settings()}</div>` : ''}`;
+            return `<div class="m-empty"><p>No budget lines yet. ${canEdit ? 'Add them here, or a developer can load last year\'s spreadsheet.' : 'The treasurer hasn\'t set up the budget.'}</p>${s.adding ? '' : action}
+                ${canEdit ? `<p class="budget-hint">The month the church's year starts is set in <a href="#settings">Settings</a>.</p>` : ''}</div>${adding}`;
         }
 
         function yearBar() {
@@ -231,8 +253,6 @@
         function section(sec) {
             const b = budget();
             const sums = Core.rollupFor(s.data.lines, b);
-            /** @type {Record<string, number>[]} */
-            const quarterSums = [1, 2, 3, 4].map((quarter) => Core.rollupFor(s.data.lines, b, { quarter }));
             const total = Core.budgetTotals(s.data.lines, sums)[sec.kind];
             const rows = visibleRows(sec.kind);
             const proj = showProjections();
@@ -240,19 +260,15 @@
                 const l = node.line;
                 const bottom = !node.children.length;
                 const folded = s.collapsed.has(l.id);
-                const own = Array.isArray(b.quarters[l.id]) && canEdit;
-                const qs = quarterSums.map((q) => q[l.id] || 0);
-                const max = Math.max(...qs, 1);
                 const twist = bottom ? '<span class="budget-twist-sp"></span>'
                     : `<button type="button" class="budget-twist" data-act="fold" data-id="${l.id}" aria-expanded="${!folded}" aria-label="${folded ? 'Open' : 'Fold'} ${esc(l.name)}">${icon(folded ? 'chevron_right' : 'expand_more')}</button>`;
                 return `<div class="m-row m-row--interactive budget-row${bottom ? '' : ' budget-row--parent'}${l.retired ? ' budget-row--retired' : ''}${s.sel === l.id ? ' m-row--current' : ''}"
                         style="--d:${node.depth}" role="button" tabindex="0" data-act="pick" data-id="${l.id}" aria-pressed="${s.sel === l.id}">
                     ${twist}<span class="budget-num">${l.number}</span>
                     <span class="m-row__main"><span class="m-row__title">${esc(l.name)}</span>${l.retired ? '<span class="m-row__sub">Retired</span>' : ''}</span>
-                    <span class="budget-qbars${own ? ' budget-qbars--own' : ''}" aria-hidden="true" title="${qs.map((v, i) => `Q${i + 1} ${Core.formatMoney(v)}`).join(' · ')}">${qs.map((v) => `<span style="height:${Math.max(2, Math.round((v / max) * 22))}px"></span>`).join('')}</span>
-                    ${proj ? projCells(l.id) : ''}<span class="budget-amt">${money(sums[l.id] || 0)}</span></div>`;
+                    ${proj ? projCells(l) : ''}${usedCell(l, sums[l.id] || 0)}<span class="budget-amt">${money(sums[l.id] || 0)}</span></div>`;
             }).join('');
-            if (rows.length && proj) inner = colHead() + inner;
+            if (rows.length) inner = colHead(sec.kind) + inner;
             if (!rows.length) inner = `<div class="budget-none">No ${sec.title.toLowerCase()} lines yet.</div>`;
             if (canEdit) inner += `<button type="button" class="budget-add" data-act="add" data-parent="" data-kind="${sec.kind}">${icon('add')}Add a line to ${sec.title}</button>`;
             return `<section class="m-section"><div class="budget-sechead"><h2 class="m-section__title">${sec.title}</h2>
@@ -268,20 +284,45 @@
         /** @param {?number} cents */
         const projMoney = (cents) => (cents == null ? '<span class="budget-proj__none">—</span>' : esc(dollars(cents)));
 
-        function colHead() {
-            const p = /** @type {Projections} */ (s.proj);
+        /** @param {string} kind */
+        function colHead(kind) {
+            const p = s.proj;
+            const proj = showProjections() && p;
             return `<div class="budget-colhead" aria-hidden="true"><span class="budget-colhead__fill"></span>
-                <span class="budget-proj">FY${p.lastYear} actual</span><span class="budget-proj">FY${p.thisYear} projected</span>
+                ${proj ? `<span class="budget-proj">FY${p.lastYear} actual</span><span class="budget-proj">FY${p.thisYear} projected</span>` : ''}
+                ${hasSoFar() ? `<span class="budget-used">${kind === 'revenue' ? 'Received' : 'Spent'} so far</span>` : ''}
                 <span class="budget-colhead__amt">FY${s.year} budget</span></div>`;
         }
 
-        /** @param {string} id */
-        function projCells(id) {
-            const p = /** @type {Projections} */ (s.proj).lines[id];
+        /** Whether what each line has done so far is known for the year shown. */
+        const hasSoFar = () => !!soFar && soFar.year === s.year;
+
+        /**
+         * What a line has spent (or taken in) so far, with a bar of how much
+         * of its budget that is: amber past nine tenths, red once over.
+         * @param {BudgetLine} l @param {number} budgeted
+         */
+        function usedCell(l, budgeted) {
+            if (!hasSoFar()) return '';
+            const used = /** @type {*} */ (soFar).lines[l.id] || 0;
+            const pct = budgeted > 0 ? Math.round((used / budgeted) * 100) : (used ? 100 : 0);
+            const spend = l.kind !== 'revenue';
+            const tone = spend && pct > 100 ? ' budget-used--over' : spend && pct >= 90 ? ' budget-used--near' : '';
+            const words = budgeted > 0 ? `${pct}% of its budget` : 'No budget';
+            return `<span class="budget-used${tone}" title="${words}"><span class="budget-money">${esc(dollars(used))}</span>
+                <span class="budget-usedbar" aria-hidden="true"><i style="width:${Math.min(100, pct)}%"></i></span></span>`;
+        }
+
+        /** @param {BudgetLine} l */
+        function projCells(l) {
+            const p = /** @type {Projections} */ (s.proj).lines[l.id];
             if (!p) return '<span class="budget-proj"></span><span class="budget-proj"></span>';
             const hover = esc(Projection.basisWords(p));
+            // Amber when the year's pace runs past what this year has budgeted.
+            const budgeted = Core.rollupFor(s.data.lines, budget())[l.id] || 0;
+            const over = l.kind !== 'revenue' && p.projectedFullYear != null && s.year === p.thisYear && budgeted > 0 && p.projectedFullYear > budgeted;
             return `<span class="budget-proj" title="FY${p.thisYear - 1} actual">${projMoney(p.lastYearActual)}</span>
-                <span class="budget-proj" title="${hover}">${projMoney(p.projectedFullYear)}</span>`;
+                <span class="budget-proj${over ? ' budget-proj--over' : ''}" title="${over ? 'On pace to go over its budget. ' : ''}${hover}">${projMoney(p.projectedFullYear)}</span>`;
         }
 
         /** @param {BudgetLine} l */
@@ -332,11 +373,13 @@
         }
 
         function side() {
-            if (s.adding) return `<div class="m-card budget-panel">${addForm()}</div>`;
+            // On a phone the panel is a sheet, closed from its bar.
+            const bar = (/** @type {string} */ title) => `<div class="fin-side__bar"><b>${title}</b><button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="close">${icon('close')}Close</button></div>`;
+            if (s.adding) return `${bar('New line')}<div class="m-card budget-panel">${addForm()}</div>`;
             const line = s.sel && lineById(s.sel);
-            if (line) return `<div class="m-card budget-panel">${panel(line)}</div>`;
+            if (line) return `${bar('Budget line')}<div class="m-card budget-panel">${panel(line)}</div>`;
             return canEdit
-                ? `<div class="m-card">${settings()}</div><p class="budget-hint">Pick a line to change it.</p>`
+                ? `<p class="budget-hint">Pick a line to change it. The month the year starts is set in <a href="#settings">Settings</a>.</p>`
                 : '<p class="budget-hint">View only. Pick a line to see its quarters.</p>';
         }
 
@@ -464,19 +507,6 @@
                 <div><button type="submit" class="m-btn m-btn--primary m-btn--sm">Add line</button></div></form>`;
         }
 
-        function settings() {
-            const years = yearsOf();
-            const month = s.data.startMonth;
-            if (!Core.canChangeStartMonth(years)) {
-                return `<div class="m-setting"><div><div class="m-setting__title">The year starts in</div>
-                    <p class="m-setting__hint">Settled once FY${years[0]} was made. Changing it would move every past quarter.</p></div>
-                    <span class="budget-locked">${icon('lock')}${Core.MONTH_NAMES[month - 1]}</span></div>`;
-            }
-            return `<label class="m-setting"><div><div class="m-setting__title">The year starts in</div>
-                <p class="m-setting__hint">The month the church's books start. It can't change once a budget year exists.</p></div>
-                <select class="m-select" data-act="start-month" style="min-width:150px">${Core.MONTH_NAMES.map((/** @type {string} */ n, /** @type {number} */ i) => `<option value="${i + 1}" ${i + 1 === month ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
-        }
-
         // ── Doing ────────────────────────────────────────────────────────────
 
         /**
@@ -508,6 +538,7 @@
                     s.split = null;
                     s.year = Number(el.dataset.year);
                     if (!canEdit) { load(s.year); return; }
+                    loadSoFar(s.year);
                     break;
                 case 'fold': s.collapsed.has(id) ? s.collapsed.delete(id) : s.collapsed.add(id); break;
                 case 'pick': s.sel = id; s.adding = null; s.split = null; s.fieldError = null; break;
@@ -587,10 +618,6 @@
         root.addEventListener('change', (/** @type {*} */ e) => {
             const t = e.target;
             if (t.dataset.act === 'show-retired') { s.showRetired = t.checked; draw(); return; }
-            if (t.dataset.act === 'start-month') {
-                run(() => Store.setStartMonth(opts.db, s.data.budgets, Number(t.value)), 'Start month saved.');
-                return;
-            }
             const line = s.sel && lineById(s.sel);
             if (!line) return;
             if (t.dataset.field === 'name' || t.dataset.field === 'number') {

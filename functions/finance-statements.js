@@ -88,13 +88,16 @@ const zipPath = (year) =>
  * @return {Promise<*>} the saved template, or the seeded one
  */
 async function templateOf(db) {
-  const snap = await db.collection("finance_settings").doc(TEMPLATE_DOC).get();
+  const [snap, mainSnap] = await Promise.all([
+    db.collection("finance_settings").doc(TEMPLATE_DOC).get(),
+    db.collection("finance_settings").doc("main").get(),
+  ]);
   const t = snap.exists ? snap.data() : {};
+  const main = mainSnap.exists ? mainSnap.data() : {};
   return {
     body: typeof t.body === "string" && t.body.trim() ?
       t.body : Statement.DEFAULT_TEMPLATE.body,
-    church: String(t.church || ""),
-    churchAddress: String(t.churchAddress || ""),
+    ...Statement.churchDetails(main, t),
     logo: t.logo || null,
   };
 }
@@ -161,7 +164,8 @@ function pdfOf(s, template, fundNames, logo, today) {
 const todayOf = (deps) => Funds.churchToday(deps.now ? deps.now() : new Date());
 
 /**
- * A template sent with a preview: only its three words fields.
+ * A template sent with a preview: only its letter. The church's name and
+ * address are Church details in Settings, never the draft's.
  * @param {*} t
  * @param {*} saved
  * @return {*}
@@ -170,8 +174,8 @@ function draftTemplate(t, saved) {
   if (!t || typeof t !== "object") return saved;
   const draft = {
     body: String(t.body || "").slice(0, 20000),
-    church: String(t.church || "").slice(0, 200),
-    churchAddress: String(t.churchAddress || "").slice(0, 500),
+    church: saved.church,
+    churchAddress: saved.churchAddress,
     logo: saved.logo,
   };
   const errors = Statement.templateErrors(draft);

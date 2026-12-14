@@ -5,8 +5,10 @@
 // how many gifts, the total, and where its statement stands: not made yet,
 // made, or needing a corrected one because a gift changed since. The side
 // card shows a picked giver's letter as it will print, with Download and
-// Make. With nothing picked, it holds the letter itself: the church's name,
-// address and logo, and the words, previewed live with the first giver.
+// Make. With nothing picked, it shows the letter as it will print for the
+// first giver. Edit letter opens the words and the logo beside that preview,
+// with buttons that put in each field (shown as [Giver's name], saved as
+// {name}). The church's name and address are Church details in Settings.
 //
 // Only `finance.full` opens this tab (finance-tabs.js). Who gets a statement
 // and the letter are StatementCore's; making the PDFs, the zip and the logo
@@ -57,7 +59,8 @@
             query: '',
             /** @type {'all'|'new'|'correct'} */ show: 'all',
             /** @type {?string} */ sel: null,
-            /** @type {?{body: string, church: string, churchAddress: string}} */ draft: null,
+            /** @type {?{body: string}} */ draft: null,
+            editing: false,
             /** @type {?string} */ logoUrl: null,
             /** @type {?{text: string, bad?: boolean}} */ notice: null,
             /** @type {?string} */ busy: null,
@@ -72,7 +75,7 @@
                 const unsaved = s.data && dirty() ? s.draft : null;
                 s.data = await Store.loadYear(opts.db, s.year);
                 const t = s.data.template;
-                s.draft = unsaved || { body: t.body, church: t.church, churchAddress: t.churchAddress };
+                s.draft = unsaved || { body: t.body };
                 s.error = null;
                 loadLogo();
             } catch (err) {
@@ -93,8 +96,7 @@
 
         const entry = (/** @type {?string} */ id) => (s.data.list.find((/** @type {*} */ x) => x.giverId === id) || null);
         const template = () => Object.assign({}, s.data.template, s.draft);
-        const dirty = () => !!s.draft && (s.draft.body !== s.data.template.body
-            || s.draft.church !== s.data.template.church || s.draft.churchAddress !== s.data.template.churchAddress);
+        const dirty = () => !!s.draft && s.draft.body !== s.data.template.body;
 
         // ── Drawing ──────────────────────────────────────────────────────────
 
@@ -112,9 +114,11 @@
             const keep = focused && root.contains(focused) && focused.dataset && focused.dataset.keep
                 ? { key: focused.dataset.keep, at: focused.selectionStart, end: focused.selectionEnd, scroll: focused.scrollTop } : null;
             const notice = s.notice ? `<div class="m-notice${s.notice.bad ? ' m-notice--error' : ''}" role="status">${esc(s.notice.text)}</div>` : '';
-            root.innerHTML = notice + bar() + summary() + `<div class="stm-layout${s.sel ? ' stm-layout--picked' : ''}">
+            root.innerHTML = s.editing
+                ? notice + `<div class="stm-edit">${editorCard()}<aside class="stm-edit__preview" aria-label="Preview">${previewCard(true)}</aside></div>`
+                : notice + bar() + summary() + `<div class="stm-layout${s.sel ? ' stm-layout--picked' : ''}">
                 <div class="stm-list">${list()}</div>
-                <aside class="stm-side" aria-label="${s.sel ? 'Statement' : 'The letter'}">${s.sel ? giverCard() : letterCard()}</aside></div>`;
+                <aside class="stm-side fin-side${s.sel ? ' fin-side--open' : ''}" aria-label="${s.sel ? 'Statement' : 'The letter'}">${s.sel ? giverCard() : previewCard(false)}</aside></div>`;
             if (keep) {
                 const el = /** @type {*} */ (root.querySelector(`[data-keep="${keep.key}"]`));
                 if (el) { el.focus(); if (keep.at != null) el.setSelectionRange(keep.at, keep.end); el.scrollTop = keep.scroll; }
@@ -200,7 +204,7 @@
 
         function giverCard() {
             const x = entry(s.sel);
-            if (!x) return letterCard();
+            if (!x) return previewCard(false);
             const made = x.state === 'made';
             const actions = [];
             if (x.state === 'correct' || x.state === 'new') {
@@ -225,36 +229,48 @@
             </div>`;
         }
 
-        function letterCard() {
+        /** The letter as every giver gets it, shown with the first giver. @param {boolean} editing */
+        function previewCard(editing) {
+            const d = /** @type {*} */ (s.draft);
+            const errors = Core.templateErrors(d);
+            const sample = s.data.models[0] || null;
+            const church = s.data.template.church;
+            const where = church ? `Signed ${esc(church)}. ` : '<b>No church name yet.</b> ';
+            return `<div class="m-card stm-panel">
+                <div class="stm-panel__head"><div><div class="stm-kicker">Every statement</div><h3 class="stm-title">The letter</h3></div>
+                    ${editing ? '' : `<button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="edit-letter">${icon('edit')}Edit letter</button>`}</div>
+                ${editing ? '' : `<p class="stm-hint">Pick a giver to see their own statement. ${where}The church's name and address are in <a href="#settings">Settings</a>.</p>`}
+                ${!s.data.template.saved && !dirty() ? '<p class="stm-hint">This is the standard letter. Edit it to make it your church\'s own.</p>' : ''}
+                ${sample && !errors.length ? `<div class="stm-acts"><span class="stm-hint">Shown for ${esc(sample.name)}</span>
+                    <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="pdf" data-id="${esc(sample.giverId)}" ${s.busy ? 'disabled' : ''}>${icon('picture_as_pdf')}Open as PDF</button></div>
+                    ${paper(sample)}` : sample ? '<p class="stm-hint">Fix the letter to see it here.</p>' : `<p class="stm-hint">No one has a gift in ${s.year} to show it with yet.</p>`}
+            </div>`;
+        }
+
+        function editorCard() {
             const d = /** @type {*} */ (s.draft);
             const errors = Core.templateErrors(d);
             const warnings = Core.templateWarnings(d);
-            const sample = s.data.models[0] || null;
-            const tokens = Core.PLACEHOLDERS.map((/** @type {string} */ p) => `<code>{${p}}</code>`).join(' ');
             const logo = s.data.template.logo;
-            return `<div class="m-card stm-panel">
-                <div><div class="stm-kicker">Every statement</div><h3 class="stm-title">The letter</h3></div>
-                <p class="stm-hint">Pick a giver to see their statement. The letter below is the same for everyone; the words in { } are filled in for each giver.</p>
-                <label class="m-field"><span class="m-label">Church name</span>
-                    <input class="m-input" data-field="church" data-keep="church" value="${esc(d.church)}" placeholder="Your church's name"/></label>
-                <label class="m-field"><span class="m-label">Church mailing address</span>
-                    <textarea class="m-input stm-address" rows="2" data-field="churchAddress" data-keep="churchAddress">${esc(d.churchAddress)}</textarea></label>
+            const fields = Core.PLACEHOLDERS.map((/** @type {string} */ p) =>
+                `<button type="button" class="stm-field" data-act="insert" data-key="${p}">${icon('add')}${esc(Core.FIELD_WORDS[p])}</button>`).join('');
+            return `<div class="m-card stm-panel stm-editor">
+                <div class="stm-panel__head"><div><div class="stm-kicker">Every statement</div><h3 class="stm-title">Edit the letter</h3></div>
+                    <button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="close-editor" aria-label="Close the editor">${icon('close')}</button></div>
                 <div class="m-field"><span class="m-label">Logo at the top</span>
                     <div class="stm-logo">${logo ? `${icon('image')}<span>${esc(logo.name || 'Logo')}</span>
                         <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="logo-remove">Remove</button>`
                         : '<span class="stm-hint">No logo. The letter starts with the giver\'s name.</span>'}
                         <label class="m-btn m-btn--secondary m-btn--sm stm-upload">${icon('upload')}${logo ? 'Replace' : 'Add a logo'}<input type="file" accept="image/png,image/jpeg" data-act="logo" hidden></label></div></div>
+                <div class="m-field"><span class="m-label">Put in a field where the cursor is</span>
+                    <div class="stm-fields">${fields}</div></div>
                 <label class="m-field"><span class="m-label">Letter</span>
-                    <textarea class="m-input stm-body" rows="14" data-field="body" data-keep="body">${esc(d.body)}</textarea>
-                    <span class="stm-hint">Fills in: ${tokens}. Leave a blank line between paragraphs. {gifts} on its own line is the list of gifts.</span></label>
+                    <textarea class="m-input stm-body" rows="18" data-field="body" data-keep="body">${esc(Core.fieldsToWords(d.body))}</textarea>
+                    <span class="stm-hint">Words in [brackets] are filled in for each giver. Leave a blank line between paragraphs. [List of gifts] goes on a line of its own.</span></label>
                 ${errors.length ? `<span class="stm-err" role="alert">${esc(Core.TEMPLATE_WORDS[errors[0]])}</span>` : ''}
                 ${!errors.length && warnings.length ? `<span class="stm-err stm-err--soft" role="status">${esc(Core.TEMPLATE_WORDS[warnings[0]])}</span>` : ''}
                 <div class="stm-acts"><button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="save-letter" ${!dirty() || errors.length || s.busy ? 'disabled' : ''}>Save letter</button>
-                    ${dirty() ? '<button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="undo-letter">Undo changes</button>' : ''}
-                    ${!s.data.template.saved && !dirty() ? '<span class="stm-hint">This is your treasurer\'s letter from last year. Save it to keep it.</span>' : ''}</div>
-                ${sample && !errors.length ? `<div class="stm-sub"><h4>Preview with ${esc(sample.name)}</h4>
-                    <div class="stm-acts"><button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="pdf" data-id="${esc(sample.giverId)}" ${s.busy ? 'disabled' : ''}>${icon('picture_as_pdf')}Open as PDF</button></div>
-                    ${paper(sample)}</div>` : ''}
+                    ${dirty() ? '<button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="undo-letter">Undo changes</button>' : '<span class="stm-hint">No changes yet.</span>'}</div>
             </div>`;
         }
 
@@ -301,16 +317,33 @@
                 case 'retry': load(); return;
                 case 'pick': s.sel = el.dataset.id; s.notice = null; break;
                 case 'close': s.sel = null; break;
+                case 'edit-letter': s.editing = true; s.sel = null; s.notice = null; break;
+                case 'close-editor':
+                    if (dirty()) { s.notice = { text: 'Save the letter first, or undo your changes.', bad: true }; break; }
+                    s.editing = false; s.notice = null; break;
+                case 'insert': {
+                    const area = /** @type {?HTMLTextAreaElement} */ (root.querySelector('textarea[data-field="body"]'));
+                    if (!area || !s.draft) return;
+                    const words = `[${Core.FIELD_WORDS[el.dataset.key]}]`;
+                    const at = area.selectionStart != null ? area.selectionStart : area.value.length;
+                    const end = area.selectionEnd != null ? area.selectionEnd : at;
+                    const text = area.value.slice(0, at) + words + area.value.slice(end);
+                    s.draft.body = Core.wordsToFields(text);
+                    draw();
+                    const again = /** @type {?HTMLTextAreaElement} */ (root.querySelector('textarea[data-field="body"]'));
+                    if (again) { again.focus(); again.setSelectionRange(at + words.length, at + words.length); }
+                    return;
+                }
                 case 'show': s.show = s.show === el.dataset.show ? 'all' : el.dataset.show; break;
                 case 'undo-letter': {
-                    const t = s.data.template;
-                    s.draft = { body: t.body, church: t.church, churchAddress: t.churchAddress };
+                    s.draft = { body: s.data.template.body };
                     break;
                 }
                 case 'save-letter':
                     run('save', async () => {
                         await Store.saveTemplate(opts.db, /** @type {*} */ (s.draft), opts.uid);
                         Object.assign(s.data.template, s.draft, { saved: true });
+                        s.editing = false;
                         return 'Letter saved. Statements made from now on use it.';
                     });
                     return;
@@ -369,8 +402,8 @@
             const t = e.target;
             const f = t.dataset.field;
             if (f === 'query') { s.query = t.value; draw(); return; }
-            if (s.draft && (f === 'body' || f === 'church' || f === 'churchAddress')) {
-                /** @type {*} */ (s.draft)[f] = t.value;
+            if (s.draft && f === 'body') {
+                s.draft.body = Core.wordsToFields(t.value);
                 draw();
             }
         });

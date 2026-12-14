@@ -34,6 +34,11 @@
     const Money = /** @type {*} */ (global).BudgetCore;
     const Givers = /** @type {*} */ (global).GiverStore;
 
+    /** Undeposited shows this many of the newest items before "Show all". */
+    const WAITING_SHOWN = 5;
+    /** An item waiting longer than this many days asks whether it went to the bank. */
+    const STALE_DAYS = 30;
+
     const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
     /** @param {*} s @return {string} */
@@ -50,6 +55,11 @@
     function shortDate(day, withYear) {
         const [y, m, d] = String(day).split('-').map(Number);
         return `${MONTHS[m - 1].slice(0, 3)} ${d}${withYear ? ', ' + y : ''}`;
+    }
+    /** @param {string} day @param {number} n @return {string} the day n days before */
+    function dayBefore(day, n) {
+        const [y, m, d] = day.split('-').map(Number);
+        return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
     }
     /** @param {number} cents @return {string} "$1,041.67", "−$42.18": the Ledger shows every cent */
     const dollars = (cents) => (cents < 0 ? '−' : '') + '$' + (Math.abs(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -92,9 +102,10 @@
             /** @type {?string} the deposit the ticks are for */ ticksFor: null,
             /** @type {?{amount: string, lineId: ?string, note: string}} */ adjust: null,
             /** @type {Set<string>} deposits folded shut */ folded: new Set(),
+            /** @type {?('add'|'waiting')} which side card a phone opened as a sheet */ sheet: null,
+            /** every Undeposited item shown, not only the newest */ allWaiting: false,
         };
         let previewTurn = 0;
-        let fees = false;
 
         const lineById = (/** @type {?string} */ id) => s.around.lines.find((/** @type {*} */ l) => l.id === id) || null;
         const lineLabel = (/** @type {?string} */ id) => {
@@ -199,9 +210,11 @@
             const keep = focused && root.contains(focused) && focused.dataset && focused.dataset.keep
                 ? { key: focused.dataset.keep, at: focused.selectionStart } : null;
             const notice = s.notice ? `<div class="m-notice${s.notice.bad ? ' m-notice--error' : ''}" role="status">${esc(s.notice.text)}</div>` : '';
+            const open = !!(s.picked || s.sheet);
+            const shows = s.picked ? 'pick' : (s.sheet || '');
             root.innerHTML = notice + `<div class="ledger-layout">
-                <section class="ledger-main" aria-label="Ledger">${cards()}${bar()}${table()}</section>
-                <aside class="ledger-side" aria-label="Checks and cash">${panel()}</aside></div>`;
+                <section class="ledger-main" aria-label="Ledger">${cards()}${phoneButtons()}${bar()}${table()}</section>
+                <aside class="ledger-side fin-side fin-side--sheet${open ? ' fin-side--open' : ''}" data-shows="${shows}" aria-label="Checks and cash">${panel()}</aside></div>`;
             if (keep) {
                 const el = /** @type {*} */ (root.querySelector(`[data-keep="${keep.key}"]`));
                 if (el) { el.focus(); try { if (keep.at != null) el.setSelectionRange(keep.at, keep.at); } catch (e) { /* a date field has no caret */ } }
@@ -228,11 +241,22 @@
                 `<div class="ledger-card${extra}"><span>${label}</span><b>${value}</b></div>`;
             const unknown = '<span class="ledger-unknown">Not known</span>';
             const money = (/** @type {?number} */ c) => (c == null ? unknown : `<span class="ledger-money${c < 0 ? ' ledger-neg' : ''}">${Money.formatMoney(c)}</span>`);
+            // One row of four: the other funds are one total that opens Funds.
+            const others = h.funds.reduce((/** @type {?number} */ t, /** @type {*} */ f) => (t == null || f.balance == null ? null : t + f.balance), 0);
             return `<div class="ledger-cards">
-                ${card(h.bank ? `Cash in bank · entered ${shortDate(h.bank.asOf)}` : 'Cash in bank', h.bank ? money(h.bank.cents) : '<span class="ledger-unknown">Type it in on Funds</span>', '')}
+                ${card(h.bank ? `Cash in bank · entered ${shortDate(h.bank.asOf)}` : 'Cash in bank', h.bank ? money(h.bank.cents) : '<a class="ledger-unknown" href="#funds">Type it in on Funds</a>', '')}
                 ${card('General fund', money(h.general), '')}
-                ${h.funds.map((/** @type {*} */ f) => card(`${esc(f.name)} fund`, money(f.balance), '')).join('')}
-                <button type="button" class="ledger-card ledger-card--look${h.needsLook ? ' ledger-card--flag' : ''}" data-act="show" data-show="look"><span>Needs a look</span><b>${h.needsLook}</b></button>
+                ${h.funds.length ? `<a class="ledger-card" href="#funds"><span>Other funds · ${h.funds.length}</span><b>${money(others)}</b></a>` : ''}
+                <button type="button" class="ledger-card ledger-card--look${h.needsLook ? ' ledger-card--flag' : ''}" data-act="show" data-show="look" aria-pressed="${s.filter.show === 'look'}"><span>Needs a look</span><b>${h.needsLook}</b></button>
+            </div>`;
+        }
+
+        /** On a phone the side column is two buttons that open it as a sheet. */
+        function phoneButtons() {
+            const u = Core.undeposited(s.around.waiting);
+            return `<div class="fin-narrow ledger-phone">
+                <button type="button" class="m-btn m-btn--primary" data-act="sheet" data-sheet="add">${icon('add')}Add check or cash</button>
+                <button type="button" class="m-btn m-btn--secondary" data-act="sheet" data-sheet="waiting">${icon('savings')}Undeposited · ${u.count ? `${u.count} · ${dollars(u.cents)}` : 'none'}</button>
             </div>`;
         }
 
@@ -248,6 +272,7 @@
                 <label class="ledger-fund"><span class="sr-only">Fund</span><select class="m-field__input" data-field="fundId" aria-label="Fund">${fundOpts}</select></label>
                 <div class="ledger-range" role="group" aria-label="Dates">
                     <button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="month" data-step="-1" aria-label="Month before" title="Month before">${icon('chevron_left')}</button>
+                    <span class="ledger-range__words">${esc(rangeWords())}</span>
                     <input type="date" class="m-field__input" data-field="from" value="${esc(s.filter.from)}" aria-label="From"/>
                     <span aria-hidden="true">–</span>
                     <input type="date" class="m-field__input" data-field="to" value="${esc(s.filter.to)}" aria-label="To"/>
@@ -285,8 +310,12 @@
                 return `${flag}<span class="ledger-pick"><span class="ledger-pick__line">${p.source === 'jev' ? 'Jev' : 'Usually'}: ${lineLabel(p.lineId)}</span>
                     <button type="button" class="m-btn m-btn--secondary m-btn--sm ledger-accept" data-act="accept" data-id="${esc(r.id)}"${s.busy ? ' disabled' : ''}>Accept</button></span>`;
             }
-            return lineLabel(r.lineId) + (r.lineByHand ? ' <span class="ledger-hand" title="Changed by hand">· by hand</span>' : '');
+            return lineLabel(r.lineId) + (r.lineByHand ? ' <span class="ledger-hand" title="Changed by hand">· by hand</span>' : '') + fundTag(r);
         }
+
+        /** The fund a row is in, when it isn't General. @param {*} r */
+        const fundTag = (r) => (r.kind === 'deposit' || (r.fundId || Funds.GENERAL) === Funds.GENERAL ? ''
+            : ` <span class="ledger-fundtag">${esc(fundName(r.fundId))}</span>`);
 
         /** Where a deposit stands, as linking last settled it. @param {*} r */
         const depositState = (r) => r;
@@ -311,17 +340,15 @@
             const fold = deposit && kids.length
                 ? `<button type="button" class="m-icon-btn m-icon-btn--ghost ledger-fold" data-act="fold" data-id="${esc(r.id)}" aria-expanded="${!!open}" aria-label="${open ? 'Hide' : 'Show'} its gifts">${icon(open ? 'expand_more' : 'chevron_right')}</button>`
                 : '';
-            const fund = deposit || (r.fundId || Funds.GENERAL) === Funds.GENERAL ? '' : `<span class="ledger-fundtag">${esc(fundName(r.fundId))}</span>`;
-            const amount = `<span class="ledger-money${deposit ? ' ledger-in' : ''}">${out ? '−' : deposit ? '+' : ''}${dollars(r.grossCents || 0)}</span>`;
+            const amount = `<span class="ledger-money${deposit ? ' ledger-in' : ''}">${out ? '−' : deposit ? '+' : ''}${dollars(r.grossCents || 0)}</span>`
+                + (r.feeCents ? `<small class="ledger-fee">${dollars(r.feeCents)} fee</small>` : '');
             const picked = s.picked && s.picked.id === r.id;
             return `<tr class="ledger-row${deposit ? ' ledger-row--deposit' : ''}${o.child ? ' ledger-row--child' : ''}${picked ? ' ledger-row--picked' : ''}" data-act="pick" data-id="${esc(r.id)}" tabindex="0">
                 <td class="ledger-date">${o.child ? '' : shortDate(r.date)}</td>
                 <td class="ledger-who">${o.child ? '<span class="ledger-hook" aria-hidden="true">↳</span>' : ''}${deposit ? `${fold}<b>Bank deposit</b>` : who}</td>
-                <td class="ledger-line"${deposit ? ' colspan="2"' : ''}>${deposit ? depositWords(r) : lineCell(r)}</td>
-                ${deposit ? '' : `<td class="ledger-fundcell">${fund}</td>`}
+                <td class="ledger-line">${deposit ? depositWords(r) : lineCell(r)}</td>
                 <td class="ledger-from">${esc(Core.cameFrom(r))}${Cat.rowLabel(r) ? ` · <span class="ledger-auto">${esc(Cat.rowLabel(r))}</span>` : ''}</td>
                 <td class="ledger-amt">${amount}</td>
-                ${fees ? `<td class="ledger-fee">${r.feeCents ? dollars(r.feeCents) : '—'}</td>` : ''}
             </tr>`;
         }
 
@@ -337,14 +364,12 @@
             if (!view.length) {
                 const why = s.rows.length ? 'Nothing here matches these filters.' : 'Nothing in the Ledger for these dates yet.';
                 return head + `<div class="m-empty ledger-empty">${icon('receipt_long')}<p>${why}</p>
-                    ${s.rows.length ? '<button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="show" data-show="all">Show all</button>' : '<p class="ledger-hint">Add a check or cash on the right, or connect QuickBooks in Settings.</p>'}</div>`;
+                    ${s.rows.length ? '<button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="show" data-show="all">Show all</button>' : '<p class="ledger-hint">Add a check or cash, or connect QuickBooks in <a href="#settings">Settings</a>.</p>'}</div>`;
             }
-            // The Fee column shows only when something in view paid one (MOS-30's card gifts).
-            fees = view.some((/** @type {*} */ v) => v.row.feeCents || v.children.some((/** @type {*} */ c) => c.feeCents));
             const body = view.map((/** @type {*} */ v) => tr(v.row, { children: v.children })
                 + (s.folded.has(v.row.id) ? '' : v.children.map((/** @type {*} */ c) => tr(c, { child: true })).join(''))).join('');
             return head + `<div class="ledger-scroll"><table class="ledger-table">
-                <thead><tr><th scope="col">Date</th><th scope="col">Who</th><th scope="col">Budget line</th><th scope="col">Fund</th><th scope="col" class="ledger-from">Came from</th><th scope="col" class="ledger-amt">Amount</th>${fees ? '<th scope="col" class="ledger-fee">Fee</th>' : ''}</tr></thead>
+                <thead><tr><th scope="col">Date</th><th scope="col">Who</th><th scope="col">Budget line</th><th scope="col" class="ledger-from">Came from</th><th scope="col" class="ledger-amt">Amount</th></tr></thead>
                 <tbody>${body}</tbody></table></div>`;
         }
 
@@ -353,7 +378,11 @@
         function panel() {
             const p = s.picked;
             const body = p && p.kind === 'deposit' ? depositPanel(p) : p && !Core.mayChange(p) ? labelPanel(p) : entryPanel();
-            return `<div class="m-card ledger-panel">${body}</div>${undepositedList()}`;
+            // A phone shows this as a sheet; its bar closes it and says what was saved.
+            const title = p ? (p.kind === 'deposit' ? 'Bank deposit' : 'Entry') : s.sheet === 'waiting' ? 'Undeposited' : 'Checks &amp; cash';
+            const said = s.notice ? `<div class="m-notice${s.notice.bad ? ' m-notice--error' : ''} ledger-said" role="status">${esc(s.notice.text)}</div>` : '';
+            return `<div class="fin-side__bar"><b>${title}</b><button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="sheetclose">${icon('close')}Close</button></div>
+                ${said}<div class="m-card ledger-panel">${body}</div>${undepositedList()}`;
         }
 
         // ── A picked Bank deposit (MOS-29) ──────────────────────────────────
@@ -605,15 +634,26 @@
                 return `<div class="ledger-match">${icon('link')}<span>${esc(lead)} the <button type="button" class="ledger-link" data-act="pick" data-id="${esc(m.depositId)}">${esc(shortDate(m.date))} deposit of ${dollars(m.depositCents)}</button>${part}</span>
                     <button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="linkmatch" data-deposit="${esc(m.depositId)}" data-ids="${esc(m.ids.join(','))}"${s.busy ? ' disabled' : ''}>Link</button></div>`;
             };
-            const groups = u.groups.map((/** @type {*} */ g) => `<div class="ledger-ugroup"><h4>Received ${esc(shortDate(g.date))}</h4>
-                ${g.rows.map((/** @type {*} */ r) => `<button type="button" class="ledger-uitem${s.picked && s.picked.id === r.id ? ' ledger-uitem--picked' : ''}${matched.has(r.id) ? ' ledger-uitem--matched' : ''}" data-act="pick" data-id="${esc(r.id)}">
+            // The newest few, and any that match a deposit; the rest behind "Show all".
+            const shown = new Set(s.allWaiting ? order : order.slice(0, WAITING_SHOWN).concat([...matched]));
+            const stale = dayBefore(today, STALE_DAYS);
+            const groups = u.groups.map((/** @type {*} */ g) => {
+                const rows = g.rows.filter((/** @type {*} */ r) => shown.has(r.id));
+                if (!rows.length) return '';
+                const old = g.date < stale;
+                return `<div class="ledger-ugroup"><h4>Received ${esc(shortDate(g.date, old))}${old ? ` <span class="ledger-old">${icon('schedule')}Over ${STALE_DAYS} days: was it deposited?</span>` : ''}</h4>
+                ${rows.map((/** @type {*} */ r) => `<button type="button" class="ledger-uitem${s.picked && s.picked.id === r.id ? ' ledger-uitem--picked' : ''}${matched.has(r.id) ? ' ledger-uitem--matched' : ''}" data-act="pick" data-id="${esc(r.id)}">
                     <span><b>${r.giverId ? esc(r.who) : `<i>${Core.ANONYMOUS}</i>`}</b> · ${r.source === 'check' ? 'check' + (r.check && r.check.number ? ' #' + esc(r.check.number) : '') : 'cash'}</span>
-                    <span class="ledger-money">${dollars(r.grossCents)}</span></button>${after.has(r.id) ? matchBox(after.get(r.id)) : ''}`).join('')}</div>`).join('');
+                    <span class="ledger-money">${dollars(r.grossCents)}</span></button>${after.has(r.id) ? matchBox(after.get(r.id)) : ''}`).join('')}</div>`;
+            }).join('');
+            const hidden = u.count - shown.size;
+            const more = hidden > 0 ? `<button type="button" class="ledger-link" data-act="allwaiting">Show all ${u.count}</button>`
+                : s.allWaiting && u.count > WAITING_SHOWN ? '<button type="button" class="ledger-link" data-act="allwaiting">Show only the newest</button>' : '';
             return `<section class="m-card ledger-undep" aria-label="Undeposited">
                 <div class="ledger-undep__head"><h3 class="ledger-panel__title">Undeposited</h3>
                 <span class="ledger-money">${u.count} · ${dollars(u.cents)}</span></div>
                 <p class="ledger-sub">Checks and cash entered but not yet matched to a bank deposit.</p>
-                ${groups || '<p class="ledger-hint ledger-allin">' + icon('task_alt') + 'Everything entered has reached the bank.</p>'}</section>`;
+                ${groups || '<p class="ledger-hint ledger-allin">' + icon('task_alt') + 'Everything entered has reached the bank.</p>'}${more}</section>`;
         }
 
         // ── Acting ──────────────────────────────────────────────────────────
@@ -814,8 +854,6 @@
                 s.picked = Object.assign({}, r, { $lineId: r.needsLook ? null : r.lineId, $fundId: r.fundId || Funds.GENERAL });
             }
             draw();
-            const side = root.querySelector('.ledger-side');
-            if (side && window.matchMedia && window.matchMedia('(max-width: 1099px)').matches) side.scrollIntoView({ block: 'start' });
         }
 
         /** @param {number} step */
@@ -857,6 +895,9 @@
             else if (act === 'show') { s.filter.show = el.dataset.show; draw(); }
             else if (act === 'month') stepMonth(Number(el.dataset.step));
             else if (act === 'pick') pick(el.dataset.id);
+            else if (act === 'sheet') { s.sheet = el.dataset.sheet; s.notice = null; draw(); }
+            else if (act === 'sheetclose') { s.sheet = null; s.picked = null; s.adjust = null; s.ticksFor = null; s.form = blankForm(today); s.fieldError = null; s.preview = null; draw(); askPreview(); }
+            else if (act === 'allwaiting') { s.allWaiting = !s.allWaiting; drawSide(); }
             else if (act === 'close') { s.picked = null; s.adjust = null; s.ticksFor = null; s.form = blankForm(today); s.fieldError = null; s.preview = null; draw(); askPreview(); }
             else if (act === 'source') { s.form.source = el.dataset.source; s.fieldError = null; drawSide(); askPreview(); }
             else if (act === 'fund') { s.form.fundId = el.dataset.id; drawSide(); }

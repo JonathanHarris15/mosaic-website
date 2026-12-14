@@ -119,11 +119,11 @@
             }
             const notice = s.notice ? `<div class="m-notice" role="status">${esc(s.notice.text)}</div>` : '';
             root.innerHTML = `<section class="m-section funds">
-                <div class="budget-sechead"><h2 class="m-section__title">Funds</h2><span class="funds-asof">Today, ${shortDate(s.day, true)}</span></div>
+                <div class="budget-sechead"><h2 class="m-section__title">Funds</h2></div>
                 ${notice}
                 <div class="budget-layout">
-                    <div class="budget-list">${fundList()}${bankLine()}${canEdit ? repeatingList() + recentList() : ''}</div>
-                    <aside class="budget-side" aria-label="Funds">${side()}</aside>
+                    <div class="budget-list">${canEdit ? `<div class="fin-narrow">${startButtons()}</div>` : ''}${fundList()}${bankLine()}${canEdit ? repeatingList() + recentList() : ''}</div>
+                    <aside class="budget-side fin-side${canEdit ? ' fin-side--sheet' : ''}${s.side ? ' fin-side--open' : ''}" aria-label="Funds">${side()}</aside>
                 </div></section>`;
         }
 
@@ -140,8 +140,7 @@
                     <span class="m-row__main"><span class="m-row__title">${esc(f.name)}</span><span class="m-row__sub">${esc(sub)}</span></span>
                     <span class="budget-amt">${money(f.balance)}</span></div>`;
             }).join('');
-            const add = canEdit ? `<button type="button" class="budget-add" data-act="side" data-side="new">${icon('add')}New fund</button>` : '';
-            return `<div class="m-card-list">${rows}${add}</div>`;
+            return `<div class="m-card-list">${rows}</div>`;
         }
 
         /** @param {ShownFund} f */
@@ -179,8 +178,7 @@
                     <span class="budget-amt">${money(x.cents)}</span>
                     <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="stop" data-id="${x.id}">Stop</button></div>`;
             }).join('');
-            return `<div><h3 class="funds-subhead">Repeating transfers</h3><div class="m-card-list">${rows || '<div class="budget-none">None yet.</div>'}
-                <button type="button" class="budget-add" data-act="side" data-side="repeat">${icon('event_repeat')}New repeating transfer</button></div></div>`;
+            return `<div><h3 class="funds-subhead">Repeating transfers</h3><div class="m-card-list">${rows || '<div class="budget-none">None yet.</div>'}</div></div>`;
         }
 
         function recentList() {
@@ -194,12 +192,20 @@
                     <span class="m-row__sub">${t.date > s.day ? 'Planned · ' : ''}${t.repeatingId ? 'Repeating' : 'One-off'}${t.note ? ' · ' + esc(t.note) : ''}</span></span>
                     <span class="budget-amt">${money(t.cents)}</span>
                     <button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="untransfer" data-id="${t.id}" aria-label="Take back this transfer" title="Take back">${icon('undo')}</button></div>`).join('');
-            return `<div><h3 class="funds-subhead">Latest transfers</h3><div class="m-card-list">${rows || '<div class="budget-none">No money moved yet.</div>'}
-                <button type="button" class="budget-add" data-act="side" data-side="move">${icon('swap_horiz')}Move money</button></div></div>`;
+            return `<div><h3 class="funds-subhead">Latest transfers</h3><div class="m-card-list">${rows || '<div class="budget-none">No money moved yet.</div>'}</div></div>`;
         }
+
+        /** What the treasurer can start: beside the list, or over it on a phone. */
+        const startButtons = () => `<button type="button" class="m-btn m-btn--primary" data-act="side" data-side="move">${icon('swap_horiz')}Move money</button>
+                <button type="button" class="m-btn m-btn--secondary" data-act="side" data-side="repeat">${icon('event_repeat')}Repeating transfer</button>
+                <button type="button" class="m-btn m-btn--secondary" data-act="side" data-side="new">${icon('add')}New fund</button>`;
 
         function side() {
             if (!canEdit) return '<p class="budget-hint">View only. The treasurer moves money between funds.</p>';
+            return (s.side ? `<div class="fin-side__bar"><b>Funds</b><button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="close">${icon('close')}Close</button></div>` : '') + sidePanel();
+        }
+
+        function sidePanel() {
             const head = (/** @type {string} */ kicker, /** @type {string} */ title) => `<div class="budget-panel__head"><div><div class="budget-panel__kicker">${kicker}</div>
                 <h3 class="budget-panel__title">${title}</h3></div>
                 <button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="close" aria-label="Close">${icon('close')}</button></div>`;
@@ -229,10 +235,7 @@
                     ${past ? `<div class="m-field"><span class="m-label">Typed in before</span><ul class="funds-history">${past}</ul></div>` : ''}</div>`;
             }
             if (k === 'fund') return fundPanel(/** @type {string} */ (/** @type {Side} */ (s.side).id), head, err);
-            return `<div class="m-card budget-panel funds-start">
-                <button type="button" class="m-btn m-btn--primary" data-act="side" data-side="move">${icon('swap_horiz')}Move money</button>
-                <button type="button" class="m-btn m-btn--secondary" data-act="side" data-side="repeat">${icon('event_repeat')}Repeating transfer</button>
-                <button type="button" class="m-btn m-btn--secondary" data-act="side" data-side="new">${icon('add')}New fund</button></div>
+            return `<div class="m-card budget-panel funds-start">${startButtons()}</div>
                 <p class="budget-hint">Pick a fund to rename or close it.</p>`;
         }
 

@@ -7,8 +7,12 @@
 //     and Disconnect;
 //   - QuickBooks ended the connection: Not connected, and Reconnect.
 // Under it, any charge whose new Budget line QuickBooks didn't take, with
-// Retry, and the spending categorizer's three settings (MOS-32): the dollar
-// limit, how sure Jev must be, and how many past charges make a habit.
+// Retry, and the cards for what is set once and rarely touched (finance
+// audit, Dec 2026): Church details (the name and mailing address that reports
+// and year-end statements both print), the month the budget year starts, the
+// two lines gifts land on, and the spending categorizer's three settings
+// (MOS-32): the dollar limit, how sure Jev must be, and how many past charges
+// make a habit. Every field saves itself when it is left (ADR 0032).
 //
 // The tokens live where no client can read them (finance_private). This tab
 // reads only finance_settings/quickbooks, which says what the server knows,
@@ -23,6 +27,9 @@
     const Q = /** @type {*} */ (global).QuickBooksCore;
     const Budget = /** @type {*} */ (global).BudgetCore;
     const Cat = /** @type {*} */ (global).CategorizeCore;
+    const BudgetStore = /** @type {*} */ (global).BudgetStore;
+    const Givers = /** @type {*} */ (global).GiverCore;
+    const GiverStore = /** @type {*} */ (global).GiverStore;
 
     /** @param {*} s @return {string} */
     function esc(s) {
@@ -74,12 +81,15 @@
     function mount(root, opts) {
         /** @type {{loading: boolean, status: *, startMonth: number, failed: Array<*>, lines: Record<string, *>,
          *   busy: string, notice: ?{text: string, bad?: boolean}, confirming: boolean, since: string,
-         *   churchName: string, nameSaved: string,
+         *   church: {churchName: string, churchAddress: string}, saved: Record<string, string>,
+         *   lineList: Array<*>, budgetYears: string[], memberLineId: ?string, outsideLineId: ?string,
          *   auto: {limitDollars: string, confidencePercent: string, historyMin: string},
          *   autoNotice: ?{text: string, bad?: boolean}}} */
         const s = {
             loading: true, status: null, startMonth: 1, failed: [], lines: {},
-            busy: '', notice: null, confirming: false, since: '', churchName: '', nameSaved: '',
+            busy: '', notice: null, confirming: false, since: '',
+            church: {churchName: '', churchAddress: ''}, saved: {},
+            lineList: [], budgetYears: [], memberLineId: null, outsideLineId: null,
             auto: {limitDollars: '', confidencePercent: '', historyMin: ''}, autoNotice: null,
         };
 
@@ -88,21 +98,32 @@
 
         async function load() {
             try {
-                const [status, main, failed, lines] = await Promise.all([
+                const [status, main, failed, books, tpl] = await Promise.all([
                     opts.db.collection('finance_settings').doc('quickbooks').get(),
                     opts.db.collection('finance_settings').doc('main').get(),
                     opts.db.collection('finance_ledger').where('writeBack.state', '==', 'failed').get(),
-                    opts.db.collection('finance_lines').get(),
+                    BudgetStore.loadAll(opts.db),
+                    opts.db.collection('finance_settings').doc('statementTemplate').get(),
                 ]);
                 s.status = status.exists ? status.data() : null;
-                const sm = main.exists ? main.data().fyStartMonth : 1;
-                s.churchName = (main.exists && main.data().churchName) || '';
-                s.startMonth = Number.isInteger(sm) ? sm : 1;
-                s.auto = autoForm(Cat.settingsOf(main.exists ? main.data() : {}));
+                const m = main.exists ? main.data() : {};
+                // Before Church details, the Statements tab kept its own
+                // name and address; they show here until this card is saved.
+                const t = tpl.exists ? tpl.data() : {};
+                s.church = {
+                    churchName: m.churchName || t.church || '',
+                    churchAddress: m.churchAddress || t.churchAddress || '',
+                };
+                s.startMonth = books.startMonth;
+                s.budgetYears = Object.keys(books.budgets);
+                s.memberLineId = m.memberLineId || null;
+                s.outsideLineId = m.outsideLineId || null;
+                s.auto = autoForm(Cat.settingsOf(m));
                 s.failed = failed.docs.map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()));
+                s.lineList = books.lines;
                 /** @type {Record<string, *>} */
                 const byId = {};
-                for (const d of lines.docs) byId[d.id] = d.data();
+                for (const l of books.lines) byId[l.id] = l;
                 s.lines = byId;
                 if (!s.since) {
                     s.since = (s.status && s.status.since)
@@ -115,17 +136,48 @@
             draw();
         }
 
-        // MOS-33. The page saves itself (ADR 0032): the name is written when
-        // the field is left. Read by financeReport for the report's heading.
-        /** @param {string} value */
-        async function saveChurchName(value) {
-            const name = value.trim().slice(0, 80);
+        // The page saves itself (ADR 0032): a field is written when it is
+        // left. Church details are read by financeReport for the report's
+        // heading and by financeStatements for the letter.
+        /**
+         * @param {'churchName'|'churchAddress'} key
+         * @param {string} value
+         */
+        async function saveChurch(key, value) {
+            const v = value.trim().slice(0, key === 'churchName' ? 80 : 300);
             try {
-                await opts.db.collection('finance_settings').doc('main').set({churchName: name}, {merge: true});
-                s.churchName = name;
-                s.nameSaved = 'Saved.';
+                await opts.db.collection('finance_settings').doc('main').set({[key]: v}, {merge: true});
+                s.church[key] = v;
+                s.saved.church = 'Saved.';
             } catch (err) {
-                s.nameSaved = 'Could not save the name. Try again.';
+                s.saved.church = 'Could not save. Try again.';
+            }
+            draw();
+        }
+
+        /** @param {number} month */
+        async function saveStartMonth(month) {
+            try {
+                await BudgetStore.setStartMonth(opts.db, Object.fromEntries(s.budgetYears.map((y) => [y, {}])), month);
+                s.startMonth = month;
+                s.saved.year = 'Saved.';
+            } catch (err) {
+                s.saved.year = /** @type {Error} */ (err).message;
+            }
+            draw();
+        }
+
+        /**
+         * @param {'memberLineId'|'outsideLineId'} key
+         * @param {string} id
+         */
+        async function saveGiftLine(key, id) {
+            try {
+                await GiverStore.saveChurchLines(opts.db, s.lineList, {[key]: id || null});
+                s[key] = id || null;
+                s.saved.lines = 'Saved. New gifts will use it.';
+            } catch (err) {
+                s.saved.lines = /** @type {Error} */ (err).message;
             }
             draw();
         }
@@ -313,7 +365,7 @@
                     </div>`;
             }).join('');
             return `
-                <section class="m-section qb-section">
+                <section class="m-section qb-section qb-section--wide">
                     <h2 class="m-section__title">Not saved to QuickBooks</h2>
                     <p class="qb-hint">These were changed here, but QuickBooks didn't take the change: a charge moved to another budget line, or a bank deposit split by the lines of its gifts. They keep the change here until it's saved.</p>
                     <div class="m-card m-card-list">${rows}</div>
@@ -329,30 +381,79 @@
             const a = s.auto;
             const n = s.autoNotice;
             return `
-                <section class="m-section qb-section">
-                    <h2 class="m-section__title">Filing charges by themselves</h2>
+                <section class="m-section qb-section qb-section--wide">
+                    <h2 class="m-section__title">Filing charges for you</h2>
                     <div class="m-card qb-card">
-                        <p class="qb-hint">A charge whose QuickBooks account matches no budget line is filed for you when
-                            the vendor's last charges all went to one line, or when Jev is sure enough. Anything over the
-                            limit always waits in <b>Needs a look</b> for you, with a pick ready to accept.</p>
+                        <p class="qb-hint">When a charge comes in from QuickBooks with no budget line, it is filed for you
+                            if it is small enough and either that vendor's last few charges all went to the same line,
+                            or Jev is sure enough. Anything else waits in <b>Needs a look</b> with a suggestion ready to accept.</p>
                         <div class="cat-fields">
                             <label class="m-field">
-                                <span class="m-label">Never file by itself over</span>
+                                <span class="m-label">Only file charges under</span>
                                 <span class="cat-affix"><span aria-hidden="true">$</span><input class="m-input" inputmode="decimal" data-auto="limitDollars" value="${esc(a.limitDollars)}" /></span>
                             </label>
                             <label class="m-field">
-                                <span class="m-label">Jev files when at least</span>
-                                <span class="cat-affix"><input class="m-input" inputmode="decimal" data-auto="confidencePercent" value="${esc(a.confidencePercent)}" /><span aria-hidden="true">% sure</span></span>
-                            </label>
-                            <label class="m-field">
-                                <span class="m-label">A habit is the vendor's last</span>
+                                <span class="m-label">Vendor's last charges all on one line</span>
                                 <span class="cat-affix"><input class="m-input" inputmode="numeric" data-auto="historyMin" value="${esc(a.historyMin)}" /><span aria-hidden="true">charges</span></span>
                             </label>
+                            <label class="m-field">
+                                <span class="m-label">Or Jev is at least</span>
+                                <span class="cat-affix"><input class="m-input" inputmode="decimal" data-auto="confidencePercent" value="${esc(a.confidencePercent)}" /><span aria-hidden="true">% sure</span></span>
+                            </label>
                         </div>
-                        ${n ? notice(n) : ''}
-                        <div class="qb-acts">
-                            <button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="save-auto" ${s.busy ? 'disabled' : ''}>${s.busy === 'auto' ? '<span class="m-spinner"></span> Saving…' : 'Save'}</button>
+                        ${n ? notice(n) : `<p class="qb-hint">Changes save when you leave the box.</p>`}
+                    </div>
+                </section>`;
+        }
+
+        function drawChurch() {
+            const c = s.church;
+            return `
+                <section class="m-section qb-section">
+                    <h2 class="m-section__title">Church details</h2>
+                    <div class="m-card qb-card">
+                        <label class="m-field"><span class="m-field__label">Church name</span>
+                            <input class="m-input" type="text" maxlength="80" data-church="churchName" value="${esc(c.churchName)}" placeholder="Like Grace Church"></label>
+                        <label class="m-field"><span class="m-field__label">Mailing address</span>
+                            <textarea class="m-input settings-address" rows="2" maxlength="300" data-church="churchAddress" placeholder="Street, city, state and ZIP">${esc(c.churchAddress)}</textarea></label>
+                        <p class="settings-hint">${s.saved.church ? esc(s.saved.church) : 'Printed at the top of budget reports and at the end of year-end statement letters.'}</p>
+                    </div>
+                </section>`;
+        }
+
+        function drawYear() {
+            const month = s.startMonth;
+            const name = Budget.MONTH_NAMES[month - 1];
+            const body = Budget.canChangeStartMonth(s.budgetYears)
+                ? `<label class="m-field"><span class="m-field__label">The budget year starts in</span>
+                    <select class="m-select" data-year="start">${Budget.MONTH_NAMES.map((/** @type {string} */ n, /** @type {number} */ i) => `<option value="${i + 1}" ${i + 1 === month ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+                    <p class="settings-hint">${s.saved.year ? esc(s.saved.year) : 'The month the church\'s books start. It can\'t change once a budget year exists.'}</p>`
+                : `<div class="settings-fact"><span class="m-field__label">The budget year starts in</span>
+                    <span class="settings-locked">${icon('lock')}${esc(name)}</span></div>
+                    <p class="settings-hint">Set for good once the first budget year was made: changing it would move every past quarter.</p>`;
+            return `
+                <section class="m-section qb-section">
+                    <h2 class="m-section__title">Budget year</h2>
+                    <div class="m-card qb-card">${body}</div>
+                </section>`;
+        }
+
+        function drawGiftLines() {
+            const lines = Givers.giftLines(s.lineList.filter((/** @type {*} */ l) => !l.retired));
+            const options = (/** @type {?string} */ chosen) => '<option value="">Choose a line…</option>' + lines
+                .map((/** @type {*} */ l) => `<option value="${esc(l.id)}" ${l.id === chosen ? 'selected' : ''}>${l.number} ${esc(l.name)}</option>`).join('');
+            return `
+                <section class="m-section qb-section">
+                    <h2 class="m-section__title">Giving lines</h2>
+                    <div class="m-card qb-card">
+                        <p class="qb-hint">A gift is a <b>Member gift</b> when anyone linked to its giver was a Member on the gift's date. Any other gift lands on the giver's own outside line, or this default.</p>
+                        <div class="settings-pair">
+                            <label class="m-field"><span class="m-field__label">Line for Member gifts</span>
+                                <select class="m-select" data-gift-line="memberLineId">${options(s.memberLineId)}</select></label>
+                            <label class="m-field"><span class="m-field__label">Default outside line</span>
+                                <select class="m-select" data-gift-line="outsideLineId">${options(s.outsideLineId)}</select></label>
                         </div>
+                        <p class="settings-hint">${s.saved.lines ? esc(s.saved.lines) : 'Changing these affects new gifts only. Gifts already in keep their line.'}</p>
                     </div>
                 </section>`;
         }
@@ -372,15 +473,10 @@
                         <h2 class="m-section__title">Connected accounts</h2>
                         <div class="m-card qb-card">${connected ? drawConnected() : drawNotConnected()}</div>
                     </section>
+                    ${drawChurch()}
                     ${drawFailed()}
-                    <section class="m-section qb-section">
-                        <h2 class="m-section__title">Reports</h2>
-                        <div class="m-card qb-card">
-                            <label class="m-field"><span class="m-field__label">Church name</span>
-                                <input class="m-input" type="text" maxlength="80" data-field="churchName" value="${esc(s.churchName)}" placeholder="Like Grace Church">
-                                <span class="settings-hint">${s.nameSaved ? esc(s.nameSaved) : 'Printed at the top of every budget report.'}</span></label>
-                        </div>
-                    </section>
+                    ${drawYear()}
+                    ${drawGiftLines()}
                     ${drawAuto()}
                 </div>`;
             // A save redraws the card; the field being typed in keeps the cursor.
@@ -398,7 +494,6 @@
             else if (act === 'cancel') { s.confirming = false; draw(); }
             else if (act === 'disconnect') disconnect();
             else if (act === 'retry') retry(String(btn.getAttribute('data-row')));
-            else if (act === 'save-auto') saveAuto();
         });
         root.addEventListener('input', (ev) => {
             const input = /** @type {HTMLInputElement} */ (ev.target);
@@ -411,7 +506,11 @@
             const auto = /** @type {?('limitDollars' | 'confidencePercent' | 'historyMin')} */ (input.getAttribute('data-auto'));
             // ADR 0032: the page saves itself when a field is left; Save means "now".
             if (auto) { s.auto[auto] = input.value; saveAuto(); }
-            if (input.getAttribute('data-field') === 'churchName') saveChurchName(input.value);
+            const church = /** @type {?('churchName' | 'churchAddress')} */ (input.getAttribute('data-church'));
+            if (church) saveChurch(church, input.value);
+            if (input.getAttribute('data-year') === 'start') saveStartMonth(Number(input.value));
+            const giftLine = /** @type {?('memberLineId' | 'outsideLineId')} */ (input.getAttribute('data-gift-line'));
+            if (giftLine) saveGiftLine(giftLine, input.value);
         });
 
         const params = new URLSearchParams(location.search);
