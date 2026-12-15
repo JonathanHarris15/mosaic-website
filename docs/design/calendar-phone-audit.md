@@ -100,3 +100,20 @@ Open `docs/design/prototypes/calendar-phone-round-1.html`. Switch direction, scr
 All three: sentence case, Role names (never slugs), time first on each row, one name font (EB Garamond), and tap targets of at least 44px.
 
 Not in this round: New event, Your Commitments, Away, Services. Their fixes are listed above. Services (#23) needs its own pass.
+
+## Round 2: list and grid
+
+After reviewing round 1: keep A as a **List** view and B as a **Grid** view, and make "Waiting on your answer" always open Your commitments.
+
+Open `docs/design/prototypes/calendar-phone-round-2.html`. Screenshots are in `calendar-phone-screens/round-2/`.
+
+- A two-icon switch in the header flips between List and Grid. The choice is remembered on the device. Tapping the month name in List opens Grid.
+- **Waiting on your answer** is one banner, at the top of both views. It always opens Your commitments. With nothing waiting, it stays as a quiet "Your commitments" link, so the way in never moves. Round 1 B's "You" tab is gone.
+- The Event page is round 1's A.
+- Your commitments is drawn for the first time. Tabs are sentence case with counts (Waiting, Scheduled, Swaps, Away). Answers are words. Away is a tab, not an unlabelled suitcase icon.
+
+Open questions:
+
+- **Grid, as an editor:** two banners above the month push the tapped day down by about 180px.
+- Grid names are cut to about nine characters.
+- Should the view switch stay in the header or move under the month name?
