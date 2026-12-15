@@ -1,0 +1,26 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "public-static",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5178",
+        "--directory",
+        "public"
+      ],
+      "port": 5178
+    },
+    {
+      "name": "design-prototypes",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "const h=require(\"http\"),f=require(\"fs\"),p=require(\"path\");const ok=[\"public\",\"docs/design/prototypes\"].map(x=>p.resolve(x)+p.sep);const t={\".html\":\"text/html; charset=utf-8\",\".css\":\"text/css\",\".js\":\"text/javascript\",\".woff2\":\"font/woff2\",\".png\":\"image/png\",\".svg\":\"image/svg+xml\"};h.createServer((q,r)=>{const a=p.resolve(\".\"+decodeURIComponent(new URL(q.url,\"http://x\").pathname));if(!ok.some(o=>a.startsWith(o))){r.writeHead(404);return r.end(\"Not served\")}f.readFile(a,(e,b)=>{r.writeHead(e?404:200,{\"content-type\":t[p.extname(a)]||\"application/octet-stream\",\"cache-control\":\"no-store\"});r.end(e?\"\":b)})}).listen(5179,\"127.0.0.1\")"
+      ],
+      "port": 5179
+    }
+  ]
+}
