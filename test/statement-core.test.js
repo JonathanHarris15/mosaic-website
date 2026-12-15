@@ -176,3 +176,27 @@ test('the file name a statement downloads as', () => {
     assert.equal(Statement.fileName(reyes, 2027), '2027 Giving Statement - Tom & Mary Reyes.pdf');
     assert.equal(Statement.fileName({name: 'A/B: "C"'}, 2027), '2027 Giving Statement - A-B- C.pdf');
 });
+
+// Finance audit: the letter is edited with words in brackets, saved with {placeholders}.
+test('the letter shows each placeholder as words while editing, and saves it back as the placeholder', () => {
+    const body = Statement.DEFAULT_TEMPLATE.body;
+    const shown = Statement.fieldsToWords(body);
+    assert.ok(shown.includes("[Giver's name]"));
+    assert.ok(shown.includes('[List of gifts]'));
+    assert.ok(!/\{[a-zA-Z]+\}/.test(shown), 'no {code} is left on screen');
+    assert.equal(Statement.wordsToFields(shown), body, 'round trip keeps the saved letter as it was');
+});
+
+test('words in brackets match whatever their case, and other brackets stay as typed', () => {
+    assert.equal(Statement.wordsToFields("Dear [giver's NAME], see [List Of Gifts] [not a field]"),
+        'Dear {name}, see {gifts} [not a field]');
+    assert.equal(Statement.fieldsToWords('{nope} stays'), '{nope} stays');
+});
+
+test("church details in Settings win over the old ones on the letter; the letter's are kept as a fallback", () => {
+    assert.deepEqual(Statement.churchDetails({churchName: 'Harbor Hill', churchAddress: '1 Bay Rd'}, {church: 'Grace Hill', churchAddress: '200 Main'}),
+        {church: 'Harbor Hill', churchAddress: '1 Bay Rd'});
+    assert.deepEqual(Statement.churchDetails({}, {church: ' Grace Hill ', churchAddress: '200 Main'}),
+        {church: 'Grace Hill', churchAddress: '200 Main'});
+    assert.deepEqual(Statement.churchDetails(undefined, undefined), {church: '', churchAddress: ''});
+});

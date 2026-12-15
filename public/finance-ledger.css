@@ -4,7 +4,7 @@
    (.m-card, .m-btn, .m-field, .m-seg, .m-search, .m-notice …). */
 
 #finance-ledger-panel > .m-notice { margin-bottom: var(--space-sm); }
-.ledger-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-md); align-items: start; }
+.ledger-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-md); align-items: start; }
 .ledger-main { min-width: 0; display: grid; gap: var(--space-sm); }
 .ledger-main > * { min-width: 0; }
 .ledger-side { display: grid; gap: var(--space-md); scroll-margin-top: 80px; }
@@ -19,12 +19,15 @@
 .ledger-link { border: 0; background: none; padding: 0; color: var(--primary); font: 600 13px var(--font-sans); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 
 /* Headline cards */
-.ledger-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-sm); }
-.ledger-card { display: block; text-align: left; background: var(--surface-container); border: 0; border-radius: var(--radius-lg); padding: 12px 14px; font: inherit; color: inherit; }
+.ledger-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-sm); }
+.ledger-cards:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ledger-card { display: block; text-align: left; text-decoration: none; background: var(--surface-container); border: 0; border-radius: var(--radius-lg); padding: 12px 14px; font: inherit; color: inherit; }
 .ledger-card > span { display: block; font-size: 13px; color: var(--on-surface-variant); }
 .ledger-card b { display: block; margin-top: 2px; font-family: var(--font-serif); font-size: 24px; font-weight: 600; color: var(--on-surface); }
-button.ledger-card { cursor: pointer; }
-button.ledger-card:hover { background: var(--surface-container-high); }
+button.ledger-card, a.ledger-card { cursor: pointer; }
+button.ledger-card:hover, a.ledger-card:hover { background: var(--surface-container-high); }
+button.ledger-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--primary); }
+a.ledger-unknown { color: var(--primary); }
 .ledger-card--flag b { color: var(--error); }
 
 /* Filters */
@@ -35,13 +38,14 @@ button.ledger-card:hover { background: var(--surface-container-high); }
 .ledger-chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .ledger-fund select { min-width: 150px; height: 36px; border-radius: 999px; }
 .ledger-range { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.ledger-range__words { display: none; }
 .ledger-range input { width: 150px; height: 36px; border-radius: 999px; }
 
 /* The list */
 .ledger-head { margin-top: var(--space-sm); }
 .ledger-title, .ledger-panel__title { margin: 0; font-family: var(--font-serif); font-size: 24px; font-weight: 600; color: var(--primary); line-height: 1.2; }
 .ledger-scroll { overflow-x: auto; }
-.ledger-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 14.5px; }
+.ledger-table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 14.5px; }
 .ledger-table th { text-align: left; padding: 8px 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--on-surface-variant); border-bottom: 1.5px solid var(--on-surface); white-space: nowrap; }
 .ledger-table td { padding: 10px; border-bottom: 1px solid var(--outline-variant); vertical-align: middle; }
 .ledger-row { cursor: pointer; }
@@ -60,8 +64,9 @@ button.ledger-card:hover { background: var(--surface-container-high); }
 .ledger-hand { font-size: 12px; color: var(--on-surface-variant); }
 .ledger-from { color: var(--on-surface-variant); font-size: 13.5px; min-width: 110px; }
 .ledger-amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ledger-table th.ledger-amt, .ledger-table th.ledger-fee { text-align: right; }
-.ledger-fee { text-align: right; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger-table th.ledger-amt { text-align: right; }
+.ledger-fee { display: block; font-size: 12.5px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger-fundtag { margin-left: 4px; }
 .ledger-fundtag { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .ledger-flag, .ledger-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .ledger-flag, .ledger-tag--warn { background: var(--error-container); color: var(--on-error-container); }
@@ -78,7 +83,7 @@ button.ledger-card:hover { background: var(--surface-container-high); }
 .ledger-kind .m-seg__opt, .ledger-seg .m-seg__opt { flex: 1 1 0; text-transform: none; letter-spacing: 0; font-size: 15px; min-height: 42px; }
 .ledger-seg .m-seg__opt { font-size: 14px; min-height: 38px; }
 .ledger-form { display: grid; gap: 12px; }
-.ledger-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ledger-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .ledger-two:has(> :only-child) { grid-template-columns: 1fr; }
 .m-field__label small { font-weight: 400; color: var(--on-surface-variant); }
 .ledger-picked { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px 0 12px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-container-lowest); font-size: 15px; font-weight: 500; }
@@ -116,21 +121,44 @@ button.ledger-card:hover { background: var(--surface-container-high); }
 .ledger-allin { display: flex; align-items: center; gap: 6px; }
 .ledger-allin .material-symbols-outlined { color: var(--success); font-size: 20px; }
 
-@media (min-width: 1100px) {
-    .ledger-side { position: sticky; top: 16px; }
-}
-@media (max-width: 1099px) {
+/* Undeposited: an item waiting over a month. */
+.ledger-old { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; color: var(--error); text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.ledger-old .material-symbols-outlined { font-size: 15px; }
+.ledger-undep > .ledger-link { justify-self: start; }
+.ledger-said { display: none; }
+
+@media (max-width: 1023px) {
     .ledger-layout { grid-template-columns: minmax(0, 1fr); }
-    /* On a phone or narrow window, entering Sunday's checks comes first. */
-    .ledger-side { order: -1; }
+    /* As a sheet the side shows only what was opened. */
+    .ledger-said { display: flex; }
+    .ledger-side[data-shows="waiting"] > .ledger-panel { display: none; }
+    .ledger-side[data-shows="add"] > .ledger-undep, .ledger-side[data-shows="pick"] > .ledger-undep { display: none; }
 }
 @media (max-width: 699px) {
-    .ledger-from, .ledger-fee { display: none; }
-    .ledger-table { min-width: 0; }
-    .ledger-who, .ledger-line { min-width: 0; }
-    .ledger-cards { grid-template-columns: 1fr 1fr; }
-    .ledger-range { display: flex; flex: 1 1 100%; min-width: 0; }
-    .ledger-range input { flex: 1 1 0; width: 0; min-width: 0; }
+    .ledger-cards, .ledger-cards:has(> :nth-child(3):last-child) { grid-template-columns: 1fr 1fr; }
+    /* The list as stacked rows: who and amount on top, line and date under. */
+    .ledger-scroll { overflow: visible; }
+    .ledger-table, .ledger-table tbody { display: block; min-width: 0; }
+    .ledger-table thead { display: none; }
+    .ledger-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who amt" "line date"; gap: 2px 12px; padding: 10px 4px; border-bottom: 1px solid var(--outline-variant); }
+    .ledger-row td { display: block; padding: 0; border: 0; min-width: 0; background: none; }
+    .ledger-row:hover td, .ledger-row--picked td, .ledger-row--deposit td { background: none; }
+    .ledger-row--deposit { background: var(--surface-container); }
+    .ledger-row--picked { background: var(--surface-container-high); }
+    .ledger-row--picked td:first-child { box-shadow: none; }
+    .ledger-row--child { padding-left: 22px; }
+    .ledger-row--child .ledger-who { padding-left: 0; }
+    .ledger-who { grid-area: who; }
+    .ledger-amt { grid-area: amt; }
+    .ledger-line { grid-area: line; font-size: 13.5px; color: var(--on-surface-variant); }
+    .ledger-date { grid-area: date; width: auto; text-align: right; font-size: 13px; color: var(--on-surface-variant); }
+    .ledger-row td.ledger-from { display: none; }
+    /* A month at a time: the arrows and the month's name, no date boxes. */
+    .ledger-range { display: flex; flex: 1 1 100%; min-width: 0; justify-content: space-between; }
+    .ledger-range input, .ledger-range > span[aria-hidden] { display: none; }
+    .ledger-range .ledger-range__words { display: block; font-weight: 600; font-size: 15px; }
+    .ledger-chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+    .ledger-chip { flex: none; }
     .ledger-bar__fill { display: none; }
     .ledger-fund { flex: 1 1 auto; }
     .ledger-fund select { width: 100%; }

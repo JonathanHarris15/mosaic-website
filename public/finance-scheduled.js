@@ -33,6 +33,8 @@
     /** @typedef {{scheduled: Scheduled[], marks: Mark[], dismissed: string[], spending: Array<*>, lines: Line[], startMonth: number}} Data */
     /** @typedef {{kind: 'new'|'edit', id?: string, prefill?: *}} Side */
 
+    /** Coming up shows the payments due within this many days; the rest wait behind "Show more". */
+    const SOON_DAYS = 30;
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     /** @param {*} s @return {string} */
@@ -65,6 +67,7 @@
             /** @type {?string} */ notice: null,
             /** @type {?string} */ fieldError: null,
             showEnded: false,
+            allUpcoming: false,
             day: Funds.churchToday(),
         };
 
@@ -124,11 +127,11 @@
             }
             const notice = s.notice ? `<div class="m-notice" role="status">${esc(s.notice)}</div>` : '';
             root.innerHTML = `<section class="m-section sched">
-                <div class="budget-sechead"><h2 class="m-section__title">Scheduled payments</h2><span class="funds-asof">Today, ${shortDate(s.day, true)}</span></div>
+                <div class="budget-sechead"><h2 class="m-section__title">Scheduled payments</h2></div>
                 ${notice}
                 <div class="budget-layout">
-                    <div class="budget-list">${upcomingList()}${canEdit ? repeatingList() : ''}${allList()}</div>
-                    <aside class="budget-side" aria-label="Scheduled payments">${side()}</aside>
+                    <div class="budget-list">${canEdit ? `<div class="fin-narrow">${newButton()}</div>` + repeatingList() : ''}${upcomingList()}${allList()}</div>
+                    <aside class="budget-side fin-side${s.side ? ' fin-side--open' : ''}" aria-label="Scheduled payments">${side()}</aside>
                 </div></section>`;
         }
 
@@ -151,7 +154,12 @@
         });
 
         function upcomingList() {
-            const list = Core.upcoming(data().scheduled, data().marks, s.day);
+            const all = Core.upcoming(data().scheduled, data().marks, s.day);
+            // What needs doing, and the next month; the rest behind "Show more".
+            const soon = all.filter((/** @type {*} */ o) => o.status !== 'upcoming' || Core.daysBetween(s.day, o.date) <= SOON_DAYS);
+            const list = s.allUpcoming ? all : soon;
+            const later = all.length - soon.length;
+            const more = all.length - list.length;
             const rows = list.map((/** @type {*} */ o) => {
                 const x = /** @type {Scheduled} */ (o.scheduled);
                 const open = o.status !== 'paid' && o.status !== 'skipped';
@@ -177,7 +185,9 @@
                     <span class="budget-amt">${money(x.cents)}</span>
                     <span class="sched-acts">${pay}${acts}</span></div>`;
             }).join('');
-            return `<div><h3 class="funds-subhead">Coming up</h3><div class="m-card-list">${rows || '<div class="budget-none">Nothing due in the next two months.</div>'}</div></div>`;
+            const toggle = more ? `<button type="button" class="budget-add" data-act="all-upcoming">${icon('expand_more')}Show ${more} more</button>`
+                : later ? `<button type="button" class="budget-add" data-act="all-upcoming">${icon('expand_less')}Only the next ${SOON_DAYS} days</button>` : '';
+            return `<div><h3 class="funds-subhead">Coming up</h3><div class="m-card-list">${rows || `<div class="budget-none">Nothing due in the next ${s.allUpcoming ? 'two months' : SOON_DAYS + ' days'}.</div>`}${toggle}</div></div>`;
         }
 
         function repeatingList() {
@@ -208,19 +218,20 @@
                     <span class="sched-yearly">${yearly ? Budget.formatMoney(yearly) + ' in FY' + fyYear() : ''}</span>
                     <span class="budget-amt">${money(x.cents)}</span></div>`;
             }).join('');
-            const add = canEdit ? `<button type="button" class="budget-add" data-act="new">${icon('add')}New scheduled payment</button>` : '';
             const toggle = ended ? `<label class="m-check sched-ended"><input type="checkbox" data-act="show-ended" ${s.showEnded ? 'checked' : ''}/> Show ${ended} ended</label>` : '';
             return `<div><div class="sched-allhead"><h3 class="funds-subhead">All scheduled payments</h3>${toggle}</div>
-                <div class="m-card-list">${rows || '<div class="budget-none">None yet.</div>'}${add}</div></div>`;
+                <div class="m-card-list">${rows || '<div class="budget-none">None yet.</div>'}</div></div>`;
         }
+
+        const newButton = () => `<button type="button" class="m-btn m-btn--primary" data-act="new">${icon('add')}New scheduled payment</button>`;
 
         function side() {
             const head = (/** @type {string} */ kicker, /** @type {string} */ title) => `<div class="budget-panel__head"><div><div class="budget-panel__kicker">${kicker}</div>
                 <h3 class="budget-panel__title">${title}</h3></div>
                 <button type="button" class="m-icon-btn m-icon-btn--ghost" data-act="close" aria-label="Close">${icon('close')}</button></div>`;
-            if (canEdit && s.side) return form(head);
+            if (canEdit && s.side) return `<div class="fin-side__bar"><b>Scheduled payment</b><button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="close">${icon('close')}Close</button></div>` + form(head);
             const start = canEdit
-                ? `<button type="button" class="m-btn m-btn--primary" data-act="new">${icon('add')}New scheduled payment</button>`
+                ? `<div class="fin-wide">${newButton()}</div>`
                 : '<p class="budget-hint">View only. The treasurer keeps scheduled payments.</p>';
             return start + totalsCard();
         }
@@ -315,6 +326,7 @@
                 case 'retry': load(); return;
                 case 'pick': s.side = { kind: 'edit', id }; s.fieldError = null; break;
                 case 'new': s.side = { kind: 'new' }; s.fieldError = null; break;
+                case 'all-upcoming': s.allUpcoming = !s.allUpcoming; break;
                 case 'close': s.side = null; s.fieldError = null; break;
                 case 'mark': run(() => Store.markByHand(opts.db, id, el.dataset.date, el.dataset.state, opts.uid),
                     el.dataset.state === 'paid' ? 'Marked paid.' : 'Skipped.'); return;

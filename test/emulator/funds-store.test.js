@@ -38,7 +38,7 @@ suite('Funds store', () => {
 
     test('a new church has no funds and no bank balance', async () => {
         const s = await Store.loadAll(db);
-        assert.deepStrictEqual(s, { funds: [], transfers: [], repeating: [], bankBalances: [] });
+        assert.deepStrictEqual(s, { funds: [], transfers: [], repeating: [], bankBalances: [], rows: [] });
         assert.strictEqual(Core.balances(s, '2027-01-05').general, null);
     });
 
@@ -49,6 +49,20 @@ suite('Funds store', () => {
         const b = Core.balances(s, '2027-01-05');
         assert.strictEqual(b.funds[s.funds[0].id], 100000);
         assert.strictEqual(b.general, 2400000);
+    });
+
+    test('a Ledger row labelled with a fund moves its balance, as the Ledger and financeTotals count it', async () => {
+        await Store.setBankBalance(db, { cents: 2500000, asOf: '2027-01-03' }, 'uid-t', TODAY);
+        await Store.saveFund(db, [], { name: 'Member Benevolence', startingBalanceCents: 100000, startDate: '2027-01-01' });
+        const fundId = (await Store.loadAll(db)).funds[0].id;
+        const L = db.collection('finance_ledger');
+        await L.doc('gift').set({ date: '2027-01-10', source: 'check', direction: 'in', kind: 'gift', grossCents: 20000, netCents: 20000, fundId, lineId: 'l1' });
+        await L.doc('spend').set({ date: '2027-01-12', source: 'quickbooks', direction: 'out', kind: 'spending', grossCents: 64000, netCents: 64000, fundId, lineId: 'l2' });
+        await L.doc('general').set({ date: '2027-01-12', source: 'cash', direction: 'in', kind: 'gift', grossCents: 999, netCents: 999, fundId: 'general', lineId: 'l1' });
+        const s = await Store.loadAll(db);
+        const b = Core.balances(s, '2027-02-01');
+        assert.strictEqual(b.funds[fundId], 100000 + 20000 - 64000);
+        assert.strictEqual(b.general, 2500000 - (100000 + 20000 - 64000));
     });
 
     test('the bank balance keeps its history, and an older date does not replace the latest', async () => {

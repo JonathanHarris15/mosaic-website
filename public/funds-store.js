@@ -31,6 +31,11 @@
         ? require('./funds-core.js')
         : /** @type {*} */ (global).FundsCore;
 
+    // Looked up when first needed: ledger-core.js loads after this file.
+    const ledgerCore = () => ((typeof require === 'function' && typeof module !== 'undefined' && module.exports)
+        ? require('./ledger-core.js')
+        : /** @type {*} */ (global).LedgerCore);
+
     const FUNDS = 'finance_funds';
     const TRANSFERS = 'finance_transfers';
     const REPEATING = 'finance_repeating_transfers';
@@ -41,7 +46,7 @@
     /** @typedef {{id: string, from: string, to: string, cents: number, date: string, note: string, repeatingId: ?string, enteredBy?: string}} Transfer */
     /** @typedef {{id: string, from: string, to: string, cents: number, note: string, rule: {day: number, months?: ?number[]}, start: string, end: ?string, active: boolean, writtenThrough: ?string}} Repeating */
     /** @typedef {{cents: number, asOf: string, enteredBy?: string, enteredAt?: number}} BankBalance */
-    /** @typedef {{funds: Fund[], transfers: Transfer[], repeating: Repeating[], bankBalances: BankBalance[]}} FundsData */
+    /** @typedef {{funds: Fund[], transfers: Transfer[], repeating: Repeating[], bankBalances: BankBalance[], rows: Array<{fundId: string, date: string, cents: number}>}} FundsData */
 
     /** @param {string[]} errors @return {never} */
     function refuse(errors) {
@@ -58,11 +63,15 @@
      * @return {Promise<FundsData>}
      */
     async function loadAll(db) {
-        const [funds, transfers, repeating, bank] = await Promise.all([
+        // Ledger rows labelled with a fund move its balance too (gifts in,
+        // spending out), the same rows financeTotals and the Ledger's cards
+        // count. Without them this tab disagreed with both.
+        const [funds, transfers, repeating, bank, ledger] = await Promise.all([
             db.collection(FUNDS).get(),
             db.collection(TRANSFERS).get(),
             db.collection(REPEATING).get(),
             db.collection(BANK).get(),
+            db.collection('finance_ledger').where('fundId', '!=', Core.GENERAL).get(),
         ]);
         return {
             funds: rows(funds).map((f) => Object.assign(f, { closed: f.closed === true }))
@@ -70,6 +79,9 @@
             transfers: rows(transfers).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
             repeating: rows(repeating),
             bankBalances: rows(bank).map(({ id, ...b }) => b),
+            // What each labelled Ledger row moves its fund by, by the Ledger's
+            // own rule (net in, gross out, imported rows count for nothing).
+            rows: ledgerCore().fundRows(rows(ledger)),
         };
     }
 

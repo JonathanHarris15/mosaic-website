@@ -32,6 +32,16 @@ function financePage() {
         mounted: {},
         /** "Spending posted through" from the QuickBooks sync (MOS-28), YYYY-MM-DD. */
         postedThrough: '',
+        /** QuickBooks' state (MOS-28) once read: '' until then, or for a reader who can't see it. */
+        quickBooks: '',
+
+        /** Why spending is missing, when QuickBooks isn't connected. */
+        get quickBooksWords() {
+            if (!this.quickBooks || this.quickBooks === 'connected') return '';
+            return this.quickBooks === 'expired'
+                ? 'QuickBooks needs signing in again, so new spending isn\'t coming in.'
+                : 'Spending isn\'t coming in from QuickBooks yet, so spending totals are missing.';
+        },
 
         get postedThroughWords() {
             if (!this.postedThrough) return '';
@@ -84,6 +94,7 @@ function financePage() {
                     canEdit: this.editsBudget,
                     live: this.seesLiveTotals,
                     uid: auth.currentUser && auth.currentUser.uid,
+                    quickBooksOn: () => this.quickBooks === 'connected' || !this.quickBooks,
                 });
             });
         },
@@ -94,10 +105,20 @@ function financePage() {
                 const w = /** @type {any} */ (window);
                 const snap = await w.firebase.firestore().collection('finance_settings').doc('quickbooks').get();
                 this.postedThrough = (snap.exists && snap.data().postedThrough) || '';
+                this.quickBooks = (snap.exists && snap.data().state) || 'disconnected';
             } catch (e) { /* the stub says less; nothing else depends on it */ }
         },
 
         async init() {
+            // A link inside a tab to another tab ("Change in Settings") is a
+            // plain #settings: open it if this account has it.
+            window.addEventListener('hashchange', () => {
+                const id = location.hash.replace(/^#/, '');
+                if (id && id !== this.tab && this.tabs.some((t) => t.id === id)) {
+                    this.open(id);
+                    window.scrollTo(0, 0);
+                }
+            });
             auth.onAuthStateChanged(async (/** @type {any} */ user) => {
                 // Localhost with ?emulator=1 only; undefined anywhere else.
                 if (!user && typeof window.MosaicEmulatorSignIn === 'function') {

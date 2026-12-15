@@ -17,7 +17,7 @@
 .stm-summary b { color: var(--on-surface); }
 .stm-warn { color: var(--error); font-weight: 600; }
 
-.stm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: var(--space-md); align-items: start; }
+.stm-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(460px, 40%); gap: var(--space-md); align-items: start; }
 .stm-list { min-width: 0; }
 .stm-head { display: grid; grid-template-columns: minmax(0, 1fr) 160px 110px; padding: 0 14px 6px; font-size: 13px; color: var(--on-surface-variant); border-bottom: 1.5px solid var(--on-surface); margin-bottom: 8px; }
 .stm-head span:last-child { text-align: right; }
@@ -38,11 +38,19 @@
 .stm-kicker { font-size: 13px; color: var(--on-surface-variant); }
 .stm-title { margin: 2px 0 0; font-family: var(--font-serif); font-size: 22px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .stm-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--on-surface-variant); }
-.stm-hint code { font-size: 12px; padding: 0 3px; border-radius: 4px; background: var(--surface-container); color: var(--on-surface); }
+.stm-hint a { color: var(--primary); font-weight: 600; }
+/* Edit letter: the words beside the letter as it prints (finance audit). */
+.stm-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md); align-items: start; }
+.stm-edit__preview { min-width: 0; }
+.stm-fields { display: flex; flex-wrap: wrap; gap: 6px; }
+.stm-field { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px 0 6px; border-radius: 999px; border: 1px solid var(--outline-variant); background: var(--surface-container-lowest); color: var(--on-surface); font: 500 13.5px var(--font-sans); cursor: pointer; }
+.stm-field:hover { background: var(--surface-container); }
+.stm-field .material-symbols-outlined { font-size: 16px; color: var(--primary); }
+@media (max-width: 1023px) { .stm-edit { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1024px) { .stm-edit__preview { position: sticky; top: 16px; } }
 .stm-err { display: block; font-size: 13px; color: var(--error); }
 .stm-err--soft { color: var(--on-surface-variant); font-style: italic; }
 .stm-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.stm-address { min-height: 56px; height: auto; padding-top: 8px; resize: vertical; }
 .stm-body { min-height: 260px; height: auto; padding-top: 8px; resize: vertical; font-size: 14px; line-height: 1.45; }
 .stm-logo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; }
 .stm-logo > .material-symbols-outlined { color: var(--on-surface-variant); }
@@ -53,7 +61,7 @@
 .stm-sub h4 { margin: 0; font-size: 14px; font-weight: 600; }
 
 /* The letter as it prints: Letter paper, Times, the gift list centered. */
-.stm-paper { padding: 28px 30px 32px; background: #fff; color: #1a1a1f; border: 1px solid var(--outline-variant); border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); font: 12.5px/1.45 "Times New Roman", Times, serif; max-height: 640px; overflow: auto; }
+.stm-paper { padding: 28px 30px 32px; background: #fff; color: #1a1a1f; border: 1px solid var(--outline-variant); border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); font: 12.5px/1.45 "Times New Roman", Times, serif; max-height: calc(100vh - 220px); min-height: 360px; overflow: auto; }
 .stm-paper p { margin: 0 0 11px; }
 .stm-paper__logo { display: block; height: 56px; width: auto; margin-bottom: 12px; }
 .stm-paper__gifts { margin: 0 auto 11px; border-collapse: collapse; }
@@ -63,10 +71,7 @@
 
 @media (max-width: 1023px) {
     .stm-layout { grid-template-columns: minmax(0, 1fr); }
-    .stm-layout--picked .stm-side { order: -1; }
-}
-@media (min-width: 1024px) {
-    .stm-side { position: sticky; top: 16px; }
+    /* With nothing picked the letter's preview waits under the list. */
 }
 @media (max-width: 599px) {
     .stm-search { flex: 1 1 100%; }

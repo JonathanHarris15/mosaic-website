@@ -64,6 +64,7 @@
     const ENTRY_SOURCES = Object.freeze(['check', 'cash']);
     const SOURCE_LABELS = Object.freeze({
         check: 'Check', cash: 'Cash', stripe: 'Stripe', quickbooks: 'QuickBooks', adjustment: 'Adjustment',
+        planning_center: 'Planning Center (imported)',
     });
 
     const ANONYMOUS = 'Anonymous';

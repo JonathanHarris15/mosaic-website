@@ -57,26 +57,20 @@
     const money = (cents) => (cents == null ? '—' : Budget.formatMoney(cents));
 
     /**
-     * A difference in plain words. Revenue: more than planned is good (+).
-     * Expenses: say over or under.
-     * @param {?number} d actual less planned @param {'revenue'|'expenses'} side
+     * A difference in plain words, over or under budget in both tables: over
+     * is good for revenue and bad for expenses.
+     * @param {?number} d actual less budget @param {'revenue'|'expenses'} side
      */
     function diff(d, side) {
         if (d == null) return '<span class="report-quiet">—</span>';
-        if (d === 0) return '<span class="report-quiet">On plan</span>';
-        if (side === 'expenses') {
-            return d > 0
-                ? `<span class="report-bad">${money(d)} over</span>`
-                : `<span class="report-good">${money(-d)} under</span>`;
-        }
-        return d > 0
-            ? `<span class="report-good">+${money(d)}</span>`
-            : `<span class="report-bad">−${money(-d)}</span>`;
+        if (d === 0) return '<span class="report-quiet">On budget</span>';
+        const good = side === 'revenue' ? d > 0 : d < 0;
+        return `<span class="${good ? 'report-good' : 'report-bad'}">${money(Math.abs(d))} ${d > 0 ? 'over' : 'under'}</span>`;
     }
 
     /**
      * @param {HTMLElement} root
-     * @param {{functions: *, canEdit?: boolean, live?: boolean}} opts
+     * @param {{functions: *, canEdit?: boolean, live?: boolean, quickBooksOn?: () => boolean}} opts
      */
     function mount(root, opts) {
         const canPublish = !!opts.canEdit;
@@ -148,7 +142,8 @@
                 return;
             }
             if (!live && !s.shown) {
-                root.innerHTML = `<div class="m-empty">${icon('monitoring')}<p>No finance report has been published yet.</p></div>`;
+                root.innerHTML = `<div class="m-empty">${icon('monitoring')}<p>No finance report has been published yet.</p>
+                    <p class="report-quiet">The treasurer publishes a report each quarter. It will appear here.</p></div>`;
                 return;
             }
             const model = s.detail || !live ? s.shown : Report.memberView(s.shown);
@@ -159,51 +154,57 @@
             </section>`;
         }
 
-        function liveBar() {
+        /** Every period of the years on hand, in one picker: quarters, the whole year, months. */
+        function periodOptions() {
             const year = shownYear();
             const sm = startMonth();
             const years = Array.from(new Set((s.reply.years || []).concat([year]))).sort((a, b) => b - a);
-            const quarters = [1, 2, 3, 4].map((q) => {
-                const r = Budget.quarterRange(year, q, sm);
-                const on = s.pick === 'quarter' && r.start === s.shown.range.start;
-                return `<button type="button" class="m-seg__opt" aria-pressed="${on}" data-act="quarter" data-q="${q}">Q${q}</button>`;
-            }).join('');
-            const fy = Budget.fyRange(year, sm);
-            const months = [];
-            for (let i = 0; i < 12; i++) {
-                const y = Number(fy.start.slice(0, 4)) + Math.floor((sm - 1 + i) / 12);
-                const m = ((sm - 1 + i) % 12) + 1;
-                const r = Report.monthOf(y, m);
-                const on = s.pick === 'month' && r.start === s.shown.range.start;
-                months.push(`<option value="${r.start}"${on ? ' selected' : ''}>${Budget.MONTH_NAMES[m - 1]} ${y}</option>`);
-            }
+            const at = s.shown.range;
+            const opt = (/** @type {string} */ value, /** @type {string} */ label, /** @type {{start: string, end: string}} */ r) =>
+                `<option value="${value}"${s.pick !== 'custom' && r.start === at.start && r.end === at.end ? ' selected' : ''}>${esc(label)}</option>`;
+            const short = (/** @type {string} */ iso) => SHORT[Number(iso.slice(5, 7)) - 1];
+            return years.map((y) => {
+                const fy = Budget.fyRange(y, sm);
+                const quarters = [1, 2, 3, 4].map((q) => {
+                    const r = Budget.quarterRange(y, q, sm);
+                    return opt(`q:${y}:${q}`, `FY${y} Q${q} · ${short(r.start)}–${short(r.end)}`, r);
+                }).join('');
+                const months = [];
+                for (let i = 0; i < 12; i++) {
+                    const my = Number(fy.start.slice(0, 4)) + Math.floor((sm - 1 + i) / 12);
+                    const m = ((sm - 1 + i) % 12) + 1;
+                    const r = Report.monthOf(my, m);
+                    months.push(opt(`m:${r.start}`, `${Budget.MONTH_NAMES[m - 1]} ${my}`, r));
+                }
+                return `<optgroup label="FY${y}">${quarters}${opt(`y:${y}`, `FY${y} whole year`, fy)}${months.join('')}</optgroup>`;
+            }).join('') + `<option value="custom"${s.pick === 'custom' ? ' selected' : ''}>Pick dates…</option>`;
+        }
+
+        function liveBar() {
             const custom = s.pick === 'custom' || s.customOpen;
             const detail = `<div class="m-seg" role="group" aria-label="How much detail">
                 <button type="button" class="m-seg__opt" aria-pressed="${!s.detail}" data-act="detail" data-on="0">Member view</button>
                 <button type="button" class="m-seg__opt" aria-pressed="${s.detail}" data-act="detail" data-on="1">Full detail</button></div>`;
+            const publishWords = `Publish ${esc(s.shown.kind === 'quarter' ? 'Q' + Budget.periodOf(s.shown.range.start, startMonth()).quarter : s.shown.label)}${s.reply.published ? ' again' : ''}`;
+            const print = `<button type="button" class="m-btn m-btn--secondary" data-act="print">${icon('print')}Print / PDF</button>`;
+            const publish = canPublish ? `<button type="button" class="m-btn m-btn--primary" data-act="publish"${s.busy ? ' disabled' : ''}>${icon('publish')}${publishWords}</button>` : '';
+            // On a phone the two actions fold into one menu.
+            const menu = `<details class="report-menu"><summary class="m-btn m-btn--secondary" aria-label="More">${icon('more_horiz')}</summary>
+                <div class="report-menu__list">${print}${publish}</div></details>`;
             return `<div class="report-bar">
-                <label class="report-year"><span class="sr-only">Financial year</span>
-                    <select class="m-select" data-act="year">${years.map((y) => `<option value="${y}"${y === year ? ' selected' : ''}>FY${y}</option>`).join('')}</select></label>
-                <div class="m-seg" role="group" aria-label="Quarter">${quarters}
-                    <button type="button" class="m-seg__opt" aria-pressed="${s.pick === 'year'}" data-act="whole">Year</button></div>
-                <label class="report-month"><span class="sr-only">Month</span>
-                    <select class="m-select" data-act="month"><option value="">${s.pick === 'month' ? 'Month' : 'Month…'}</option>${months.join('')}</select></label>
-                <button type="button" class="report-chip" aria-pressed="${custom}" data-act="custom">${icon('date_range')}Custom</button>
+                <label class="report-period"><span class="sr-only">Period</span>
+                    <select class="m-select" data-act="period">${periodOptions()}</select></label>
+                ${detail}
+                <span class="report-fill"></span>
+                <span class="report-acts">${print}${publish}</span>${menu}
             </div>
             ${custom ? `<form class="report-custom" data-act="range">
                 <label class="m-field"><span class="m-field__label">From</span><input class="m-input" type="date" name="start" value="${s.shown.range.start}" required></label>
                 <label class="m-field"><span class="m-field__label">To</span><input class="m-input" type="date" name="end" value="${s.shown.range.end}" required></label>
                 <button type="submit" class="m-btn m-btn--secondary">Show</button></form>` : ''}
-            <div class="report-bar">
-                ${statusLine()}
-                <span class="report-fill"></span>
-                ${detail}
-                <button type="button" class="m-btn m-btn--secondary" data-act="print">${icon('print')}Print / PDF</button>
-                ${canPublish ? `<button type="button" class="m-btn m-btn--primary" data-act="publish"${s.busy ? ' disabled' : ''}>${icon('publish')}Publish ${esc(s.shown.kind === 'quarter' ? 'Q' + Budget.periodOf(s.shown.range.start, startMonth()).quarter : s.shown.label)}${s.reply.published ? ' again' : ''}</button>` : ''}
-            </div>
+            ${statusLine()}
             ${s.confirmPublish ? confirmBox() : ''}`;
         }
-
         function confirmBox() {
             const r = s.reply;
             const posted = r.postedThrough;
@@ -211,6 +212,7 @@
             const again = r.published ? ' This replaces the copy members read now; the old one is kept for staff.' : '';
             return `<div class="m-notice report-confirm" role="alertdialog" aria-label="Publish to members">
                 ${icon('publish')}<div><p><b>Publish ${esc(s.shown.label)} to members?</b> They will see these figures, frozen as they are now, in Member view.${esc(again)}</p>
+                ${opts.quickBooksOn && !opts.quickBooksOn() ? `<p class="report-warn">${icon('cloud_off')}QuickBooks isn't connected, so no spending is in these figures.</p>` : ''}
                 ${behind ? `<p class="report-warn">${icon('warning')}Spending is only posted through ${shortDay(posted)}, before this range ends. Charges after that aren't in yet.</p>` : ''}
                 <div class="report-confirm__btns"><button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="publish-yes">Publish</button>
                 <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="publish-no">Cancel</button></div></div></div>`;
@@ -219,7 +221,7 @@
         function statusLine() {
             const r = s.reply;
             const bits = [];
-            if (r.postedThrough) bits.push(`${icon('event_available')}<span>Spending posted through ${shortDay(r.postedThrough)}</span>`);
+            // How far spending goes is said once, on the paper itself.
             if (r.published) {
                 bits.push(r.published.changed
                     ? `<span class="report-changed">${icon('update')}Published ${shortDay(churchDay(r.published.publishedAt))}. The figures have changed since; publish again to update what members see.</span>`
@@ -227,7 +229,7 @@
             } else if (canPublish) {
                 bits.push(`${icon('visibility_off')}<span>Not published to members</span>`);
             }
-            return `<p class="report-status">${bits.join('<span class="report-dot">·</span>')}</p>`;
+            return bits.length ? `<p class="report-status">${bits.join('<span class="report-dot">·</span>')}</p>` : '';
         }
 
         function memberBar() {
@@ -243,9 +245,9 @@
             const prepared = live ? m.preparedOn : churchDay(s.reply.publishedAt);
             const span = m.kind === 'quarter' ? 'quarter' : 'period';
             const church = s.reply.churchName ? `${s.reply.churchName} · ` : '';
-            const head = (/** @type {string} */ planned) => `<thead>
+            const head = (/** @type {string} */ budget) => `<thead>
                 <tr><th colspan="2"></th><th class="report-grp" colspan="3">This ${span}</th><th class="report-grp report-divl" colspan="3">Year to date</th></tr>
-                <tr><th class="report-code">Line</th><th></th><th>Actual</th><th>${planned}</th><th>Difference</th><th class="report-divl">Actual</th><th>${planned}</th><th>Difference</th></tr></thead>`;
+                <tr><th class="report-code">Line</th><th></th><th>Actual</th><th>${budget}</th><th>Difference</th><th class="report-divl">Actual</th><th>${budget}</th><th>Difference</th></tr></thead>`;
             const rows = (/** @type {Array<*>} */ list, /** @type {'revenue'|'expenses'} */ side) => list.map((r) => line(r, side)).join('');
             const tot = (/** @type {string} */ name, /** @type {*} */ t, /** @type {'revenue'|'expenses'} */ side) => `<tr class="report-total"><td></td><td>${name}</td>
                 <td>${money(t.period.actual)}</td><td>${money(t.period.planned)}</td><td>${diff(t.period.difference, side)}</td>
@@ -260,7 +262,7 @@
                     <p>${rangeWords(m.range)} · ${live ? 'prepared' : 'published'} ${day(prepared)}${m.postedThrough ? ` · spending posted through ${day(m.postedThrough)}` : ''}</p>
                 </header>
                 <h3>Revenue</h3>
-                <div class="report-scroll"><table class="report-table">${head('Planned')}<tbody>${rows(m.revenue.rows, 'revenue')}${tot('Total revenue', m.revenue.total, 'revenue')}</tbody></table></div>
+                <div class="report-scroll"><table class="report-table">${head('Budget')}<tbody>${rows(m.revenue.rows, 'revenue')}${tot('Total revenue', m.revenue.total, 'revenue')}</tbody></table></div>
                 <h3>Expenses</h3>
                 <div class="report-scroll"><table class="report-table">${head('Budget')}<tbody>${rows(m.expenses.rows, 'expenses')}${tot('Total expenses', m.expenses.total, 'expenses')}</tbody></table></div>
                 <h3>Where things stand</h3>
@@ -273,7 +275,7 @@
                 <table class="report-table report-funds"><thead><tr><th>Of the cash in bank</th><th>Balance</th></tr></thead><tbody>
                     ${funds.map((/** @type {*} */ f) => `<tr><td>${f.id === Funds.GENERAL ? 'General (everything else)' : esc(f.name)}</td><td>${f.balance == null ? 'Not known' : money(f.balance)}</td></tr>`).join('')}
                 </tbody></table>
-                <p class="report-foot">Actual is what the ledger shows for each budget line; planned is the budget for the same days. Giving and spending are before card fees. Set aside is money moved from General into other funds. Funds as of ${shortDay(cash.asOf)}.</p>
+                <p class="report-foot">Actual is what the ledger shows for each budget line; budget is what was budgeted for the same days. Giving and spending are before card fees. Set aside is money moved from General into other funds. Funds as of ${shortDay(cash.asOf)}.</p>
             </article>`;
         }
 
@@ -312,13 +314,9 @@
             const el = /** @type {HTMLElement} */ (e.target).closest('[data-act]');
             if (!el || el.tagName === 'SELECT' || el.tagName === 'FORM') return;
             const act = el.getAttribute('data-act');
-            const sm = startMonth();
             if (act === 'retry') return live ? loadLive(null) : loadPublished(null);
-            if (act === 'print') return win.print();  // beforeprint marks the page
+            if (act === 'print') { const menu = el.closest('details'); if (menu) menu.open = false; return win.print(); }  // beforeprint marks the page
             if (act === 'detail') { s.detail = el.getAttribute('data-on') === '1'; return draw(); }
-            if (act === 'quarter') return show(Budget.quarterRange(shownYear(), Number(el.getAttribute('data-q')), sm));
-            if (act === 'whole') return show(Budget.fyRange(shownYear(), sm));
-            if (act === 'custom') { s.customOpen = !s.customOpen; return draw(); }
             if (act === 'publish') { s.confirmPublish = true; return draw(); }
             if (act === 'publish-no') { s.confirmPublish = false; return draw(); }
             if (act === 'publish-yes') return publish();
@@ -328,13 +326,13 @@
         root.addEventListener('change', (e) => {
             const el = /** @type {HTMLSelectElement} */ (e.target);
             const act = el.getAttribute('data-act');
-            if (act === 'year') {
-                const p = Budget.periodOf(s.shown.range.start, startMonth());
-                show(s.pick === 'year' ? Budget.fyRange(Number(el.value), startMonth())
-                    : Budget.quarterRange(Number(el.value), p.quarter, startMonth()));
-            } else if (act === 'month' && el.value) {
-                const [y, m] = el.value.split('-').map(Number);
-                show(Report.monthOf(y, m));
+            if (act === 'period') {
+                const [kind, a, b] = el.value.split(':');
+                const sm = startMonth();
+                if (kind === 'custom') { s.customOpen = true; draw(); return; }
+                if (kind === 'q') show(Budget.quarterRange(Number(a), Number(b), sm));
+                else if (kind === 'y') show(Budget.fyRange(Number(a), sm));
+                else if (kind === 'm') { const [y, m] = a.split('-').map(Number); show(Report.monthOf(y, m)); }
             } else if (act === 'pick') {
                 loadPublished(el.value);
             }

@@ -1,0 +1,68 @@
+/* The Finance page around its tabs (finance audit, Dec 2026): the phone's
+   section picker, and how every tab's side panel behaves.
+
+   A tab's side column is `.fin-side`. On a wide window it stays pinned under
+   the top of the window while the list beside it scrolls, so a row picked
+   low on the page opens its panel where you are looking. Below 1024px there
+   is no room beside the list: `.fin-side--open` (a panel is open) becomes a
+   full-screen sheet over the page, closed with its own close button.
+   `.fin-side--sheet` is a side column that shows on a phone only as that
+   sheet; the tab puts a button in `.fin-narrow` to open it. */
+
+.fin-picker { display: none; }
+.fin-narrow, .fin-side__bar { display: none; }
+
+@media (min-width: 1024px) {
+    .fin-side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+}
+
+@media (max-width: 1023px) {
+    .fin-side--open {
+        position: fixed; inset: 0; z-index: 1001; margin: 0; /* over the page header (1000) */
+        overflow-y: auto; overscroll-behavior: contain;
+        background: var(--background);
+        padding: max(12px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom));
+        display: block;
+    }
+    .fin-side--open > * + * { margin-top: var(--space-sm); }
+    body:has(.fin-side--open) { overflow: hidden; }
+    .fin-side--sheet:not(.fin-side--open) { display: none; }
+    .fin-side--open > .fin-side__bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        position: sticky; top: calc(-1 * max(12px, env(safe-area-inset-top))); z-index: 1;
+        margin: calc(-1 * max(12px, env(safe-area-inset-top))) -12px 0; padding: 10px 12px;
+        background: var(--background); border-bottom: 1px solid var(--outline-variant);
+    }
+    .fin-side__bar b { font: 600 18px var(--font-serif); color: var(--primary); }
+    .fin-narrow { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+    .fin-narrow > * { flex: 1 1 200px; }
+}
+
+@media (max-width: 719px) {
+    .fin-tabs { display: none; }
+    .fin-picker {
+        position: relative; display: flex; align-items: center; gap: 8px;
+        min-height: 48px; padding: 0 12px; border: 1px solid var(--outline-variant);
+        border-radius: var(--radius-lg); background: var(--surface-container-lowest);
+    }
+    .fin-picker__icon { color: var(--primary); font-size: 22px; }
+    .fin-picker__select {
+        flex: 1 1 auto; min-width: 0; appearance: none; -webkit-appearance: none;
+        border: 0; background: transparent; padding: 12px 28px 12px 0;
+        font: 600 17px var(--font-serif); color: var(--on-surface);
+    }
+    .fin-picker__select:focus { outline: none; }
+    .fin-picker:focus-within { outline: 2px solid var(--tertiary); outline-offset: 2px; }
+    .fin-picker__chev { position: absolute; right: 12px; pointer-events: none; color: var(--on-surface-variant); }
+}
+
+/* Only beside the list: on a phone the tab shows the same control in `.fin-narrow`. */
+@media (max-width: 1023px) {
+    .fin-wide { display: none; }
+}
+
+/* A sheet closes from its bar: the card's own × would be a second close. */
+@media (max-width: 1023px) {
+    .fin-side--open .m-card .m-icon-btn[data-act="close"] { display: none; }
+}
+.fin-qb-off > .m-btn { margin-left: auto; flex: none; }

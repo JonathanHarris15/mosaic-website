@@ -251,13 +251,63 @@
         return /goods or services/i.test(String(t.body || '')) ? [] : ['irs'];
     }
 
+    // What the treasurer sees in place of each placeholder while editing the
+    // letter: words in square brackets, never {code}. The saved letter keeps
+    // the {placeholders}; fieldsToWords and wordsToFields turn one into the
+    // other, and anything else in brackets is left as the treasurer typed it.
+    /** @type {Readonly<Record<string, string>>} */
+    const FIELD_WORDS = Object.freeze({
+        name: "Giver's name",
+        address: "Giver's address",
+        year: 'Year',
+        total: 'Total given',
+        gifts: 'List of gifts',
+        date: "Today's date",
+        church: 'Church name',
+        churchAddress: 'Church address',
+    });
+
+    /** @param {string} body a saved letter @return {string} the letter as edited */
+    function fieldsToWords(body) {
+        return String(body || '').replace(/\{([A-Za-z]+)\}/g, (all, key) =>
+            Object.prototype.hasOwnProperty.call(FIELD_WORDS, key) ? `[${FIELD_WORDS[key]}]` : all);
+    }
+
+    /** @param {string} text the letter as edited @return {string} the letter as saved */
+    function wordsToFields(text) {
+        /** @type {Record<string, string>} */
+        const byWords = {};
+        for (const k of Object.keys(FIELD_WORDS)) byWords[FIELD_WORDS[k].toLowerCase()] = k;
+        return String(text || '').replace(/\[([^\]\n]+)\]/g, (all, words) => {
+            const key = byWords[String(words).trim().toLowerCase()];
+            return key ? `{${key}}` : all;
+        });
+    }
+
     /** @type {Readonly<Record<string, string>>} */
     const TEMPLATE_WORDS = Object.freeze({
-        gifts: 'Put {gifts} on a line of its own, where the list of gifts goes.',
-        name: 'The letter needs {name}, so it says who it is for.',
-        unknown: 'Something in { } isn\'t a placeholder. Use only the ones listed.',
+        gifts: 'Put [List of gifts] on a line of its own, where the list of gifts goes.',
+        name: "The letter needs [Giver's name], so it says who it is for.",
+        unknown: 'Something in { } isn\'t one of the fields. Use the buttons above the letter.',
         irs: 'The letter no longer says no goods or services were given in return. The IRS asks for that line.',
     });
+
+    /**
+     * The church's name and address as a letter prints them: Church details
+     * in Finance settings (finance_settings/main), or, for a church that set
+     * them on the Statements tab before Settings had them, the template's.
+     * @param {?{churchName?: string, churchAddress?: string}} [main]
+     * @param {?{church?: string, churchAddress?: string}} [template]
+     * @return {{church: string, churchAddress: string}}
+     */
+    function churchDetails(main, template) {
+        const m = main || {};
+        const t = template || {};
+        return {
+            church: String(m.churchName || t.church || '').trim(),
+            churchAddress: String(m.churchAddress || t.churchAddress || '').trim(),
+        };
+    }
 
     /**
      * The letter as blocks: paragraphs of lines, and the gift list where
@@ -319,11 +369,12 @@
     }
 
     const StatementCore = {
-        GENERAL, PLACEHOLDERS, DEFAULT_TEMPLATE, TEMPLATE_WORDS,
+        GENERAL, PLACEHOLDERS, DEFAULT_TEMPLATE, TEMPLATE_WORDS, FIELD_WORDS,
+        fieldsToWords, wordsToFields,
         yearRange, isStatementGift, statements,
         fingerprint, record, stateOf, yearList, counts,
         money, slashDate, longDate,
-        templateErrors, templateWarnings, letter, fileName,
+        templateErrors, templateWarnings, letter, churchDetails, fileName,
     };
 
     if (typeof module !== 'undefined' && module.exports) {

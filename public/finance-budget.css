@@ -52,9 +52,14 @@
 .budget-amt { flex: 0 0 auto; min-width: 86px; text-align: right; font-size: 15px; }
 .budget-row--retired { color: var(--on-surface-variant); }
 .budget-row--retired .m-row__title { text-decoration: line-through; text-decoration-thickness: 1px; }
-.budget-qbars { display: inline-flex; align-items: flex-end; gap: 3px; height: 22px; flex: 0 0 auto; }
-.budget-qbars span { width: 9px; border-radius: 2px 2px 0 0; background: var(--outline-variant); }
-.budget-qbars--own span { background: var(--tertiary); }
+.budget-used { flex: 0 0 120px; display: grid; gap: 3px; justify-items: end; font-size: 13.5px; color: var(--on-surface-variant); }
+.budget-colhead .budget-used { display: block; text-align: right; }
+.budget-usedbar { display: block; width: 100%; height: 6px; border-radius: 999px; background: var(--surface-container-high); overflow: hidden; }
+.budget-usedbar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.budget-used--near .budget-usedbar i { background: var(--warning); }
+.budget-used--over { color: var(--error); }
+.budget-used--over .budget-usedbar i { background: var(--error); }
+.budget-proj--over { color: var(--warning); font-weight: 700; }
 .budget-add { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--primary); font: 600 13px var(--font-sans); cursor: pointer; padding: 10px 14px; border-radius: 6px; }
 .budget-add:hover { background: var(--surface-container); }
 .budget-add .material-symbols-outlined { font-size: 18px; }
@@ -113,17 +118,13 @@
 
 @media (max-width: 1023px) {
     .budget-layout { grid-template-columns: minmax(0, 1fr); }
-    .budget-side { order: -1; }
-}
-@media (min-width: 1024px) {
-    .budget-side { position: sticky; top: 16px; }
 }
 @media (max-width: 599px) {
     .budget-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .budget-total--bal { grid-column: 1 / -1; }
-    .budget-qbars { display: none; }
     /* On a phone the picked line's card carries the projection instead. */
-    .budget-proj, .budget-colhead { display: none; }
+    .budget-proj { display: none; }
+    .budget-used { flex-basis: 84px; font-size: 12.5px; }
     .budget-row { padding-left: calc(6px + var(--d, 0) * 14px); }
     .budget-num { flex-basis: 38px; }
 }
@@ -160,7 +161,4 @@
 .funds-history b { font-variant-numeric: tabular-nums; margin-left: 4px; }
 .funds .budget-list > * { min-width: 0; }
 .funds .m-row__sub { white-space: normal; }
-@media (max-width: 1023px) {
-    /* The balances first; the card that acts on them after. */
-    .funds .budget-side { order: 0; }
-}
+

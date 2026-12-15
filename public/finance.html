@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="finance-reports.css" />
     <link rel="stylesheet" href="finance-scheduled.css" />
     <link rel="stylesheet" href="finance-statements.css" />
+    <link rel="stylesheet" href="finance-shell.css" />
 
     <script src="mobile-shell.js"></script>
     <link rel="stylesheet" href="mobile-shell.css" />
@@ -43,7 +44,9 @@
         </div>
     </header>
 
-    <main class="m-page__body">
+    <!-- Wide (1600px): the Finance tabs are tables and side panels, and a
+         laptop's or monitor's width is theirs to use (finance audit). -->
+    <main class="m-page__body m-page__body--wide">
         <div class="m-loading" x-show="loading"><span class="m-spinner m-spinner--lg"></span></div>
 
         <div class="m-notice m-notice--error" x-show="problem" role="alert">
@@ -53,7 +56,19 @@
 
         <template x-if="!loading && tabs.length">
             <div>
-                <div class="m-tabs" role="tablist" aria-label="Finance sections" x-show="tabs.length > 1">
+                <!-- A phone has no room for eight tabs in a row: a picker that
+                     always names the section you're in (finance audit). -->
+                <label class="fin-picker" x-show="tabs.length > 1">
+                    <span class="sr-only">Finance section</span>
+                    <span class="material-symbols-outlined fin-picker__icon" aria-hidden="true" x-text="current.symbol"></span>
+                    <select class="fin-picker__select" :value="tab" @change="open($event.target.value)">
+                        <template x-for="t in tabs" :key="t.id">
+                            <option :value="t.id" :selected="tab === t.id" x-text="t.label"></option>
+                        </template>
+                    </select>
+                    <span class="material-symbols-outlined fin-picker__chev" aria-hidden="true">expand_more</span>
+                </label>
+                <div class="m-tabs fin-tabs" role="tablist" aria-label="Finance sections" x-show="tabs.length > 1">
                     <template x-for="t in tabs" :key="t.id">
                         <button type="button" role="tab" class="m-tabs__tab"
                                 :id="'finance-tab-' + t.id"
@@ -63,6 +78,13 @@
                     </template>
                 </div>
 
+                <!-- Without QuickBooks the books miss every charge: say so where it shows. -->
+                <div class="m-notice m-notice--warning fin-qb-off mt-gutter" role="status"
+                     x-show="quickBooksWords && ['ledger', 'budget', 'reports'].includes(tab)">
+                    <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+                    <span x-text="quickBooksWords"></span>
+                    <a class="m-btn m-btn--secondary m-btn--sm" href="#settings">Connect in Settings</a>
+                </div>
                 <section class="m-section mt-gutter" role="tabpanel" aria-labelledby="finance-tab-ledger"
                          x-show="tab === 'ledger'">
                     <div id="finance-ledger-panel"></div>
