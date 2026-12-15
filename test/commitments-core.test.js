@@ -317,3 +317,8 @@ test('being away comes first, then every place that day', () => {
     assert.deepStrictEqual(out.map(l => l.kind), ['away', 'confirmed', 'pending']);
     assert.strictEqual(out[0].text, 'You marked yourself away that day.');
 });
+
+test('a link can name the Away tab, and the page never opens there by itself', () => {
+    assert.strictEqual(Commitments.openingTab({ hash: '#away', unanswered: 3 }), 'away');
+    assert.strictEqual(Commitments.openingTab({}), 'scheduled');
+});

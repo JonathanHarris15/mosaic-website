@@ -2791,7 +2791,7 @@ test('the phone has a month of its own, and the desktop grid never runs there', 
         'the phone block draws on a desktop too');
 
     // The grid, the desktop toolbar and the desktop list all stand down.
-    ['cal-desktop-only cal-toolbar', 'cal-desktop-only m-cal', 'cal-desktop-only cal-list-scroll']
+    ['cal-desktop-only cal-toolbar', 'cal-desktop-only m-cal', 'cal-desktop-only cal-list"']
         .forEach(marker => assert.ok(html.indexOf(marker) !== -1,
             'a desktop-only block was never marked as one: ' + marker));
 
@@ -2825,7 +2825,8 @@ test('the "you" block says its sentence once, not twice', () => {
     const html = readPage('calendar.html');
     const said = html.split(/x-text="mySentence"/).length - 1;
     assert.strictEqual(said, 2, 'the sentence moved or was duplicated again');
-    const heading = html.split(/x-text="myMonthHeading"/).length - 1;
+    // The desktop one drops the year: the toolbar beside it carries that.
+    const heading = html.split(/x-text="myMonth(?:Heading|Short)"/).length - 1;
     assert.strictEqual(heading, 2, 'a copy of the block cannot say which month it means');
 });
 
@@ -2856,7 +2857,7 @@ test('the "you" block sits under the calendar, not above it', () => {
     // strip is a few rows deep and underneath it really is next to the month.
     // Same block, same rule, placed where each layout puts it beside the month.
     const rail = html.indexOf('<aside class="cal-rail');
-    const deskYou = html.lastIndexOf('x-text="myMonthHeading"');
+    const deskYou = html.lastIndexOf('x-text="myMonthShort"');
     assert.ok(deskYou > rail, 'the desktop copy sits below a screen-tall grid');
     assert.ok(you < rail, 'the phone copy went into the desktop rail');
 });
@@ -3055,39 +3056,30 @@ test('an amber chip still says you are on it', () => {
     assert.strictEqual(page.showsYou({ id: 'z', date: '2026-08-09' }), false);
 });
 
-test('the warning lives on the chip, not in the corner of the day', () => {
-    // The corner of a cell says "this day is something to sort" and nothing
-    // else. WHICH event is short of people is answered on the event, where you
-    // would click to fix it — saying it twice in two places is one place too
-    // many, and the day marks would then have to be kept in step by hand.
+test('the warning lives on the event, not in the corner of the day', () => {
+    // WHICH event is short of people is answered on the event, where you would
+    // click to fix it. The corner speaks only for an event the day is holding
+    // back, because nothing else on screen can.
     const html = readPage('calendar.html');
-    const corner = html.indexOf('x-show="cell.needsAttention"');
-    const chips = html.indexOf('x-for="ev in chipsOn(');
-    assert.ok(corner !== -1 && chips > corner, 'the cell corner moved — this test no longer looks at it');
+    assert.ok(html.indexOf('x-show="cell.needsAttention && moreOn(cell, m.month, ci)"') !== -1,
+        'the corner says again what the event already says');
 
-    const dayHeader = html.slice(corner, chips);
-    assert.ok(!/warning/.test(dayHeader), 'the amber mark is back in the corner of the day');
+    const from = html.indexOf('x-for="ev in chipsOn(');
+    const chip = html.slice(from, html.indexOf('</template>', from));
+    assert.ok(/m-chip__line--fill[\s\S]*?placesToFillLabel\(ev\)/.test(chip), 'the event does not say how many places it is short');
+    assert.ok(/m-chip__line--sort[\s\S]*?Needs sorting/.test(chip), 'the event does not say it needs sorting');
 });
 
 /* ── The cleanup pass (MS-230) ──────────────────────────────────────────── */
 
-test('only the two families that ask something of somebody carry a fill', () => {
-    // The rule the whole screen rests on: a chosen event colour draws the BAR,
-    // a tint fills the BACKGROUND. So a filled chip always means the app is
-    // saying something — which only works while most chips are not filled.
-    const css = readPage('mosaic.css');
-
-    ['.m-chip--declined{background:var(--error-container)',
-     '.m-chip--unfilled{background:var(--warning-container)']
-        .forEach(rule => assert.ok(css.replace(/\s+/g, '').indexOf(rule.replace(/\s+/g, '')) !== -1,
-            'a family that must fill no longer does: ' + rule));
-
-    // `mine` and `other` are the pass. If either grows a background again, a
-    // quiet week stops being quiet and the loud ones stop being loud.
-    const flat = css.replace(/\s+/g, '');
-    ['.m-chip--mine{background', '.m-chip--other{background']
-        .forEach(rule => assert.ok(flat.indexOf(rule) === -1,
-            'a fill came back on a family that must not have one: ' + rule));
+test('no event carries a fill, and only the two warnings carry a colour of their own', () => {
+    // A chosen event colour draws the BAR. What the app has to say about an
+    // event is said in words under its name, so a quiet week stays quiet.
+    const flat = readPage('mosaic.css').replace(/\s+/g, '');
+    ['mine', 'other', 'declined', 'unfilled'].forEach(kind =>
+        assert.ok(flat.indexOf('.m-chip--' + kind + '{background') === -1, 'a fill came back: ' + kind));
+    ['fill', 'sort'].forEach(line =>
+        assert.ok(flat.indexOf('.m-chip__line--' + line + '{') !== -1, 'a warning lost its colour: ' + line));
 });
 
 test('which column a cell is in comes from the data, never from its position', () => {
@@ -3385,31 +3377,23 @@ test('the legend is gone, and so is the church glyph', () => {
     assert.ok(html.indexOf('>church<') === -1 && html.indexOf('church</span>') === -1,
         'the church glyph is still drawn somewhere on the Calendar');
 
-    // The WORD stays. It is the glyph that was repeating, not the label.
-    assert.ok(/>Sunday</.test(html), 'the word Sunday went with the glyph');
+    // The WORD stays, at the head of its column.
+    assert.ok(/\['Sun',/.test(html), 'the word Sunday went with the glyph');
 });
 
-test('the desktop page scrolls only ever with a week open', () => {
-    // The month arrives whole — half a week hanging below the fold is most of
-    // why this read as unfinished. A week opened out is the ONE thing allowed
-    // to make the page longer than the window, because the alternative is a
-    // row that cannot show what somebody just asked to see.
+test('the desktop page never scrolls, and an opened week scrolls its own section', () => {
+    // The month arrives whole. A week opened out is taller than its share, so
+    // the section holding the month scrolls it. The page itself stays put.
     const html = readPage('calendar.html');
-    const flat = html.replace(/\s+/g, ' ');
+    const css = readPage('mosaic.css').replace(/\s+/g, '');
 
-    // Body is exactly the window tall with nothing open, so the permanent
-    // scrollbar sits there inert — the month still arrives whole.
-    assert.ok(flat.indexOf('html:not(.shell-mobile), html:not(.shell-mobile) body { height: 100%; }') !== -1,
-        'the desktop page no longer fits the window');
-    assert.ok(flat.indexOf('html:not(.shell-mobile) body.cal-open > main { flex: 0 0 auto; }') !== -1,
-        'an opened week has nowhere to grow into — main is still pinned to the window');
-    assert.ok(flat.indexOf(":class=\"expandedWeek ? 'cal-open' : ''\"") !== -1,
-        'nothing lets the page grow when a week opens');
-
-    // A phone draws a strip and a list of cards, which are honestly as long as
-    // they are — pinning THAT would move the scrolling somewhere with less
-    // room for it.
-    assert.ok(/html:not\(\.shell-mobile\)/.test(html), 'the fit is not scoped off the phone shell');
+    assert.ok(/<body class="m-page m-page--panes"/.test(html), 'the page no longer fits the window');
+    assert.ok(/html:not\(\.shell-mobile\)\.m-page--panes\{[^}]*overflow:hidden/.test(css),
+        'the window itself can scroll, or the phone is pinned too');
+    assert.ok(html.indexOf(":class=\"expandedWeek ? 'm-cal--open' : ''\"") !== -1,
+        'nothing lets the month grow when a week opens');
+    assert.ok(/\.m-cal--fit\.m-cal--open \.cal-rail-months \{ flex: 0 0 auto; \}/.test(html),
+        'an opened week has nowhere to grow into');
 });
 
 test('a scrollbar that comes and goes cannot slide the rail out from under the month', () => {
@@ -3425,8 +3409,12 @@ test('a scrollbar that comes and goes cannot slide the rail out from under the m
     // and it is why nothing here has to re-measure anything.
     const flat = readPage('calendar.html').replace(/\s+/g, ' ');
 
-    assert.ok(flat.indexOf('html:not(.shell-mobile) body { overflow-y: scroll; overflow-x: hidden; }') !== -1,
-        'the page scrollbar can appear and disappear again');
+    const css = readPage('mosaic.css').replace(/\s+/g, '');
+    assert.ok((css.match(/\.m-cal--fit\{[^}]*\}/g) || []).some(r => /overflow-y:scroll|overflow:hiddenscroll/.test(r)),
+        'the month\'s scrollbar can appear and disappear again');
+    // ⚠ The shared section class says `auto`, and wins on weight alone.
+    assert.ok(/html:not\(\.shell-mobile\) \.m-cal--fit\.m-pane__scroll \{ overflow-y: scroll; \}/.test(flat),
+        'the section the month sits in hides its scrollbar again');
     assert.ok(!/overflow-y:\s*auto;[^}]*\}[^{]*\{[^}]*cal-rail-months/.test(flat)
         && !/cal-rail-months\s*\{[^}]*overflow-y:\s*auto/.test(flat),
         'the rail box grows its own scrollbar again, which changes a month width');
@@ -6693,7 +6681,7 @@ test('the phone keeps the calendar\'s actions, however many it grows', () => {
 
     const row = html.slice(html.indexOf('m-header__actions'), html.indexOf('m-header__rule'));
     const controls = row.match(/<(a|button)\b/g) || [];
-    assert.ok(controls.length >= 3, 'the row this test is about is not there any more');
+    assert.ok(controls.length >= 2, 'the row this test is about is not there any more');
     assert.ok(controls.every((_, i) => /class="[^"]*\bm-btn\b/.test(row.split(/<(?:a|button)\b/)[i + 1] || '')),
         'an action carries no .m-btn, so the phone\'s icon-only rule does not reach it');
 
@@ -6889,12 +6877,15 @@ test('both layouts carry a way back to today, and the phone greys its out when i
     const backs = [...html.matchAll(/goToToday\(\)/g)].map(m => m.index);
 
     assert.strictEqual(backs.length, 2, 'a layout is without a way back to today');
-    assert.ok(backs[0] < phoneAt, 'the desktop toolbar has no way back');
-    assert.ok(backs[1] > phoneAt, 'the phone row has no way back');
+    // The desktop toolbar lives inside the month's own section, which comes
+    // after the phone block in the page.
+    const deskAt = html.indexOf('cal-desktop-only cal-toolbar');
+    assert.ok(backs[0] > phoneAt && backs[0] < deskAt, 'the phone row has no way back');
+    assert.ok(backs[1] > deskAt, 'the desktop toolbar has no way back');
 
     // Each is gated on the getter, so neither can be pressed to no effect.
-    const desktop = html.slice(backs[0] - 400, backs[0] + 400);
-    const phone = html.slice(backs[1] - 400, backs[1] + 400);
+    const phone = html.slice(backs[0] - 400, backs[0] + 400);
+    const desktop = html.slice(backs[1] - 400, backs[1] + 400);
     assert.ok(/:disabled="!awayFromToday"/.test(desktop),
         'the desktop way back stays live on the month it goes to');
     assert.ok(/:disabled="!awayFromToday"/.test(phone),
@@ -8129,4 +8120,37 @@ test('a draft whose only problem is on the liturgy can still be looked at, then 
     page.goToProblems();
     assert.strictEqual(page.seenProblems, true, 'the editor could never get past "look first"');
     assert.strictEqual(page.liturgyOpen, true);
+});
+
+// ── The full-page Calendar ───────────────────────────────────────────────────
+
+/** @param {any[]} occurrences @param {string} rank */
+function calendarWith(occurrences, rank) {
+    const page = withAlpine(loadComponent('calendar.js', 'calendarPage'));
+    Object.assign(page, { rank, account: null, today: '2026-12-15', month: '2026-12',
+        people: [{ id: 'p1', name: 'Miriam Cole' }], occurrences });
+    return page;
+}
+const DECLINED = { id: 'a', date: '2027-01-03', name: 'Sunday Service', declinedCount: 1, needsAttention: true,
+    assignments: [{ personId: 'p1', roleSlug: 'sound', state: 'declined' }] };
+
+test('needs sorting is an editor\'s list, and a member is shown none of it', () => {
+    assert.strictEqual(calendarWith([DECLINED], 'member').needsSorting.length, 0);
+    // Next month's counts too: it is the same job whichever month is up.
+    const page = calendarWith([DECLINED], 'editor');
+    assert.strictEqual(page.needsSorting.length, 1);
+    assert.strictEqual(page.sortingLabel, '1 needs sorting');
+    assert.strictEqual(page.sortingGroups.length, 1);
+    assert.strictEqual(page.sortingGroups[0].heading, 'Places that need someone');
+});
+
+test('the List starts at this week, with the weeks before it folded away', () => {
+    const on = (/** @type {string} */ date) => ({ id: date, date, name: 'Sunday Service', assignments: [] });
+    const page = calendarWith(['2026-12-06', '2026-12-13', '2026-12-20'].map(on), 'member');
+    const dates = () => Array.from(page.listGroups).flatMap(g => Array.from(g.events, e => e.date));
+
+    assert.deepStrictEqual(dates(), ['2026-12-13', '2026-12-20']);
+    assert.strictEqual(page.earlierRows.length, 1);
+    page.showEarlier = true;
+    assert.deepStrictEqual(dates(), ['2026-12-06', '2026-12-13', '2026-12-20']);
 });

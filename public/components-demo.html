@@ -50,7 +50,7 @@
       <div class="g-navgroup"><span class="m-label">Forms</span><a href="#m-input">Input</a><a href="#m-select">Select</a><a href="#m-check">Checkbox</a><a href="#f-pane">FormPane</a><a href="#f-qrow">QuestionEditor</a><a href="#f-set">SettingBlock</a><a href="#m-dropdown">Dropdown</a><a href="#m-option">OptionCard</a><a href="#m-search">SearchBar</a><a href="#m-seg">Segmented</a><a href="#m-unitfield">UnitField</a></div>
       <div class="g-navgroup"><span class="m-label">Display</span><a href="#f-tally">Tally</a><a href="#f-linkrow">LinkRow</a><a href="#m-label">SectionLabel</a><a href="#m-serif-head">SerifHead</a><a href="#m-card">Card</a><a href="#m-nav-card">NavCard</a><a href="#m-medallion">Medallion</a><a href="#m-badge">Badge</a><a href="#m-fill-in">FillIn</a><a href="#m-avatar">Avatar</a><a href="#m-scripture">ScriptureBlock</a><a href="#m-body-md">Type</a><a href="#m-divider">Divider</a><a href="#m-token">Token</a><a href="#m-rule-row">RuleRow</a><a href="#m-locked-role">LockedRole</a><a href="#m-rota">RotaGrid</a><a href="#m-cal">MonthGrid</a><a href="#m-chip">EventChip</a><a href="#m-strip">MonthStrip</a><a href="#m-settled">Settled</a><a href="#m-prose">Prose</a><a href="#m-lede">Lede</a><a href="#m-status">Status</a><a href="#m-person">PersonRow</a><a href="#m-table">DataTable</a></div>
       <div class="g-navgroup"><span class="m-label">Feedback</span><a href="#m-spinner">Spinner</a><a href="#m-toast">Toast</a><a href="#m-empty">EmptyState</a><a href="#m-notice">Notice</a></div>
-      <div class="g-navgroup"><span class="m-label">Layout</span><a href="#f-crumbs">Breadcrumbs</a><a href="#m-dense">Density</a><a href="#m-drawer">Drawer</a><a href="#m-page">PageShell</a><a href="#m-header">PageHeader</a><a href="#m-back">BackLink</a><a href="#m-row">Row</a><a href="#m-card-list">CardList</a><a href="#m-split">SplitView</a><a href="#m-picklist">PickList</a><a href="#m-tabs">Tabs</a><a href="#m-actionbar">ActionBar</a><a href="#m-section">Section</a><a href="#m-side">Side</a><a href="#m-toolbar">Toolbar</a><a href="#m-setting">SettingRow</a></div>
+      <div class="g-navgroup"><span class="m-label">Layout</span><a href="#f-crumbs">Breadcrumbs</a><a href="#m-dense">Density</a><a href="#m-drawer">Drawer</a><a href="#m-page">PageShell</a><a href="#m-header">PageHeader</a><a href="#m-back">BackLink</a><a href="#m-row">Row</a><a href="#m-card-list">CardList</a><a href="#m-split">SplitView</a><a href="#m-picklist">PickList</a><a href="#m-tabs">Tabs</a><a href="#m-actionbar">ActionBar</a><a href="#m-section">Section</a><a href="#m-side">Side</a><a href="#m-panes">Panes</a><a href="#m-toolbar">Toolbar</a><a href="#m-setting">SettingRow</a></div>
         </nav>
 
     <h2 class="g-group">Core</h2>
@@ -429,11 +429,11 @@
           <h3>EventChip</h3>
           <code>.m-chip</code>
         </header>
-        <p class="g-summary">One event, in a day cell or anywhere else that lists them. One shape, six families, and only the two that ask something of somebody carry a fill.</p>
-        <div class="g-variants"><b>family</b> other · sunday · mine · unfilled · declined · off</div>
+        <p class="g-summary">One event, in a day cell: its name, when and where, then a line for anything it asks of somebody. One shape, six families, none of them filled.</p>
+        <div class="g-variants"><b>family</b> other · sunday · mine · unfilled · declined · off</div><div class="g-variants"><b>line</b> you · fill · sort</div>
         <div class="g-demo">
-        <div class="g-item"><button class="m-chip m-chip--other" style="border-left-color: var(--event-steel)"><span class="m-chip__label">Midweek Gathering</span></button></div>
-        <div class="g-item"><button class="m-chip m-chip--unfilled" style="border-left-color: var(--event-ocean)"><span class="m-chip__you"></span><span class="material-symbols-outlined m-chip__icon">warning</span><span class="m-chip__label">Sunday Service</span></button></div>
+        <div class="g-item"><button class="m-chip m-chip--other" style="border-left-color: var(--event-steel)"><span class="m-chip__label">Midweek Gathering</span><span class="m-chip__line">7:00 pm · Library</span></button></div>
+        <div class="g-item"><button class="m-chip m-chip--unfilled" style="border-left-color: var(--event-ocean)"><span class="m-chip__label">Sunday Service</span><span class="m-chip__line">10:00 am · Main hall</span><span class="m-chip__line m-chip__line--you">You: Coffee</span><span class="m-chip__line m-chip__line--fill">2 places to fill</span></button></div>
         </div>
       </section>
       <section class="g-card" id="m-strip">
@@ -717,6 +717,17 @@
         
         <div class="g-demo">
         <div class="g-item"><div class="m-with-side"><div class="m-side"><h2 class="m-section__title">Sunday</h2><div class="m-side__scroll">…</div></div><div>…</div></div></div>
+        </div>
+      </section>
+      <section class="g-card" id="m-panes">
+        <header>
+          <h3>Panes</h3>
+          <code>.m-panes</code>
+        </header>
+        <p class="g-summary">The whole window, ruled into sections that each scroll on their own. For a screen somebody works in, where cards floating on a page would leave most of it empty.</p>
+        <div class="g-variants"><b>pane</b> default · low · tint</div><div class="g-variants"><b>bar</b> default · plain</div>
+        <div class="g-demo">
+        <div class="g-item"><div class="m-panes" style="grid-template-columns: 1fr 1fr"><section class="m-pane"><div class="m-pane__bar"><h2 class="m-pane__title">Scheduled <span class="m-pane__count">4</span></h2></div><div class="m-pane__scroll">…</div></section><section class="m-pane m-pane--tint"><div class="m-pane__bar"><h2 class="m-pane__title">Away</h2></div><div class="m-pane__scroll">…</div></section></div></div>
         </div>
       </section>
       <section class="g-card" id="m-toolbar">

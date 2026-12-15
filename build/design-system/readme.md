@@ -130,7 +130,7 @@ Each component has a `.prompt.md` (what it is, its variants, a worked example) a
 - **LockedRole** `.m-locked-role` — A Role that cannot be edited, and the one thing about it that can.
 - **RotaGrid** `.m-rota` — Roles down the side, dates across the top, and what is really stored in the cells.
 - **MonthGrid** `.m-cal` — The month, seven columns wide.
-- **EventChip** `.m-chip` — One event, in a day cell or anywhere else that lists them.
+- **EventChip** `.m-chip` — One event, in a day cell: its name, when and where, then a line for anything it asks of somebody.
 - **MonthStrip** `.m-strip` — The phone's month: seven columns of day numbers, each carrying up to three dots.
 - **Settled** `.m-settled` — Where something cannot change because it is settled, the sentence is the control.
 - **Prose** `.m-prose` — A reading column: a policy, a letter.
@@ -160,6 +160,7 @@ Each component has a `.prompt.md` (what it is, its variants, a worked example) a
 - **ActionBar** `.m-actionbar` — A pane's own sticky footer: what the current selection adds up to, said in words on the left, and the actions that take it somewhere on the right.
 - **Section** `.m-section` — One labelled group.
 - **Side** `.m-side` — Facts that stay beside the work: a glance, an identity, the frame a form is written inside.
+- **Panes** `.m-panes` — The whole window, ruled into sections that each scroll on their own.
 - **Toolbar** `.m-toolbar` — The row above a list: search on the left, filters and a quiet count on the right.
 - **SettingRow** `.m-setting` — One setting: what it is and a sentence of help on the left, the control on the right.
 

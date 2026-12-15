@@ -417,6 +417,25 @@
         return groups;
     }
 
+    // What a week is called in the List: the three around today by name, any
+    // other by its dates.
+    /** @param {string} weekStart the Sunday @param {string=} today @return {string} */
+    function weekLabel(weekStart, today) {
+        const start = parseDate(weekStart);
+        const shifted = (/** @type {number} */ n) =>
+            formatDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + n));
+        if (today) {
+            const within = (/** @type {number} */ n) => today >= shifted(n) && today <= shifted(n + 6);
+            if (within(0)) return 'This week';
+            if (within(-7)) return 'Next week';
+            if (within(7)) return 'Last week';
+        }
+        const end = parseDate(shifted(6));
+        return start.getMonth() === end.getMonth()
+            ? start.getDate() + '–' + formatDayMonth(shifted(6))
+            : formatDayMonth(weekStart) + ' – ' + formatDayMonth(shifted(6));
+    }
+
     // ── The picker's reasons ─────────────────────────────────────────────────
     //
     // MUST RETURN A REASON, NEVER A BOOLEAN. The whole point of the picker is
@@ -878,6 +897,7 @@
                 rows.push({
                     date: o.date,
                     occurrenceId: o.id,
+                    kind: 'place',
                     icon: 'error',
                     sentence: nameOf(people, a.personId) + ' declined ' +
                         (a.label || roleNameOf(a.roleSlug, roleDefinitions)) +
@@ -892,6 +912,7 @@
                 rows.push({
                     date: o.date,
                     occurrenceId: o.id,
+                    kind: 'served',
                     icon: 'help',
                     sentence: unconfirmedPrompt(o),
                 });
@@ -932,6 +953,7 @@
         // layout
         monthGrid,
         weekGroups,
+        weekLabel,
         // the picker
         blockReason,
         fairnessNote,

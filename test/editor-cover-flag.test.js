@@ -140,14 +140,9 @@ test('the Roles tab says both things, and only one of them in red', () => {
 
 test('the Calendar says both things, and only one of them in red', () => {
     const html = read('calendar.html');
-
-    assert.match(html, /x-show="ev\.outForCover"/,
-        'the Calendar cannot tell a covered place from a stuck one');
-    // Both chips exist; the quiet one carries no error container.
-    (html.match(/<span x-show="ev\.outForCover"[\s\S]{0,400}?<\/span>/g) || [])
-        .concat(html.match(/<div x-show="ev\.outForCover"[\s\S]{0,400}?<\/div>/g) || [])
-        .forEach(chip => {
-            assert.doesNotMatch(chip, /error/,
-                'the out-for-cover chip has been made to shout');
-        });
+    // On the month and in the List, quietly both times.
+    const said = html.match(/<span[^>]*x-show="showsCover\(ev\)"[^>]*>Out for cover<\/span>/g) || [];
+    assert.equal(said.length, 2, 'the Calendar cannot tell a covered place from a stuck one');
+    said.forEach(chip => assert.doesNotMatch(chip, /error|warn|--sort/,
+        'the out-for-cover mark has been made to shout'));
 });

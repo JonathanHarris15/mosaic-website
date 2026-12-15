@@ -315,6 +315,17 @@
         return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()].slice(0, 3);
     }
 
+    // A stretch in one breath: "14 August", "10–14 August", "28 December – 3 January".
+    /** @param {string} start @param {string} end */
+    function stretchLabel(start, end) {
+        const said = (/** @type {string} */ iso) =>
+            Number(iso.slice(8)) + ' ' + MONTHS[Number(iso.slice(5, 7)) - 1];
+        if (start === end) return said(start);
+        return start.slice(0, 7) === end.slice(0, 7)
+            ? Number(start.slice(8)) + '–' + said(end)
+            : said(start) + ' – ' + said(end);
+    }
+
     function monthLabel(year, monthIndex) {
         return MONTHS[monthIndex] + ' ' + year;
     }
@@ -484,6 +495,7 @@
         inWords,
         longDate,
         midDate,
+        stretchLabel,
         monthLabel,
         prompt,
         sentence,

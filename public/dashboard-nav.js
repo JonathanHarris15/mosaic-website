@@ -119,7 +119,7 @@
     DRAWER_HREFS.add('index.html');
 
     const PARENT_BY_PAGE = Object.freeze({
-        'away.html': { href: 'calendar.html', label: 'Calendar' },
+        'away.html': { href: 'commitments.html', label: 'Your Commitments' },
         'auto-assign.html': { href: 'calendar.html', label: 'Calendar' },
         'calendar-event.html': { href: 'calendar.html', label: 'Calendar' },
         'commitments.html': { href: 'calendar.html', label: 'Calendar' },

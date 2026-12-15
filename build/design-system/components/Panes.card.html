@@ -1,0 +1,16 @@
+<!-- @dsCard group="Layout" viewport="700x170" name="Panes" subtitle="The whole window, ruled into sections that each scroll on their own" -->
+<!DOCTYPE html><html><head><meta charset="utf-8"/>
+<link rel="stylesheet" href="../styles.css"/>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"/>
+<style>
+  body { margin:0; padding:18px; background:var(--background); font-family:var(--font-sans); color:var(--on-surface); }
+  .r { display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
+  .sw { display:flex; flex-direction:column; width:150px; border-radius:var(--radius); overflow:hidden; border:1px solid var(--outline-variant); }
+  .sw .t { padding:16px 12px; font-size:12px; font-weight:600; }
+  .sw .b { padding:7px 12px; font-size:10.5px; background:var(--surface-container-lowest); color:var(--on-surface-variant); display:flex; justify-content:space-between; gap:6px; }
+  .sw .b code { font-family:ui-monospace,monospace; }
+</style></head><body>
+<div class="r">
+  <div><div class="m-panes" style="grid-template-columns: 1fr 1fr"><section class="m-pane"><div class="m-pane__bar"><h2 class="m-pane__title">Scheduled <span class="m-pane__count">4</span></h2></div><div class="m-pane__scroll">…</div></section><section class="m-pane m-pane--tint"><div class="m-pane__bar"><h2 class="m-pane__title">Away</h2></div><div class="m-pane__scroll">…</div></section></div></div>
+</div>
+</body></html>

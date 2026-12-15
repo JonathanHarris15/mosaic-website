@@ -73,6 +73,60 @@
             overscroll-behavior: none;
         }
 
+        /* ── Four sections on a wide screen, four tabs on a narrow one ──────
+           Wide, everything is on screen at once and each section scrolls on
+           its own (the shared Panes component). Narrow, the same four are the
+           tabs, and the one not chosen is off the page.
+
+           ⚠ THE CHOICE IS A CLASS, NOT x-show. x-show writes display on the
+           element itself, where no width could bring the section back. */
+        .cm-split { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); }
+        .cm-date { flex: none; width: 44px; text-align: center; }
+        .cm-date small { display: block; font-size: 12px; line-height: 1.4; color: var(--on-surface-variant); }
+        .cm-date b { display: block; font-family: var(--font-display); font-size: 22px; font-weight: 500; line-height: 1.15; color: var(--primary); }
+        .cm-line { display: flex; gap: 14px; align-items: flex-start; padding: 14px 18px; }
+        .cm-line--mid { align-items: center; }
+        .cm-name { font-size: 15.5px; font-weight: 600; line-height: 1.3; color: var(--on-surface); }
+        .cm-quiet { font-size: 13px; line-height: 1.45; color: var(--on-surface-variant); }
+        .cm-sub { font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
+        .cm-chip { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: var(--radius);
+                   font-size: 12px; font-weight: 500; white-space: nowrap; }
+        .cm-empty { padding: 22px 20px; font-size: 14px; line-height: 1.5; color: var(--on-surface-variant); }
+        .cm-btn { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px;
+                  border-style: solid; border-width: 1px; border-radius: var(--radius);
+                  font-family: var(--font-sans); font-size: 13px; font-weight: 500; }
+        .cm-btn:disabled { opacity: .5; cursor: not-allowed; }
+        .cm-btn:focus-visible { outline: 2px solid var(--tertiary); outline-offset: 2px; }
+        .cm-card { background: var(--surface-container-lowest); border: 1px solid var(--outline-variant);
+                   border-radius: var(--radius); overflow: hidden; }
+        .cm-card--answer { border-left: 4px solid var(--gold); }
+
+        html.shell-mobile .cm-pane { background: transparent; }
+        html.shell-mobile .cm-pane > .m-pane__bar { display: none; }
+        html.shell-mobile .cm-off { display: none; }
+        html.shell-mobile .cm-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+        @media (max-width: 999px) {
+            .m-page__body { max-width: 720px; }
+            /* The page's own name comes before this button's. */
+            html:not(.shell-mobile) .cm-cover .m-btn__label { display: none; }
+            .cm-pane { background: transparent; }
+            .cm-pane > .m-pane__bar { display: none; }
+            .cm-off { display: none; }
+            .cm-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+        }
+        @media (min-width: 1000px) {
+            html:not(.shell-mobile) .cm-narrow { display: none; }
+            /* Away takes the height it needs and Swaps has the rest: a swap is
+               something to answer, and its buttons are at the foot of it. */
+            html:not(.shell-mobile) .m-pane__stack > .cm-away { flex: 0 1 auto; max-height: 45%; }
+            html:not(.shell-mobile) .cm-away > .m-pane__scroll { flex: 0 1 auto; }
+            html:not(.shell-mobile) .cm-notice { margin: 12px 20px; }
+            html:not(.shell-mobile) .cm-card { border-width: 0 0 1px; border-radius: 0; background: transparent; }
+            html:not(.shell-mobile) .cm-card--answer { border-left-width: 4px; }
+            html:not(.shell-mobile) .cm-btn { min-height: 38px; }
+            html:not(.shell-mobile) .cm-sub { padding: 10px 18px 0; }
+        }
+
         /* A spinner that takes the colour of the control it sits in. */
         .btn-spin {
             font-size: 16px;
@@ -114,7 +168,7 @@
     <script defer src="vendor/alpine-3.15.12.min.js"></script>
 </head>
 
-<body class="m-page m-page--reading"
+<body class="m-page m-page--panes"
       x-data="commitmentsPage()" x-cloak
       x-effect="document.documentElement.classList.toggle('sheet-open', sheetOpen)">
 
@@ -131,6 +185,19 @@
                 <h1 class="m-header__title">Your Commitments</h1>
             </div>
         </div>
+        <!-- Only for somebody the church knows by name: both pages are about
+             your own diary. -->
+        <div class="m-header__actions" x-show="personId">
+            <a href="cover.html" class="cm-cover m-btn m-btn--secondary m-btn--sm"
+               title="Something needing somebody" aria-label="Something needing somebody">
+                <span class="material-symbols-outlined">volunteer_activism</span>
+                <span class="m-btn__label">Something needing somebody</span>
+            </a>
+            <a href="away.html" class="m-btn m-btn--primary m-btn--sm">
+                <span class="material-symbols-outlined">luggage</span>
+                <span class="m-btn__label">Away</span>
+            </a>
+        </div>
         <div class="m-header__rule"></div>
         <div class="m-header__auth" id="auth-container"></div>
     </div>
@@ -139,7 +206,7 @@
 <main class="m-page__body">
 
     <!-- ── The head ──────────────────────────────────────────────────────── -->
-    <div class="mt-md">
+    <div class="cm-narrow mt-md">
         <!-- The sentence counts what still wants YOU. It is the whole reason
              the unanswered are hoisted below rather than left in date order. -->
         <p x-show="headline"
@@ -147,9 +214,9 @@
            x-text="headline"></p>
     </div>
 
-    <!-- ── Pending · Scheduled · Swaps ───────────────────────────────────── -->
+    <!-- ── Pending · Scheduled · Swaps · Away ────────────────────────────── -->
     <!--
-         ⚠ THREE TABS, NOT ONE LONG PAGE. Stacked, the swaps sat under every
+         ⚠ TABS, NOT ONE LONG PAGE, WHERE THE SCREEN IS NARROW. Stacked, the swaps sat under every
          answered Sunday and somebody with a swap waiting had to scroll past the
          whole year to find it. The page opens on whichever tab wants you
          (CommitmentsCore.openingTab), and a link can name one: `#swaps`.
@@ -157,7 +224,7 @@
          The dot is the tab holding something waiting on YOUR answer — the
          same amber as the Calendar card's dot, never red.
     -->
-    <div x-show="personId && !(loading && !rows.length)" class="mt-4 m-tabs" role="tablist" aria-label="Your commitments">
+    <div x-show="personId && !(loading && !rows.length)" class="cm-narrow mt-4 m-tabs" role="tablist" aria-label="Your commitments">
         <button type="button" role="tab" class="m-tabs__tab"
                 :aria-selected="(tab === 'pending').toString()"
                 :class="tab === 'pending' && 'm-tabs__tab--current'"
@@ -181,6 +248,12 @@
             <span x-show="swapPlaces.count" class="tab-count" x-text="swapPlaces.count"></span>
             <span x-show="needsYou.length" class="m-tabs__dot" title="A swap wants your answer"></span>
         </button>
+        <button type="button" role="tab" class="m-tabs__tab"
+                :aria-selected="(tab === 'away').toString()"
+                :class="tab === 'away' && 'm-tabs__tab--current'"
+                @click="selectTab('away')">
+            Away
+        </button>
     </div>
 
     <!-- ── Not signed in ─────────────────────────────────────────────────── -->
@@ -196,24 +269,9 @@
     <div x-show="loading && !rows.length" class="py-16 text-center text-on-surface-variant text-[13px]">Loading…</div>
 
     <div x-show="error" x-text="error"
-         class="mt-md rounded-lg border border-error bg-error-container text-on-error-container px-md py-3 text-[14px]"></div>
+         class="cm-notice mt-md rounded-lg border border-error bg-error-container text-on-error-container px-md py-3 text-[14px]"></div>
 
-    <!-- ── Nothing on ────────────────────────────────────────────────────── -->
-    <!-- Designed, not a blank list. Empty here is a fact about you, not a
-         failure, so it points somewhere useful rather than apologising. -->
-    <template x-if="tab === 'scheduled' && isEmpty && personId">
-        <div class="py-[72px] px-2 text-center">
-            <span class="material-symbols-outlined text-[42px] text-sand">event_available</span>
-            <div class="font-headline-lg text-[20px] tracking-[.02em] text-primary mt-4">Nothing On Your List</div>
-            <p class="mt-2.5 mx-auto max-w-[34ch] font-serif text-[17px] leading-[1.5] text-on-surface-variant">
-                You are not down for anything on the dates ahead.
-            </p>
-            <a href="cover.html"
-               class="inline-flex items-center gap-1.5 mt-[22px] text-[11px] uppercase tracking-[.14em] text-secondary">
-                See what needs covering <span class="material-symbols-outlined text-[16px]">chevron_right</span>
-            </a>
-        </div>
-    </template>
+    <div x-show="personId && !(loading && !rows.length)" class="m-panes cm-split">
 
     <!-- ── Wanting an answer ─────────────────────────────────────────────── -->
     <!--
@@ -221,147 +279,120 @@
          page that need anything from the person reading it, so they come first
          whatever their date. Everything settled drops below.
     -->
-    <section x-show="tab === 'pending' && hasUnanswered" class="mt-6">
-        <div class="flex flex-col gap-3">
+    <section class="m-pane cm-pane" :class="tab !== 'pending' && 'cm-off'">
+        <div class="m-pane__bar">
+            <h2 class="m-pane__title">Waiting for your answer
+                <span x-show="hasUnanswered" class="m-pane__count m-pane__count--warn" x-text="unanswered.length"></span>
+            </h2>
+        </div>
+        <div class="m-pane__scroll cm-cards">
             <template x-for="row in unanswered" :key="row.key">
-                <article class="bg-surface-container-lowest border border-outline-variant border-l-[3px] rounded-lg px-4 sm:px-[18px] py-4"
-                         style="border-left-color: var(--gold);">
+                <article class="cm-card cm-card--answer cm-line">
+                    <div class="cm-date"><small x-text="row.mon"></small><b x-text="row.dayNum"></b></div>
+                    <div class="min-w-0 flex-grow">
+                        <div class="cm-name" x-text="row.roleName"></div>
+                        <div class="cm-quiet"><span x-text="row.weekday"></span> · <span x-text="row.eventName"></span></div>
+                        <!-- ⚠ THIS ROW MOST OF ALL (MS-222). These are the
+                             places waiting on an answer, so this is the one
+                             screen where somebody is deciding whether they
+                             can do the thing — and "what is it?" is the
+                             question they are deciding with. -->
+                        <p x-show="row.description"
+                           class="mt-1.5 text-[14px] leading-[1.45] text-on-surface-variant"
+                           x-text="row.description"></p>
 
-                    <div class="flex items-center gap-3 sm:gap-3.5">
-                        <div class="w-[46px] shrink-0 text-center">
-                            <div class="text-[9.5px] uppercase tracking-[.12em] text-on-surface-variant" x-text="row.mon"></div>
-                            <div class="font-headline-lg text-[24px] text-primary leading-[1.1]" x-text="row.dayNum"></div>
-                        </div>
-                        <div class="min-w-0 flex-grow">
-                            <div class="text-[17px] font-semibold text-on-surface leading-[1.3]" x-text="row.roleName"></div>
-                            <div class="mt-[3px] text-[13px] text-on-surface-variant">
-                                <span x-text="row.eventName"></span> ·
-                                <span x-text="row.weekday"></span> <span x-text="row.longDate"></span>
-                            </div>
-                            <!-- ⚠ THIS ROW MOST OF ALL (MS-222). These are the
-                                 places waiting on an answer, so this is the one
-                                 screen where somebody is deciding whether they
-                                 can do the thing — and "what is it?" is the
-                                 question they are deciding with. -->
-                            <p x-show="row.description"
-                               class="mt-2 font-serif text-[14px] leading-[1.45] text-on-surface-variant"
-                               x-text="row.description"></p>
-                        </div>
-                    </div>
-
-                    <!--
-                         ⚠ THE TWO BUTTONS ARE IDENTICAL AND MUST STAY THAT WAY.
-                         Same border, same size, same weight, equal width, and
-                         neither one filled. Making Confirm the prettier of the
-                         two would collect agreements people cannot keep — and a
-                         yes somebody cannot keep costs the rota more than a no
-                         given in August.
-                    -->
-                    <div class="mt-4 flex gap-2.5">
-                        <button type="button" class="press flex-1 min-h-[44px] flex items-center justify-center gap-[7px]
-                                       border border-primary rounded-lg bg-surface-container-lowest text-primary
-                                       text-[11.5px] uppercase tracking-[.12em] disabled:opacity-50"
+                        <!--
+                             ⚠ THE TWO BUTTONS ARE IDENTICAL AND MUST STAY THAT WAY.
+                             Same border, same size, same weight, equal width, and
+                             neither one filled. Making Confirm the prettier of the
+                             two would collect agreements people cannot keep — and a
+                             yes somebody cannot keep costs the rota more than a no
+                             given in August.
+                        -->
+                        <div class="mt-3 flex gap-2.5">
+                        <button type="button" class="press cm-btn flex-1 border-primary bg-surface-container-lowest text-primary"
                                 :disabled="busy === row.key" @click="confirm(row)">
                             <span class="material-symbols-outlined text-[18px]">check</span> Confirm
                         </button>
-                        <button type="button" class="press flex-1 min-h-[44px] flex items-center justify-center gap-[7px]
-                                       border border-primary rounded-lg bg-surface-container-lowest text-primary
-                                       text-[11.5px] uppercase tracking-[.12em] disabled:opacity-50"
+                        <button type="button" class="press cm-btn flex-1 border-primary bg-surface-container-lowest text-primary"
                                 :disabled="busy === row.key" @click="decline(row)">
                             <span class="material-symbols-outlined text-[18px]">close</span> Decline
                         </button>
+                        </div>
                     </div>
                 </article>
             </template>
+            <!-- Nothing in it. Said, not blank: an empty section with no words
+                 reads as the page failing to load. -->
+            <p x-show="!loading && !hasUnanswered" class="cm-empty">Nothing is waiting on an answer from you.</p>
         </div>
     </section>
-
-    <!-- Pending with nothing in it. Said, not blank: an empty tab with no words
-         reads as the page failing to load. -->
-    <p x-show="tab === 'pending' && personId && !loading && !hasUnanswered"
-       class="py-14 text-center font-serif text-[17px] text-on-surface-variant">
-        Nothing is waiting on an answer from you.
-    </p>
 
     <!-- ── Settled ───────────────────────────────────────────────────────── -->
     <!-- Quieter, denser, one container. These are answered; they are here to be
          glanced at, not worked through. -->
-    <section x-show="tab === 'scheduled' && hasSettled" class="mt-6">
-        <!-- ⚠ ONE CARD PER COMMITMENT. These used to be rows in a single block,
-             and the controls under a declined one read as belonging to the list
-             rather than to the date above them. A card draws the boundary the
-             eye needs: everything inside it is about that Event and nothing
-             else. -->
-        <div class="flex flex-col gap-2.5">
+    <section class="m-pane m-pane--low cm-pane" :class="tab !== 'scheduled' && 'cm-off'">
+        <div class="m-pane__bar">
+            <h2 class="m-pane__title">Scheduled
+                <span x-show="hasSettled" class="m-pane__count" x-text="settled.length"></span>
+            </h2>
+        </div>
+        <!-- ⚠ ONE BLOCK PER COMMITMENT. The controls under a declined one have
+             to read as belonging to the date above them, not to the list. -->
+        <div class="m-pane__scroll cm-cards">
             <template x-for="row in settled" :key="row.key">
-                <div class="bg-surface-container-lowest border border-outline-variant rounded-lg overflow-hidden">
-                    <!-- ⚠ ON A PHONE THE CHIP AND CHANGE DROP UNDER THE NAME.
-                         Held on one line they squeeze the Role's name into a
-                         column of single words — "Setup / & / Tear" — and the
-                         chip lands on top of it. The date, the name and the
-                         answer are three things; on a narrow screen they get
-                         three lines. From `sm` up nothing moves. -->
-                    <div class="flex items-start sm:items-center gap-3 sm:gap-3.5 px-4 sm:px-md py-3.5"
-                         :class="row.isLiturgical ? 'bg-surface-container-low' : ''">
+                <div class="cm-card cm-line">
+                    <div class="cm-date"><small x-text="row.mon"></small><b x-text="row.dayNum"></b></div>
+                    <div class="min-w-0 flex-grow">
+                        <!--
+                             ⚠ A LITURGICAL ROLE READS AS SETTLED THROUGH TYPE
+                             ALONE — serif italic and no controls. It was decided
+                             this page carries NO copy explaining why; being on
+                             the printed booklet IS the commitment (ADR-0019), and
+                             a sentence saying so would make the one row nobody
+                             can act on the loudest on the page.
+                        -->
+                        <div :class="row.isLiturgical
+                                ? 'font-serif italic text-[18px] leading-[1.3] text-on-surface'
+                                : 'cm-name'"
+                             x-text="row.roleName"></div>
+                        <div class="cm-quiet"><span x-text="row.weekday"></span> · <span x-text="row.eventName"></span></div>
+                        <!-- What the job is (MS-222). Shown plainly, not behind
+                             a "more" — the whole reason it exists is that
+                             somebody down for a Role should not have to ask what
+                             it involves, and a description you have to open is
+                             one you find out about after you needed it. The cap
+                             on its length is what keeps that affordable. -->
+                        <p x-show="row.description"
+                           class="mt-1.5 text-[14px] leading-[1.45] text-on-surface-variant"
+                           x-text="row.description"></p>
 
-                        <div class="w-[42px] sm:w-[46px] shrink-0 text-center">
-                            <div class="text-[9px] uppercase tracking-[.12em] text-on-surface-variant" x-text="row.mon"></div>
-                            <div class="font-headline-lg text-[18px] text-on-surface" x-text="row.dayNum"></div>
+                        <!-- ⚠ UNDER THE NAME, NEVER BESIDE IT. Held on one line
+                             they squeeze the Role's name into a column of single
+                             words — "Setup / & / Tear". -->
+                        <div class="mt-2 flex items-center gap-3">
+                            <span class="cm-chip" :class="row.chipClass" x-text="row.chipLabel"></span>
+                            <!-- The answer shows at once, but the server has
+                                 the last word — this says it is still being
+                                 written. -->
+                            <span x-show="busy === row.key" role="status" aria-label="Saving"
+                                  class="flex text-on-surface-variant"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></span>
+                            <button x-show="!row.isLiturgical" type="button" @click="change(row)"
+                                    :disabled="busy === row.key"
+                                    class="press m-pane__link ml-auto">Change</button>
                         </div>
 
-                        <div class="min-w-0 flex-grow flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3.5">
-                            <div class="min-w-0 sm:flex-grow">
-                                <!--
-                                     ⚠ A LITURGICAL ROLE READS AS SETTLED THROUGH TYPE
-                                     ALONE — serif italic, no controls, a quieter ground.
-                                     It was decided this page carries NO copy explaining
-                                     why; being on the printed booklet IS the commitment
-                                     (ADR-0019), and a sentence saying so would make the
-                                     one row nobody can act on the loudest on the page.
-                                -->
-                                <div class="text-on-surface leading-[1.3]"
-                                     :class="row.isLiturgical
-                                        ? 'font-serif italic text-[18px]'
-                                        : 'text-[15.5px]'"
-                                     x-text="row.roleName"></div>
-                                <div class="mt-0.5 text-[12.5px] text-on-surface-variant" x-text="row.eventName"></div>
-                                <!-- What the job is (MS-222). Under the Event
-                                     rather than beside it: it is prose, and prose
-                                     put in a column beside a date turns into a
-                                     stripe of text nobody reads.
-
-                                     Shown plainly, not behind a "more" — the
-                                     whole reason it exists is that somebody
-                                     down for a Role should not have to ask what
-                                     it involves, and a description you have to
-                                     open is one you find out about after you
-                                     needed it. The cap on its length is what
-                                     keeps that affordable. -->
-                                <p x-show="row.description"
-                                   class="mt-1.5 font-serif text-[14px] leading-[1.45] text-on-surface-variant"
-                                   x-text="row.description"></p>
-                            </div>
-
-                            <div class="shrink-0 flex items-center gap-3">
-                                <span class="inline-flex items-center px-[9px] py-1 rounded-md text-[10.5px] uppercase tracking-[.1em] whitespace-nowrap"
-                                      :class="row.chipClass" x-text="row.chipLabel"></span>
-                                <!-- The answer shows at once, but the server has
-                                     the last word — this says it is still being
-                                     written. -->
-                                <span x-show="busy === row.key" role="status" aria-label="Saving"
-                                      class="flex text-on-surface-variant"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></span>
-                                <button x-show="!row.isLiturgical" type="button" @click="change(row)"
-                                        :disabled="busy === row.key"
-                                        class="press py-1 text-[10.5px] uppercase tracking-[.1em] text-secondary whitespace-nowrap disabled:opacity-40">Change</button>
-                            </div>
-                        </div>
-                    </div>
-                    <div x-show="row.isDeclined" class="px-4 sm:px-[18px] py-3.5 border-t border-outline-variant bg-surface-container-low/40">
-                        <!-- ⚠ ON A PHONE THE CONTROLS STACK. Side by side they
-                             push "Closed invite" off the right edge, so the one
-                             word telling you the state of the place is the word
-                             you cannot read. -->
-                        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-x-3 sm:gap-y-2">
+                        <!-- A place you declined, and what is being done about it.
+                             ⚠ THE CONVERSATION LIVES ON THE COMMITMENT. "Who have
+                             I asked about the 14th" is a question about the 14th,
+                             and answering it two screens away from the 14th is how
+                             a member's page turns into a control panel. -->
+                    <div x-show="row.isDeclined" class="mt-3">
+                        <!-- ⚠ THE CONTROLS STACK. Side by side they push "Closed
+                             invite" off the right edge, so the one word telling
+                             you the state of the place is the word you cannot
+                             read. -->
+                        <div class="flex flex-col gap-3">
                             <!-- No date and no Role name here: the row directly
                                  above says both. They were only ever needed
                                  because this strip used to sit detached at the
@@ -374,13 +405,9 @@
                                 </template>
                             </div>
 
-                            <span class="hidden sm:block sm:flex-grow"></span>
-
                             <button type="button" :disabled="busy || invitesLeft(row) <= 0"
                                     @click="openAsk(row)"
-                                    class="press w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-3.5 rounded-lg
-                                           border border-outline-variant flex items-center justify-center gap-2
-                                           text-on-surface text-[11px] uppercase tracking-[.12em] disabled:opacity-40"
+                                    class="press cm-btn w-full border-outline-variant bg-surface-container-lowest text-on-surface"
                                     :style="busy === 'open:' + row.key ? 'opacity: 1' : ''">
                                 <template x-if="busy === 'open:' + row.key"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
                                 Ask somebody
@@ -398,14 +425,11 @@
                                  It is labelled by what it turns on, not by the
                                  act: "On the open list", never "Put it on the
                                  open list". -->
-                            <!-- On a phone it becomes a settings row: the state
-                                 named on the left, the switch out at the right
-                                 where a thumb is. On `sm` up it goes back to
-                                 sitting beside the button. -->
+                            <!-- A settings row: the state named on the left, the
+                                 switch out at the right where a thumb is. -->
                             <label x-show="coverable[row.occurrenceId] !== false"
                                    class="flex items-center gap-2.5 cursor-pointer select-none
-                                          w-full sm:w-auto min-h-[32px] flex-row-reverse justify-between
-                                          sm:flex-row sm:justify-start"
+                                          w-full min-h-[32px] flex-row-reverse justify-between"
                                    :class="!busy ? '' : busy === 'reach:' + row.key
                                        ? 'pointer-events-none' : 'opacity-50 pointer-events-none'">
                                 <button type="button" role="switch"
@@ -432,38 +456,32 @@
                                      whose label changes on press. This one
                                      changes because the state changed, which is
                                      what it is there to report. -->
-                                <span class="flex items-center gap-1.5 text-[12px] text-on-surface-variant">
+                                <span class="flex items-center gap-1.5 text-[13px] text-on-surface-variant">
                                     <template x-if="busy === 'reach:' + row.key"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
                                     <span x-text="row.quiet ? 'Closed invite' : 'On the open list'"></span>
                                 </span>
                             </label>
                         </div>
                     </div>
+                    </div>
                 </div>
             </template>
 
-            <!-- ── A place you declined, and what is being done about it ──── -->
-            <!--
-                 ⚠ THE CONVERSATION LIVES ON THE COMMITMENT, not in a section of
-                 its own. "Who have I asked about the 14th" is a question about
-                 the 14th, and answering it two screens away from the 14th is how
-                 a member's page turns into a control panel.
+            <!-- Declining is not the end of it: the place stays yours until
+                 somebody takes it (ADR-0018 §5), and saying so is what stops a
+                 decline reading as "handled". -->
+            <p x-show="settled.some(r => r.isDeclined)" class="cm-empty">
+                A place you declined stays yours until somebody else takes it — you will keep
+                seeing the Event until then.
+            </p>
 
-                 It appears only on the declined ones — which is why it is worth
-                 the room: it is never more than one or two rows.
-            -->
+            <!-- Empty here is a fact about you, not a failure. -->
+            <p x-show="!loading && !hasSettled" class="cm-empty"
+               x-text="isEmpty ? 'You are not down for anything on the dates ahead.' : 'Nothing you have answered yet.'"></p>
         </div>
-
-        <!-- Declining is not the end of it: the place stays yours until
-             somebody takes it (ADR-0018 §5), and saying so is what stops a
-             decline reading as "handled". -->
-        <p x-show="settled.some(r => r.isDeclined)"
-           class="mt-3 text-[12.5px] leading-[1.55] text-on-surface-variant">
-            A place you declined stays yours until somebody else takes it — you will keep
-            seeing the Event until then.
-        </p>
     </section>
 
+    <div class="m-pane__stack">
 
     <!-- ══ Swaps (MS-190, MS-216) ═════════════════════════════════════════ -->
     <!--
@@ -476,18 +494,22 @@
          about what you are down for; the negotiating is what you do when one of
          them does not work.
     -->
-    <!-- No heading: the tab is the heading. Each group below is a flex child,
-         so whichever comes first sits at the top with no stray margin. -->
-    <section x-show="tab === 'swaps' && hasSwaps" class="mt-6 flex flex-col gap-6">
+    <section class="m-pane m-pane--low cm-pane" :class="tab !== 'swaps' && 'cm-off'">
+        <div class="m-pane__bar">
+            <h2 class="m-pane__title">Swaps
+                <span x-show="swapPlaces.count" class="m-pane__count"
+                      :class="needsYou.length && 'm-pane__count--warn'" x-text="swapPlaces.count"></span>
+            </h2>
+        </div>
+        <div class="m-pane__scroll cm-cards">
 
         <!-- ── Waiting on you ──────────────────────────────────────────── -->
         <template x-if="needsYou.length">
             <div>
-                <div class="text-[11px] uppercase tracking-[.14em] text-warning">Waiting on you</div>
+                <div class="cm-sub">Waiting on you</div>
                 <div class="mt-2 flex flex-col gap-2.5">
                     <template x-for="group in needsYou" :key="group.key">
-                        <div class="rounded-lg border-l-4 border-l-warning border border-outline-variant
-                                    bg-surface-container-lowest overflow-hidden">
+                        <div class="cm-card cm-card--answer">
                             <!-- ⚠ ONE CARD PER PLACE OF YOURS, however many people
                                  you asked about it: one place looking for
                                  somebody is one swap. The place is said once,
@@ -582,21 +604,17 @@
                                                  collects agreements people cannot keep. -->
                                             <button x-show="swap.can.offer" type="button"
                                                     @click="openReply(swap)"
-                                                    class="press min-h-[44px] px-[18px] rounded-lg border border-outline-variant
-                                                           text-on-surface text-[11.5px] uppercase tracking-[.12em]">
+                                                    class="press cm-btn border-outline-variant bg-surface-container-lowest text-on-surface">
                                                 Answer
                                             </button>
                                             <button x-show="swap.can.accept" type="button"
                                                     @click="openChoose(swap)"
-                                                    class="press min-h-[44px] px-[18px] rounded-lg border border-outline-variant
-                                                           text-on-surface text-[11.5px] uppercase tracking-[.12em]">
+                                                    class="press cm-btn border-outline-variant bg-surface-container-lowest text-on-surface">
                                                 See what they offered
                                             </button>
                                             <button x-show="swap.can.refuse" type="button"
                                                     :disabled="busy" @click="refuseSwap(swap)"
-                                                    class="press min-h-[44px] px-[18px] rounded-lg border border-outline-variant
-                                                           flex items-center gap-2 disabled:opacity-50
-                                                           text-on-surface text-[11.5px] uppercase tracking-[.12em]"
+                                                    class="press cm-btn border-outline-variant bg-surface-container-lowest text-on-surface"
                                                     :style="busy === swap.id ? 'opacity: 1' : ''">
                                                 <template x-if="busy === swap.id"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
                                                 No
@@ -607,7 +625,7 @@
                                     <!-- Somebody you asked who has not answered
                                          yet: a quiet line, the same as below. -->
                                     <template x-if="!swap.waitingOnYou">
-                                        <div class="flex flex-col md:flex-row md:items-center gap-2 md:gap-4
+                                        <div class="flex flex-col gap-2
                                                     px-[18px] py-3.5 border-b border-outline-variant last:border-b-0">
                                             <div class="flex-grow min-w-0">
                                                 <div class="text-[14.5px] text-on-surface" x-text="swap.headline"></div>
@@ -621,9 +639,7 @@
                                             </div>
                                             <button x-show="swap.can.withdraw" type="button"
                                                     :disabled="busy" @click="withdrawSwap(swap)"
-                                                    class="press shrink-0 self-start md:self-auto min-h-[40px] px-4 rounded-lg border border-outline-variant
-                                                           flex items-center gap-2 disabled:opacity-50
-                                                           text-on-surface-variant text-[11px] uppercase tracking-[.12em]"
+                                                    class="press cm-btn self-start border-outline-variant bg-surface-container-lowest text-on-surface"
                                                     :style="busy === swap.id ? 'opacity: 1' : ''">
                                                 <template x-if="busy === swap.id"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
                                                 <span x-text="busy === swap.id ? 'Taking it back' : 'Take it back'"></span>
@@ -656,12 +672,10 @@
         -->
         <template x-if="noticeRows.length">
             <div>
-                <div class="text-[11px] uppercase tracking-[.14em] text-on-surface-variant">What changed</div>
+                <div class="cm-sub">What changed</div>
                 <div class="mt-2 flex flex-col gap-2">
                     <template x-for="swap in noticeRows" :key="swap.key">
-                        <div class="flex flex-col md:flex-row md:items-center gap-2 md:gap-4
-                                    rounded-lg border border-outline-variant border-dashed
-                                    bg-surface-container-low/40 px-[18px] py-3.5">
+                        <div class="cm-card flex flex-col gap-2 px-[18px] py-3.5">
                             <div class="flex-grow min-w-0">
                                 <div class="text-[14.5px] text-on-surface" x-text="swap.headline"></div>
                                 <p class="font-serif text-[14.5px] leading-[1.45] text-on-surface-variant mt-[2px]"
@@ -674,9 +688,7 @@
                             </div>
                             <button type="button" :disabled="busy"
                                     @click="clearNotice(swap)"
-                                    class="press shrink-0 self-start md:self-auto min-h-[40px] px-4 rounded-lg border border-outline-variant
-                                           flex items-center gap-2 disabled:opacity-50
-                                           text-on-surface-variant text-[11px] uppercase tracking-[.12em]"
+                                    class="press cm-btn self-start border-outline-variant bg-surface-container-lowest text-on-surface"
                                     :style="busy === swap.id ? 'opacity: 1' : ''">
                                 <template x-if="busy === swap.id"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
                                 Got it
@@ -692,10 +704,10 @@
              here so they know it is still going, and can take it back. -->
         <template x-if="waitingOnThem.length">
             <div>
-                <div class="text-[11px] uppercase tracking-[.14em] text-on-surface-variant">Waiting on them</div>
+                <div class="cm-sub">Waiting on them</div>
                 <div class="mt-2 flex flex-col gap-2.5">
                     <template x-for="group in waitingOnThem" :key="group.key">
-                        <div class="bg-surface-container-lowest border border-outline-variant rounded-lg overflow-hidden">
+                        <div class="cm-card">
                             <!-- ⚠ ONE CARD PER PLACE OF YOURS, however many people
                                  you asked about it: one place looking for
                                  somebody is one swap. The place is said once,
@@ -713,7 +725,7 @@
                                 </div>
                             </div>
                             <template x-for="swap in group.rows" :key="swap.key">
-                                <div class="flex flex-col md:flex-row md:items-center gap-2 md:gap-4
+                                <div class="flex flex-col gap-2
                                             px-[18px] py-3.5 border-b border-outline-variant last:border-b-0">
                                     <div class="flex-grow min-w-0">
                                         <div class="text-[14.5px] text-on-surface" x-text="swap.headline"></div>
@@ -733,9 +745,7 @@
                                     </div>
                                     <button x-show="swap.can.withdraw" type="button"
                                             :disabled="busy" @click="withdrawSwap(swap)"
-                                            class="press shrink-0 self-start md:self-auto min-h-[40px] px-4 rounded-lg border border-outline-variant
-                                                   flex items-center gap-2 disabled:opacity-50
-                                                   text-on-surface-variant text-[11px] uppercase tracking-[.12em]"
+                                            class="press cm-btn self-start border-outline-variant bg-surface-container-lowest text-on-surface"
                                             :style="busy === swap.id ? 'opacity: 1' : ''">
                                         <template x-if="busy === swap.id"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
                                         <span x-text="busy === swap.id ? 'Taking it back' : 'Take it back'"></span>
@@ -747,12 +757,52 @@
                 </div>
             </div>
         </template>
-    </section>
-
-    <div x-show="tab === 'swaps' && personId && !loading && !hasSwaps" class="py-14 px-2 text-center">
-        <p class="font-serif text-[17px] text-on-surface-variant max-w-[36ch] mx-auto">
+        <p x-show="!loading && !hasSwaps" class="cm-empty">
             No swaps going on. Decline a date and you can ask somebody to take it.
         </p>
+        </div>
+    </section>
+
+    <!-- ══ Away (ADR-0023) ════════════════════════════════════════════════ -->
+    <!-- The days you have already marked, and the one thing worth knowing about
+         them: whether you are down for something while you are gone. Marking new
+         ones is the Away page's job, where there is a calendar to tap. -->
+    <section class="m-pane m-pane--tint cm-pane cm-away" :class="tab !== 'away' && 'cm-off'">
+        <div class="m-pane__bar">
+            <h2 class="m-pane__title">Away
+                <span x-show="awayRows.length" class="m-pane__count" x-text="awayRows.length"></span>
+            </h2>
+            <a href="away.html" class="m-pane__link ml-auto">Add days</a>
+        </div>
+        <div class="m-pane__scroll cm-cards">
+            <div x-show="awayClashes.length" class="cm-card cm-card--answer cm-line">
+                <div class="min-w-0 flex-grow">
+                    <div class="text-[14px] font-semibold leading-[1.4] text-on-surface" x-text="awayClashHeading"></div>
+                    <template x-for="row in awayClashes" :key="row.key">
+                        <div class="mt-1 cm-quiet"><span x-text="row.longDate"></span> · <span x-text="row.roleName"></span></div>
+                    </template>
+                </div>
+            </div>
+            <template x-for="stretch in awayRows" :key="stretch.key">
+                <div class="cm-card cm-line cm-line--mid">
+                    <span class="material-symbols-outlined text-[20px] text-on-surface-variant" aria-hidden="true">luggage</span>
+                    <div class="min-w-0 flex-grow cm-name" x-text="stretch.label"></div>
+                    <button type="button" class="press m-pane__link" :disabled="busy" @click="clearAway(stretch)"
+                            :aria-label="'Clear ' + stretch.label">
+                        <template x-if="busy === 'away:' + stretch.key"><span class="material-symbols-outlined btn-spin" aria-hidden="true">progress_activity</span></template>
+                        Clear
+                    </button>
+                </div>
+            </template>
+            <p class="cm-empty">
+                You won't be put down for anything on days you're away. Only you and the rota editors see this.
+            </p>
+            <!-- The band above carries this where there is a band. -->
+            <a href="away.html" class="cm-narrow press cm-btn border-outline-variant bg-surface-container-lowest text-on-surface">Add days</a>
+        </div>
+    </section>
+
+    </div>
     </div>
 
 </main>
