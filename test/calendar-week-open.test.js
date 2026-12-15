@@ -71,11 +71,10 @@ test('nothing beside the month can stretch it while a week is open', () => {
     // box taller than its weeks.
     const html = fs.readFileSync(path.join(PUBLIC, 'calendar.html'), 'utf8');
 
-    // From the side: open, the page stops fitting the window and the layout
-    // row is as tall as the TALLER of its two columns. "Needs sorting" is
-    // routinely taller than five weeks of grid.
-    assert.ok(/body\.cal-open[^{]*\.m-cal--fit\s*\{[^}]*align-self:\s*start/.test(html),
-        'the rail can stretch the month card again while a week is open');
+    // From the side: the month and the panel beside it are sections of one
+    // window, each scrolling on its own, so neither sets the other's height.
+    assert.ok(/<body class="m-page m-page--panes"/.test(html) && /m-cal--fit m-pane__scroll/.test(html),
+        'the panel beside the month can stretch it again while a week is open');
 
     // From the rail: the five months are laid out in one grid row, so that row
     // is as tall as the tallest of them. Fitted they are all 100% and agree;

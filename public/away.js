@@ -664,8 +664,8 @@
                         + this.subjectName + '. Somebody has to hand them on.';
             },
 
-            get calendarHref() {
-                return this.phone ? 'calendar.html?shell=mobile' : 'calendar.html';
+            get backHref() {
+                return this.phone ? 'commitments.html?shell=mobile' : 'commitments.html';
             },
         };
     };

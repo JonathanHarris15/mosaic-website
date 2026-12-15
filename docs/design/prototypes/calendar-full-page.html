@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  PROTOTYPE. Throwaway. Nothing here saves, and none of it ships.
+
+  Question: how should the Calendar use the whole window, with ruled-off
+  sections instead of floating cards, once Away has moved to Your Commitments?
+
+  Three variants, each drawn for both pages:
+    ?variant=A|B|C  &screen=calendar|commitments
+
+  Opens straight from disk. Uses the app's real stylesheet, so colour, type and
+  buttons are the live ones. People and rosters are invented.
+-->
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Calendar, full page: three mockups</title>
+<link rel="stylesheet" href="../../../public/mosaic.css" />
+<link rel="stylesheet" href="../../../public/fonts.css" />
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: grid; grid-template-rows: minmax(0,1fr) 48px; background: var(--background); color: var(--on-surface);
+         font-family: var(--font-sans); font-size: 14px; }
+  #app { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  #app > .m-header { flex: none; position: static; }
+  :where(#app button) { font: inherit; color: inherit; cursor: pointer; }
+  #app :focus-visible, #proto :focus-visible { outline: 2px solid var(--tertiary); outline-offset: -2px; }
+  .ms { font-family: 'Material Symbols Outlined'; font-size: 18px; line-height: 1; flex: none; }
+
+  /* Slim, warm, no arrows. The standard properties are only for browsers without the detailed ones: setting both brings the arrows back. */
+  #app ::-webkit-scrollbar { width: 10px; height: 10px; }
+  #app ::-webkit-scrollbar-track { background: transparent; }
+  #app ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--outline) 55%, transparent); border: 3px solid transparent; background-clip: padding-box; border-radius: 5px; }
+  #app ::-webkit-scrollbar-thumb:hover { background-color: var(--outline); }
+  #app .C-head::-webkit-scrollbar-thumb { background: none; }
+  @supports not selector(::-webkit-scrollbar) { #app * { scrollbar-width: thin; scrollbar-color: var(--outline) transparent; } }
+
+  /* ── Shared small parts ─────────────────────────────────── */
+  .body { flex: 1; min-height: 0; display: grid; background: var(--surface-container-lowest); border-top: 1px solid var(--outline-variant); }
+  .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--outline-variant); }
+  .pane:first-child { border-left: 0; }
+  .pane--tint { background: var(--surface-container-low); }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; }
+  .bar { flex: none; min-height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 8px 20px; border-bottom: 1px solid var(--outline-variant); }
+  .bar .grow { flex: 1; }
+  .place { font-family: var(--font-display); font-size: 22px; color: var(--primary); margin: 0; white-space: nowrap; font-weight: 500; }
+  .sec { margin: 0; font-size: 15px; font-weight: 600; color: var(--on-surface); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .count { font-size: 12px; font-weight: 600; min-width: 20px; padding: 2px 6px; box-sizing: border-box; border-radius: 10px; text-align: center; background: var(--surface-container-high, var(--surface-container)); color: var(--on-surface-variant); }
+  .count--warn { background: var(--warning-container); color: var(--on-warning-container); }
+  .count--err { background: var(--error-container); color: var(--on-error-container); }
+  .quiet { color: var(--on-surface-variant); font-size: 13px; line-height: 1.45; }
+  .rec { font-family: var(--font-serif); font-size: 18px; line-height: 1.25; }
+  .off { text-decoration: line-through; opacity: .65; }
+  .seg { display: flex; border: 1px solid var(--outline-variant); border-radius: var(--radius); overflow: hidden; background: var(--surface-container-lowest); }
+  .seg button { height: 36px; min-width: 36px; padding: 0 12px; border: 0; border-left: 1px solid var(--outline-variant); background: none; color: var(--on-surface-variant); font-size: 13px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+  .seg button:first-child { border-left: 0; }
+  .seg button:hover { background: var(--surface-container); }
+  .seg button[aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
+  /* Confirm and Decline are the same size, border and weight on purpose. */
+  .ans { display: flex; gap: 8px; }
+  .ans button { flex: 1; height: 36px; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--primary); border-radius: var(--radius); background: var(--surface-container-lowest); color: var(--primary); font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .ans button:hover { background: var(--surface-container); }
+  .ans--icon button { flex: none; width: 36px; padding: 0; }
+  .state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; flex: none; }
+  .dot--pending { border: 1.5px solid var(--outline); } .dot--confirmed { background: var(--success); } .dot--declined { background: var(--error); }
+  .tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--surface-container); color: var(--on-surface); }
+  .tag .ms { font-size: 15px; }
+  .tag--warn { background: var(--warning-container); color: var(--on-warning-container); }
+  .tag--err { background: var(--error-container); color: var(--on-error-container); }
+  .date { width: 40px; flex: none; text-align: center; }
+  .date small { display: block; font-size: 12px; color: var(--on-surface-variant); }
+  .date b { display: block; font-family: var(--font-display); font-weight: 500; font-size: 21px; line-height: 1.15; color: var(--primary); }
+  .link { border: 0; background: none; padding: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--secondary); font-family: var(--font-sans); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .link:hover { text-decoration: underline; }
+  .line { display: flex; gap: 14px; align-items: flex-start; padding: 14px 20px; border-bottom: 1px solid var(--outline-variant); }
+  .line > .main { flex: 1; min-width: 0; }
+  .line .name { font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .empty { padding: 28px 20px; color: var(--on-surface-variant); font-family: var(--font-serif); font-size: 17px; line-height: 1.4; }
+  .note { display: flex; gap: 10px; padding: 12px 20px; font-size: 13px; line-height: 1.45; background: var(--warning-container); color: var(--on-warning-container); border-bottom: 1px solid var(--outline-variant); }
+
+  /* Small month, used for picking a day or marking Away. */
+  .mini h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: 16px; font-weight: 500; color: var(--primary); }
+  .mini .g { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; }
+  .mini .w { text-align: center; font-size: 12px; color: var(--on-surface-variant); padding-bottom: 4px; }
+  .mini button { position: relative; height: 36px; border: 0; background: none; padding: 0 0 6px; font-size: 13px; }
+  .mini button:hover:not(:disabled) { background: var(--surface-container); }
+  .mini button:disabled { color: var(--on-surface-variant); cursor: default; } .mini button.past { opacity: .6; }
+  .mini button.today { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  .mini button.sel { box-shadow: inset 0 0 0 2px var(--primary); border-radius: 6px; }
+  .mini button.away { background: var(--primary); color: var(--on-primary); }
+  .mini i { position: absolute; left: 50%; bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--secondary); }
+  .mini button.away i { background: var(--gold); }
+  .key { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--on-surface-variant); align-items: center; }
+  .key span { display: inline-flex; gap: 6px; align-items: center; }
+  .key .sq { width: 12px; height: 12px; background: var(--primary); border-radius: 3px; } .key .dt { width: 6px; height: 6px; background: var(--secondary); border-radius: 50%; }
+
+  /* ── A: the month is the page ───────────────────────────── */
+  .A-cal { grid-template-columns: minmax(0,1fr) clamp(290px, 20vw, 380px); }
+  .A-days, .A-grid { display: grid; grid-template-columns: 1.35fr repeat(6, minmax(0,1fr)); }
+  .A-days { flex: none; border-bottom: 1px solid var(--outline-variant); background: var(--surface-container-low); }
+  .A-days div { padding: 7px 12px; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
+  .A-grid { flex: 1; min-height: 0; grid-auto-rows: minmax(min-content,1fr); overflow-y: auto; }
+  .A-cell { border-right: 1px solid var(--outline-variant); border-bottom: 1px solid var(--outline-variant); padding: 6px 8px; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 4px; }
+  .A-cell:nth-child(7n) { border-right: 0; } .A-cell:nth-last-child(-n+7) { border-bottom: 0; }
+  .A-cell.sun { background: var(--surface-container-low); } .A-cell.out { color: var(--on-surface-variant); } .A-cell.out > * { opacity: .75; }
+  .A-num { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--on-surface-variant); line-height: 22px; min-width: 22px; align-self: flex-start; text-align: center; }
+  .A-num.today { background: var(--primary); color: var(--on-primary); border-radius: 11px; font-weight: 600; }
+  .A-ev { text-align: left; border: 0; border-left: 3px solid; background: none; padding: 1px 4px 1px 8px; min-width: 0; width: 100%; }
+  .A-ev:hover { background: var(--surface-container); }
+  .A-ev b { display: block; font-size: 13px; line-height: 1.3; font-weight: 600; }
+  .A-ev.sunday b { font-family: var(--font-serif); font-size: 16px; font-weight: 500; line-height: 1.2; }
+  .A-ev span { display: block; font-size: 12px; line-height: 1.4; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .A-ev .flag { display: flex; align-items: center; gap: 4px; color: var(--error); font-weight: 600; } .A-ev .flag .ms { font-size: 14px; }
+  .A-ev .you { color: var(--primary); font-weight: 600; }
+  /* A short window: the number shares the first line, and a long name is cut, never the warning under it. */
+  @media (max-height: 860px) {
+    .A-num { position: absolute; right: 6px; top: 5px; }
+    .A-ev b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .A-ev:first-of-type b { padding-right: 22px; }
+  }
+  /* List: one line per event, its facts in columns so the width is used. */
+  .L-cols { display: grid; grid-template-columns: 48px minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1fr) 150px 20px; gap: 16px; align-items: center; padding: 0 20px 0 16px; border-left: 4px solid transparent; }
+  .L-cols.member { grid-template-columns: 48px minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1fr) 20px; }
+  .L-cols.L-head { padding-right: 30px; } .L-head { flex: none; background: var(--surface-container-low); border-bottom: 1px solid var(--outline-variant); min-height: 31px; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
+  .L-week { position: sticky; top: 0; z-index: 1; padding: 7px 20px; font-size: 13px; font-weight: 600; background: var(--surface-container); border-bottom: 1px solid var(--outline-variant); color: var(--on-surface); }
+  button.L-cols { width: 100%; text-align: left; background: none; border-width: 0 0 1px 4px; border-style: solid; border-bottom-color: var(--outline-variant) !important; min-height: 64px; padding-block: 8px; font-size: 14px; }
+  button.L-cols:hover { background: var(--surface-container-low); }
+  .L-cols.past .date b, .L-cols.past .L-name { color: var(--on-surface-variant); }
+  .L-name { font-size: 16px; font-weight: 600; line-height: 1.3; } .L-name.sunday { font-family: var(--font-serif); font-size: 19px; font-weight: 500; }
+  .L-past { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; border-bottom: 1px solid var(--outline-variant); background: none; padding: 10px 20px; text-align: left; font-size: 13px; font-weight: 600; color: var(--secondary); } .L-past:hover { background: var(--surface-container-low); }
+  .L-cols .end { color: var(--outline); }
+  .A-you { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* The side panel is its own ground: one step darker than the Sunday column, a firm edge, and a solid heading on each section. */
+  .A-side { background: var(--surface-container); border-left: 2px solid var(--outline); }
+  .A-side .bar { background: var(--surface-container-highest); border-bottom-color: var(--outline); }
+  .A-side .line { border-bottom-color: color-mix(in srgb, var(--outline) 45%, transparent); }
+  .A-side .scroll .line:last-child { border-bottom: 0; }
+  .A-side .quiet, .A-side .state, .A-side .date small { color: color-mix(in srgb, var(--on-surface) 78%, var(--surface-container)); }
+  .A-side .count--err { background: var(--error); color: var(--on-error); }
+  /* The warning: editors and above, and only while something needs sorting. */
+  .A-alert { position: relative; }
+  .A-alert > button { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--error); border-radius: var(--radius); background: var(--error-container); color: var(--on-error-container); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .A-alert > button:hover, .A-alert > button[aria-expanded=true] { background: color-mix(in srgb, var(--error-container) 80%, var(--error)); }
+  .A-pop { position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; width: 460px; max-height: min(560px, calc(100vh - 220px)); display: flex; flex-direction: column; background: var(--surface-container-lowest); border: 1px solid var(--outline); border-radius: var(--radius); box-shadow: var(--shadow-md); overflow: hidden; }
+  .A-pop .bar { background: var(--surface-container-highest); border-bottom-color: var(--outline); min-height: 48px; padding-right: 8px; }
+  .A-pop h3 { margin: 0; padding: 8px 20px; font-size: 13px; font-weight: 600; background: var(--surface-container-low); color: var(--on-surface-variant); border-bottom: 1px solid var(--outline-variant); }
+  .A-pop .line { align-items: center; } .A-pop .scroll > :last-child { border-bottom: 0; }
+  .A-com { grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr); }
+  /* Each section its own ground and a solid heading, split by a firm edge. */
+  .A-com .pane + .pane { border-left: 2px solid var(--outline); }
+  .A-com .bar { background: var(--surface-container-highest); border-bottom-color: var(--outline); }
+  .A-com .pane:nth-child(2) { background: var(--surface-container-low); }
+  .A-com .pane:nth-child(3) { background: var(--surface-container-low); } .A-com .pane--tint { background: var(--surface-container); }
+  .A-com .line { border-bottom-color: color-mix(in srgb, var(--outline) 45%, transparent); padding-block: 16px; }
+  .A-com .pane:first-child .line { border-left: 4px solid var(--gold); padding-left: 16px; }
+  .A-com .count--warn { background: var(--warning); color: var(--on-surface); }
+  .A-com .pane--tint .m-btn { background: var(--surface-container-lowest); border: 1px solid var(--outline); }
+  .A-half { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; } .A-half + .A-half { border-top: 2px solid var(--outline); }
+
+  /* ── B: list, and the event beside it ───────────────────── */
+  .B-cal { grid-template-columns: clamp(230px, 16vw, 290px) minmax(0,1fr) clamp(380px, 32vw, 600px); }
+  .B-side { padding: 16px; display: flex; flex-direction: column; gap: 20px; }
+  .B-side > * { flex: none; } .B-side .seg button { flex: 1; }
+  .B-check { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 13px; cursor: pointer; }
+  .B-check .sw { width: 4px; height: 16px; border-radius: 2px; } .B-check .n { margin-left: auto; color: var(--on-surface-variant); }
+  .B-week { position: sticky; top: 0; z-index: 1; padding: 7px 20px; font-size: 13px; font-weight: 600; background: var(--surface-container-low); color: var(--on-surface-variant); border-bottom: 1px solid var(--outline-variant); }
+  .B-row { width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--outline-variant); border-left: 4px solid; background: none; display: flex; align-items: center; gap: 16px; padding: 11px 20px 11px 16px; }
+  .B-row:hover { background: var(--surface-container-low); }
+  .B-row[aria-current=true] { background: var(--surface-container); }
+  .B-row .main { flex: 1; min-width: 0; } .B-row .end { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .B-title { font-family: var(--font-serif); font-size: 30px; line-height: 1.15; font-weight: 500; margin: 0; color: var(--primary); }
+  .facts { display: grid; grid-template-columns: 110px minmax(0,1fr); border-bottom: 1px solid var(--outline-variant); padding: 12px 24px; row-gap: 8px; font-size: 14px; margin: 0; }
+  .facts dt { color: var(--on-surface-variant); } .facts dd { margin: 0; }
+  .ros { display: grid; grid-template-columns: 130px minmax(0,1fr) auto; gap: 12px; align-items: center; padding: 10px 24px; border-bottom: 1px solid var(--outline-variant); min-height: 24px; }
+  .ros .who { font-family: var(--font-serif); font-size: 17px; }
+  .ros.me { background: var(--surface-container-low); }
+  .B-com { grid-template-columns: minmax(300px, .9fr) minmax(0,1fr) minmax(300px, .72fr); }
+  .B-away { padding: 16px 20px; display: grid; gap: 20px 32px; } .B-away > :not(.mini) { grid-column: 1/-1; margin: 0; }
+  @media (min-width: 1500px) { .B-com { grid-template-columns: minmax(0,.9fr) minmax(0,.95fr) minmax(0,1.15fr); } .B-away { grid-template-columns: 1fr 1fr; } .B-away .mini button { height: 42px; } }
+  .pad { padding: 20px 24px; border-bottom: 1px solid var(--outline-variant); }
+
+  /* ── C: one band per week ───────────────────────────────── */
+  .C-cal { grid-template-rows: auto minmax(0,1fr); }
+  .C-cols { display: grid; grid-template-columns: 116px minmax(0,1.35fr) minmax(0,1.15fr) minmax(220px,.85fr) minmax(220px,.85fr); }
+  .C-head { flex: none; border-bottom: 1px solid var(--outline-variant); background: var(--surface-container-low); overflow-y: scroll; }
+  .C-head div { padding: 9px 18px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); border-left: 1px solid var(--outline-variant); }
+  .C-head div:first-child, .C-wk > div:first-child { border-left: 0; }
+  .C-scroll { overflow-y: scroll; min-height: 0; display: flex; flex-direction: column; }
+  .C-wk { flex: 1 0 auto; min-height: 138px; border-bottom: 1px solid var(--outline-variant); }
+  .C-wk > div { padding: 14px 18px; border-left: 1px solid var(--outline-variant); min-width: 0; }
+  .C-wk.now { background: var(--surface-container-low); } .C-wk.now > div:first-child { box-shadow: inset 4px 0 0 var(--primary); }
+  .C-wk .when b { display: block; font-family: var(--font-display); font-weight: 500; font-size: 26px; line-height: 1.1; color: var(--primary); }
+  .C-sun { width: 100%; text-align: left; border: 0; background: none; padding: 0; display: block; }
+  .C-sun .t { display: block; font-family: var(--font-serif); font-size: 21px; line-height: 1.2; } .C-sun:hover .t, .C-mid:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .C-trio { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 10px; font-size: 13px; } .C-trio small { display: block; font-size: 12px; color: var(--on-surface-variant); }
+  .C-mid { width: 100%; text-align: left; border: 0; border-left: 3px solid; background: none; display: grid; grid-template-columns: 58px minmax(0,1fr); gap: 10px; padding: 2px 0 2px 12px; margin-bottom: 10px; font-size: 13px; line-height: 1.4; } .C-mid b { font-size: 14px; font-weight: 600; }
+  .C-you + .C-you, .C-fix + .C-fix { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--outline-variant); }
+  .C-you .ans { margin-top: 8px; gap: 6px; } .C-you .ans button { padding: 0 6px; }
+  .C-fix { display: flex; gap: 8px; font-size: 13px; line-height: 1.45; } .C-fix .ms { margin-top: 1px; }
+  .C-com { grid-template-rows: auto minmax(0,1fr); }
+  .C-ask { display: grid; grid-template-columns: clamp(130px, 11vw, 200px); grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); border-bottom: 1px solid var(--outline-variant); background: var(--surface-container-low); }
+  .C-ask > div { padding: 16px 20px; border-left: 1px solid var(--outline-variant); min-width: 0; } .C-ask > div:first-child { border-left: 0; }
+  .C-months { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); min-height: 0; }
+  .C-months .mini { flex: none; padding: 14px 20px; border-bottom: 1px solid var(--outline-variant); }
+  .C-months .mini .g { grid-template-rows: auto repeat(6, 36px); }
+  @media (max-height: 860px) { .C-months .mini { padding-block: 10px; } .C-months .mini h3 { margin-bottom: 4px; } .C-months .mini button { height: 28px; padding-bottom: 4px; } .C-months .mini i { bottom: 2px; } .C-months .mini .g { grid-template-rows: auto repeat(6, 28px); row-gap: 0; } }
+
+  /* ── Not part of the design ─────────────────────────────── */
+  #proto { background: var(--on-surface); color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; }
+  #proto button { font: inherit; color: #fff; background: none; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; height: 32px; padding: 0 12px; cursor: pointer; }
+  #proto button:hover { background: rgba(255,255,255,.12); } #proto button[aria-pressed=true] { background: #fff; color: var(--on-surface); }
+  #proto .lab { min-width: 250px; text-align: center; } #proto .gap { width: 20px; }
+  #toast { position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); background: var(--on-surface); color: #fff; padding: 9px 16px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; } #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="proto" role="toolbar" aria-label="Mockup switcher"></div>
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* ── Sample data ───────────────────────────────────────────── */
+const TODAY = '2026-12-15';
+const MON = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DAY = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const D = s => new Date(s + 'T12:00:00');
+const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const add = (s, n) => { const d = D(s); d.setDate(d.getDate()+n); return iso(d); };
+const dn = s => D(s).getDate(), wd = s => DAY[D(s).getDay()], wd3 = s => wd(s).slice(0,3);
+const dm = s => dn(s) + ' ' + MON[D(s).getMonth()], dm3 = s => dn(s) + ' ' + MON[D(s).getMonth()].slice(0,3);
+const monthName = m => MON[+m.slice(5)-1] + ' ' + m.slice(0,4);
+const shift = (m, n) => iso(new Date(+m.slice(0,4), +m.slice(5)-1+n, 1, 12)).slice(0,7);
+const sundayOf = s => add(s, -D(s).getDay());
+
+const SUN = [ // date, theme, text, preacher, leader, music
+  ['2026-11-29','The Promise Kept','Isaiah 9','Peter Vance','Mark Ellery','Anna Holt'],
+  ['2026-12-06','The God Who Comes Near','Luke 1:26–38','Peter Vance','Luke Barr','Anna Holt'],
+  ['2026-12-13','The God Who Keeps His Word','Luke 1:57–80','Mark Ellery','Peter Vance','Joel Marsh'],
+  ['2026-12-20','The God Who Raises Up','Psalm 41','Peter Vance','Luke Barr','Anna Holt'],
+  ['2026-12-27','The God Who Is With Us','Matthew 2','Luke Barr','Mark Ellery','Joel Marsh'],
+  ['2027-01-03','A New Song','Psalm 98','Peter Vance','Luke Barr','Anna Holt'],
+  ['2027-01-10','Taught to Pray','Matthew 6:5–15','Peter Vance','Mark Ellery','Joel Marsh'],
+  ['2027-01-17','Daily Bread','Matthew 6:19–34','Mark Ellery','Luke Barr','Anna Holt'],
+  ['2027-01-24','The Narrow Gate','Matthew 7','Peter Vance','Mark Ellery','Anna Holt'],
+  ['2027-01-31','','','Peter Vance','','Joel Marsh']];
+const EV = SUN.map(([date,theme,text,preacher,leader,music]) => ({ id:'s'+date, date, time:'10:00 am', name:'Sunday Service', place:'Main hall', col:'ocean', sunday:true, series:'Sunday Service', theme, text, preacher, leader, music }));
+const ev = (date,time,name,place,col,series,more) => EV.push(Object.assign({ id:'e'+date+name, date, time, name, place, col, series }, more));
+ev('2026-12-02','6:30 pm','Inductive Bible Study','Library','steel','Bible study',{ off:'Not meeting' });
+ev('2026-12-05','10:00 am','Mosaic Kids: Christmas Party','Church hall','amber','Christmas');
+ev('2026-12-09','6:30 pm','Mosaic Christmas Party','Church hall','rose','Christmas');
+ev('2026-12-12','5:00 pm','Mosaic Youth Christmas Party','Church hall','rose','Christmas');
+ev('2026-12-17','7:00 pm','Elders’ meeting','Library','plum','Elders’ meeting');
+ev('2026-12-19','4:00 pm','Music rehearsal','Main hall','green','Music rehearsal');
+ev('2026-12-24','5:00 pm','Christmas Eve Candlelight Service','Main hall','navy','Christmas');
+ev('2027-01-06','6:30 pm','Inductive Bible Study','Library','steel','Bible study');
+ev('2027-01-13','6:30 pm','Inductive Bible Study','Library','steel','Bible study');
+ev('2027-01-16','9:00 am','Workday','Grounds','gold','Workday');
+ev('2027-01-20','6:30 pm','Inductive Bible Study','Library','steel','Bible study');
+ev('2027-01-21','7:00 pm','Elders’ meeting','Library','plum','Elders’ meeting');
+ev('2027-01-27','6:30 pm','Inductive Bible Study','Library','steel','Bible study');
+EV.sort((a,b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+
+const MINE = [
+  { id:1, date:'2026-12-13', role:'Setup', state:'confirmed', ev:'Sunday Service' },
+  { id:2, date:'2026-12-20', role:'Coffee', state:'pending', ev:'Sunday Service', about:'Two urns on by 9:15, milk from the kitchen fridge. Clear down after the service.', arrive:'9:15 am' },
+  { id:3, date:'2026-12-24', role:'Sound desk', state:'pending', ev:'Christmas Eve Candlelight Service', about:'Run the desk from the back. Three microphones and the piano.', arrive:'4:15 pm' },
+  { id:4, date:'2026-12-27', role:'Scripture reading', state:'booklet', ev:'Sunday Service' },
+  { id:5, date:'2027-01-10', role:'Coffee', state:'confirmed', ev:'Sunday Service', about:'Two urns on by 9:15, milk from the kitchen fridge. Clear down after the service.', arrive:'9:15 am' },
+  { id:6, date:'2027-01-24', role:'Kids Ministry', state:'declined', ev:'Sunday Service', about:'Ages four to seven, in the side room, during the sermon.', arrive:'9:45 am' },
+  { id:7, date:'2027-02-07', role:'Coffee', state:'pending', ev:'Sunday Service', about:'Two urns on by 9:15, milk from the kitchen fridge. Clear down after the service.', arrive:'9:15 am' },
+  { id:8, date:'2027-03-07', role:'Setup', state:'confirmed', ev:'Sunday Service', about:'Chairs out, signs up, doors open by 9:30.', arrive:'8:45 am' }];
+const FIX = [
+  { date:'2026-12-06', kind:'ask', text:'2 people were never confirmed. Did they serve?' },
+  { date:'2026-12-20', kind:'no', text:'Hannah Reed declined Kids Ministry. The place still needs someone.' },
+  { date:'2026-12-27', kind:'no', text:'Owen Tate declined Setup. The place still needs someone.' },
+  { date:'2027-01-17', kind:'no', text:'Joel Marsh declined Sound desk. The place still needs someone.' }];
+const OPEN = { '2026-12-24':2, '2027-01-03':1, '2027-01-10':3 };
+const ROSTER = {
+  '2026-12-20': [['Coffee','You','me'],['Coffee','Miriam Cole','confirmed'],['Kids Ministry','Hannah Reed','declined'],['Kids Ministry','Sam Whitlock','confirmed'],['Setup','Owen Tate','confirmed'],['Sound desk','Joel Marsh','pending']],
+  '2026-12-24': [['Sound desk','You','me'],['Setup','Sam Whitlock','confirmed'],['Candles','','open'],['Candles','','open']],
+  '2026-12-27': [['Coffee','Miriam Cole','pending'],['Kids Ministry','Sam Whitlock','confirmed'],['Setup','Owen Tate','declined']],
+  '2027-01-10': [['Coffee','You','me'],['Kids Ministry','Hannah Reed','pending'],['Setup','','open'],['Setup','','open'],['Sound desk','','open']] };
+
+/* ── State: memory only ────────────────────────────────────── */
+const q = new URLSearchParams(location.search);
+const S = { v:(q.get('variant')||'A').toUpperCase(), screen:q.get('screen')||'calendar', month:'2026-12', sel:'s2026-12-20', mine:2, tab:'all', hide:new Set(),
+  away:new Set(['2027-02-13','2027-02-14','2027-02-15','2027-02-16']), swap:'open', view: q.get('view')==='list' ? 'list' : 'month', editor: q.get('as') !== 'member', pop:false, past:false };
+if (!'ABC'.includes(S.v)) S.v = 'A';
+const NAMES = { A:'The month is the page', B:'List, with the event beside it', C:'One band for each week' };
+
+/* ── Shared pieces ─────────────────────────────────────────── */
+const ms = n => `<span class="ms" aria-hidden="true">${n}</span>`;
+const bar = e => `border-left-color:var(--event-${e.col})`;
+const isMonth = (s, m) => s.slice(0,7) === m;
+const mineOn = e => MINE.find(c => c.date === e.date && c.ev === e.name);
+const fixOn = d => FIX.filter(f => f.date === d);
+const ahead = () => MINE.filter(c => c.date >= TODAY);
+const pending = () => ahead().filter(c => c.state === 'pending');
+const STATE = { pending:'Not answered', confirmed:'Confirmed', declined:'Looking for cover' };
+const state = c => c.state === 'booklet' ? `<span class="state">${ms('menu_book')}On the booklet</span>` : `<span class="state"><span class="dot dot--${c.state}"></span>${STATE[c.state]}</span>`;
+const answer = (c, icon) => `<div class="ans ${icon?'ans--icon':''}">${[['confirmed','check','Confirm'],['declined','close','Decline']].map(([s,i,l]) => `<button data-do="answer" data-id="${c.id}" data-to="${s}" ${icon?`aria-label="${l} ${c.role}, ${dm(c.date)}" title="${l}"`:''}>${ms(i)}${icon?'':l}</button>`).join('')}</div>`;
+const date = s => `<div class="date"><small>${wd3(s)}</small><b>${dn(s)}</b></div>`;
+const dateM = s => `<div class="date"><small>${MON[D(s).getMonth()].slice(0,3)}</small><b>${dn(s)}</b></div>`;
+const fixLine = (f, withDate) => `${ms(f.kind==='no'?'error':'help').replace('class="ms"',`class="ms" style="color:var(--${f.kind==='no'?'error':'on-surface-variant'})"`)}<span>${withDate?`<b>${dm3(f.date)}</b> `:''}${f.text}</span>`;
+function header(calendar) {
+  return `<header class="m-header"><div class="m-header__inner"><div class="m-header__lead">
+    ${calendar ? `<button class="m-icon-btn m-icon-btn--lg m-icon-btn--ghost" data-do="stub" aria-label="Open menu">${ms('menu')}</button>`
+      : `<a class="m-back" href="#" data-do="screen" data-to="calendar">${ms('chevron_left')}<span class="m-back__label">Calendar</span></a>`}
+    <div class="m-header__titles"><h1 class="m-header__title">${calendar?'Calendar':'Your Commitments'}</h1></div></div>
+    <div class="m-header__actions">${calendar
+      ? `<button class="m-btn m-btn--secondary m-btn--sm" data-do="stub">${ms('event_repeat')}Recurring events</button>${S.editor||S.v!=='A'?`<button class="m-btn m-btn--primary m-btn--sm" data-do="stub">${ms('add')}New event</button>`:''}`
+      : `<button class="m-btn m-btn--secondary m-btn--sm" data-do="stub">${ms('volunteer_activism')}Something needing somebody</button>${S.v==='A'?`<button class="m-btn m-btn--primary m-btn--sm" data-do="stub">${ms('luggage')}Away</button>`:''}`}</div>
+    <div class="m-header__rule"></div><div class="m-header__auth"><span class="m-avatar">YO</span></div></div></header>`;
+}
+const stepper = () => `<div class="seg"><button data-do="month" data-n="-1" aria-label="Previous month">${ms('chevron_left')}</button><button data-do="month" data-n="1" aria-label="Next month">${ms('chevron_right')}</button><button data-do="today">Today</button></div>`;
+function mini(m, how) {
+  const first = m + '-01', lead = D(first).getDay(), n = new Date(+m.slice(0,4), +m.slice(5), 0).getDate();
+  let h = `<div class="mini"><h3>${monthName(m)}</h3><div class="g">` + 'SMTWTFS'.split('').map(x => `<div class="w">${x}</div>`).join('') + '<div></div>'.repeat(lead);
+  for (let i = 0; i < n; i++) {
+    const s = add(first, i), away = how === 'away';
+    const has = away ? MINE.some(c => c.date === s) : EV.some(e => e.date === s);
+    const sel = !away && (EV.find(e => e.id === S.sel)||{}).date === s;
+    h += `<button data-do="${away?'away':'pick'}" data-d="${s}" class="${away&&s<TODAY?'past ':''}${s===TODAY?'today ':''}${away&&S.away.has(s)?'away ':''}${sel?'sel':''}" ${away&&s<TODAY||!away&&!has?'disabled':''} aria-label="${dm(s)}${away&&S.away.has(s)?', away':''}">${i+1}${has?'<i></i>':''}</button>`;
+  }
+  return h + '</div></div>';
+}
+const KEY = `<div class="key"><span><span class="sq"></span>Away</span><span><span class="dt"></span>You’re serving</span></div>`;
+function stretches() {
+  const out = []; [...S.away].sort().forEach(d => { const l = out[out.length-1]; if (l && add(l[1],1) === d) l[1] = d; else out.push([d,d]); }); return out;
+}
+const span = ([a,b]) => a === b ? dm(a) : isMonth(b,a.slice(0,7)) ? dn(a)+'–'+dm(b) : dm(a)+' – '+dm(b);
+const clashes = () => ahead().filter(c => S.away.has(c.date) && c.state !== 'declined');
+const clashNote = () => clashes().map(c => `<div class="note">${ms('event_upcoming')}<span>You’re down for <b>${c.role}</b> on ${dm(c.date)}, inside these days. It stays yours until somebody takes it.</span></div>`).join('');
+const youSentence = list => { const p = list.filter(c => c.state==='pending').length; return !list.length ? 'You have nothing on this month.' : `You’re down for ${list.length} ${list.length===1?'thing':'things'}.${p?` ${p} ${p===1?'wants':'want'} an answer.`:''}`; };
+
+/* ═══ A ═══════════════════════════════════════════════════════ */
+function A_calendar() {
+  const start = sundayOf(S.month+'-01'), last = new Date(+S.month.slice(0,4), +S.month.slice(5), 0).getDate();
+  const weeks = Math.ceil((D(S.month+'-01').getDay() + last)/7), mine = MINE.filter(c => isMonth(c.date,S.month));
+  let cells = '';
+  for (let i = 0; i < weeks*7; i++) {
+    const s = add(start,i);
+    cells += `<div class="A-cell ${i%7?'':'sun'} ${isMonth(s,S.month)?'':'out'}"><span class="A-num ${s===TODAY?'today':''}">${dn(s)}</span>` + EV.filter(e => e.date===s && (S.editor || e.series!=='Elders’ meeting')).map(e => { const c = mineOn(e), no = S.editor && e.sunday && fixOn(s).some(f=>f.kind==='no');
+      return `<button class="A-ev ${e.sunday?'sunday':''}" style="${bar(e)}" data-do="stub" title="${e.name}"><b class="${e.off?'off':''}">${e.name}</b>${e.off?`<span>${e.off}</span>`:`<span>${e.time}${e.sunday?` · ${e.preacher}`:` · ${e.place}`}</span>`}${c?`<span class="you">You: ${c.role}</span>`:''}${no?`<span class="flag">${ms('error')}Needs sorting</span>`:''}</button>`; }).join('') + '</div>';
+  }
+  return header(true) + `<main class="body A-cal"><section class="pane"><div class="bar">${stepper()}<h2 class="place">${monthName(S.month)}</h2>${sortAlert()}<span class="grow"></span>
+    <button class="m-btn m-btn--secondary m-btn--sm" data-do="stub">${ms('tune')}Show</button><div class="seg">${[['month','Month'],['list','List']].map(([k,l])=>`<button data-do="view" data-to="${k}" aria-pressed="${S.view===k}">${l}</button>`).join('')}</div></div>
+    ${S.view==='list' ? A_list() : `<div class="A-days">${DAY.map(d=>`<div>${d}</div>`).join('')}</div><div class="A-grid">${cells}</div>`}</section>
+    <aside class="pane A-side"><div class="A-you"><div class="bar"><h2 class="sec">You in ${monthName(S.month).split(' ')[0]}</h2><span class="grow"></span><button class="link" data-do="screen" data-to="commitments">See all${ms('chevron_right')}</button></div>
+      <div class="scroll"><div class="line rec">${youSentence(mine)}</div>${mine.map(c => `<div class="line">${date(c.date)}<div class="main"><div class="name">${c.role}</div><div class="quiet">${c.ev}</div>${c.state==='pending'?'':state(c)}</div>${c.state==='pending'?answer(c,true):''}</div>`).join('')}</div></div></aside></main>`;
+}
+function A_list() {
+  const rows = EV.filter(e => isMonth(e.date,S.month) && (S.editor || e.series!=='Elders’ meeting')), who = S.editor?'':'member', now = sundayOf(TODAY);
+  const old = isMonth(TODAY,S.month) ? rows.filter(e => e.date < now).length : 0;
+  let wk = '', h = old ? `<button class="L-past" data-do="past" aria-expanded="${S.past}">${ms(S.past?'expand_less':'expand_more')}${S.past?'Hide':'Show'} ${old} earlier in ${monthName(S.month).split(' ')[0]}</button>` : '';
+  rows.filter(e => S.past || !old || e.date >= now).forEach(e => {
+    const w = sundayOf(e.date), c = mineOn(e);
+    if (w !== wk) { wk = w; h += `<div class="L-week">${w===now?'This week':w===add(now,7)?'Next week':w===add(now,-7)?'Last week':span([w,add(w,6)])}</div>`; }
+    const no = e.sunday && fixOn(e.date).some(f => f.kind==='no'), ask = e.sunday && fixOn(e.date).some(f => f.kind==='ask');
+    h += `<button class="L-cols ${who} ${e.date<TODAY?'past':''}" style="${bar(e)}" data-do="stub">${date(e.date)}<span class="L-name ${e.sunday?'sunday':''} ${e.off?'off':''}">${e.name}</span><span>${e.off||e.time}<br><span class="quiet">${e.off?'':e.place+(e.sunday?' · '+e.preacher:'')}</span></span><span>${c?`<b style="font-weight:600">${c.role}</b><br>${state(c)}`:''}</span>${S.editor?`<span>${no?`<span class="tag tag--err">${ms('error')}Needs sorting</span>`:ask?`<span class="tag">${ms('help')}Did they serve?</span>`:OPEN[e.date]?`<span class="tag tag--warn">${OPEN[e.date]} to fill</span>`:''}</span>`:''}<span class="ms end" aria-hidden="true">chevron_right</span></button>`;
+  });
+  return `<div class="L-cols L-head ${who}"><span style="text-align:center">Date</span><span>Event</span><span>When and where</span><span>You</span>${S.editor?'<span>Places</span>':''}<span></span></div><div class="scroll" id="agenda">${h||'<div class="empty">Nothing on this month.</div>'}</div>`;
+}
+function sortAlert() {
+  if (!S.editor || !FIX.length) return '';
+  const row = f => `<div class="line">${dateM(f.date)}<div class="main" style="font-size:14px;line-height:1.45">${f.text}</div><button class="link" data-do="stub">${f.kind==='no'?'Find someone':'Answer'}</button></div>`;
+  const no = FIX.filter(f => f.kind==='no'), ask = FIX.filter(f => f.kind==='ask');
+  return `<div class="A-alert"><button id="sortbtn" data-do="pop" aria-expanded="${S.pop}" aria-haspopup="dialog">${ms('error')}${FIX.length} ${FIX.length===1?'needs':'need'} sorting</button>${S.pop?`<div class="A-pop" role="dialog" aria-label="Needs sorting"><div class="bar"><h2 class="sec">Needs sorting</h2><span class="grow"></span><button id="sortclose" class="m-icon-btn m-icon-btn--sm m-icon-btn--ghost" data-do="pop" aria-label="Close">${ms('close')}</button></div><div class="scroll">${no.length?`<h3>Places that need someone</h3>${no.map(row).join('')}`:''}${ask.length?`<h3>Did they serve?</h3>${ask.map(row).join('')}`:''}</div></div>`:''}</div>`;
+}
+function A_commitments() {
+  const p = pending(), done = ahead().filter(c => c.state !== 'pending'), st = stretches();
+  const col = (t,n,warn,html,tint,half) => `<section class="${half?'A-half':'pane'} ${tint?'pane--tint':''}"><div class="bar"><h2 class="sec">${t}${n?` <span class="count ${warn?'count--warn':''}">${n}</span>`:''}</h2></div><div class="scroll">${html}</div></section>`;
+  return header(false) + `<main class="body A-com">` +
+    col('Waiting for your answer', p.length, true, p.map(c => `<div class="line">${dateM(c.date)}<div class="main"><div class="name">${c.role}</div><div class="quiet">${wd(c.date)} · ${c.ev}</div><p class="quiet" style="margin:6px 0 12px">${c.about}</p>${answer(c)}</div></div>`).join('') || '<div class="empty">Nothing is waiting on an answer from you.</div>') +
+    col('Scheduled', done.length, false, done.map(c => `<div class="line">${dateM(c.date)}<div class="main"><div class="name">${c.role}</div><div class="quiet">${wd(c.date)} · ${c.ev}</div><div style="display:flex;justify-content:space-between;margin-top:6px">${state(c)}${c.state==='booklet'?'':`<button class="link" data-do="change" data-id="${c.id}">Change</button>`}</div></div></div>`).join('')) +
+    `<div class="pane">` + col('Swaps', S.swap==='open'?2:1, S.swap==='open', swapAsk() + swapOut(), false, true) +
+    col('Away', st.length, false, clashNote() + st.map(x => `<div class="line" style="align-items:center">${ms('luggage')}<div class="main"><div class="name">${span(x)}</div></div><button class="link" data-do="unaway" data-a="${x[0]}" data-b="${x[1]}">Clear</button></div>`).join('') + `<div class="empty">You won’t be put down for anything on days you’re away. Only you and the rota editors see this.<br><br><button class="m-btn m-btn--secondary m-btn--sm" data-do="stub">${ms('add')}Add days</button></div>`, true, true) + `</div></main>`;
+}
+const swapAsk = () => S.swap==='open' ? `<div class="line">${dateM('2027-01-17')}<div class="main"><div class="name">Daniel Price asked you</div><div class="quiet">Sound desk · Sunday Service</div><p class="quiet" style="margin:6px 0 12px">You have nothing else that day.</p><div class="ans"><button data-do="swap" data-to="taken">I’ll take it</button><button data-do="swap" data-to="no">No, I can’t</button></div></div></div>` : '';
+const swapOut = () => `<div class="line">${dateM('2027-01-24')}<div class="main"><div class="name">You asked Miriam Cole</div><div class="quiet">Kids Ministry · Sunday Service</div><div class="state" style="margin-top:6px">${ms('schedule')}Waiting for a reply</div></div></div>`;
+
+/* ═══ B ═══════════════════════════════════════════════════════ */
+function B_calendar() {
+  const series = [...new Set(EV.map(e => e.series))], e0 = EV.find(e => e.id === S.sel);
+  const isFix = e => e.sunday && fixOn(e.date).length, all = EV.filter(e => e.date >= '2026-12-01');
+  const rows = all.filter(e => !S.hide.has(e.series) && (S.tab==='all' || S.tab==='you' && mineOn(e) || S.tab==='fix' && isFix(e)));
+  let wk = '', list = '';
+  rows.forEach(e => { const w = sundayOf(e.date); if (w !== wk) { wk = w; const t = sundayOf(TODAY); list += `<div class="B-week" ${w===t?'data-now':''}>${w===t?'This week':w===add(t,7)?'Next week':dm(w)+' – '+dm(add(w,6))}</div>`; }
+    const c = mineOn(e);
+    list += `<button class="B-row" style="${bar(e)}" data-do="sel" data-id="${e.id}" aria-current="${e.id===S.sel}">${date(e.date)}<span class="main"><span class="rec ${e.off?'off':''}" style="display:block">${e.sunday && e.theme ? e.theme : e.name}</span><span class="quiet">${e.off || `${e.time} · ${e.sunday?'Sunday Service · '+e.preacher:e.place}`}</span></span><span class="end">${c?`<span class="tag">You: ${c.role}</span>`:''}${e.sunday&&fixOn(e.date).some(f=>f.kind==='no')?`<span class="tag tag--err">${ms('error')}Needs sorting</span>`:OPEN[e.date]?`<span class="tag tag--warn">${OPEN[e.date]} to fill</span>`:''}</span></button>`; });
+  const n = f => all.filter(f).length;
+  return header(true) + `<main class="body B-cal"><aside class="pane pane--tint"><div class="scroll B-side">${stepper()}${mini(S.month)}${mini(shift(S.month,1))}<div><h2 class="sec" style="margin-bottom:6px">Show</h2>${series.map(s => `<label class="B-check"><input type="checkbox" data-do="series" data-s="${s}" ${S.hide.has(s)?'':'checked'}><span class="sw" style="background:var(--event-${EV.find(e=>e.series===s).col})"></span>${s}<span class="n">${all.filter(e=>e.series===s).length}</span></label>`).join('')}</div></div></aside>
+    <section class="pane"><div class="bar"><div class="seg">${[['all','Everything',''],['you','Yours',n(mineOn)],['fix','Needs sorting',n(isFix)]].map(([k,l,c])=>`<button data-do="tab" data-to="${k}" aria-pressed="${S.tab===k}">${l} ${c}</button>`).join('')}</div><span class="grow"></span><button class="link" data-do="screen" data-to="commitments">Your commitments${ms('chevron_right')}</button></div><div class="scroll" id="agenda">${list||'<div class="empty">Nothing matches what you’ve ticked.</div>'}</div></section>
+    <section class="pane">${detail(e0)}</section></main>`;
+}
+function detail(e) {
+  const c = mineOn(e), fix = e.sunday ? fixOn(e.date) : [], r = ROSTER[e.date] && (e.sunday || e.date==='2026-12-24') ? ROSTER[e.date] : null;
+  return `<div class="scroll"><div class="pad"><div class="quiet" style="margin-bottom:4px">${wd(e.date)} ${dm(e.date)}</div><h2 class="B-title ${e.off?'off':''}">${e.sunday&&e.theme?e.theme:e.name}</h2><div style="margin-top:14px"><button class="m-btn m-btn--secondary m-btn--sm" data-do="stub">${ms(e.sunday?'menu_book':'edit')}${e.sunday?'Open Order of Service':'Edit event'}</button></div></div>
+   ${c&&c.state==='pending'?`<div class="pad pane--tint"><div class="name" style="font-weight:600;font-size:15px">You’re down for ${c.role}</div><p class="quiet" style="margin:4px 0 12px">${c.about} Arrive ${c.arrive}.</p>${answer(c)}</div>`:''}
+   ${fix.map(f=>`<div class="pad C-fix" style="padding-block:12px">${fixLine(f)}</div>`).join('')}
+   <dl class="facts"><dt>When</dt><dd>${e.off||e.time}</dd><dt>Where</dt><dd>${e.place}</dd>${e.sunday?`<dt>Scripture</dt><dd>${e.text||'Not chosen yet'}</dd><dt>Preacher</dt><dd>${e.preacher}</dd><dt>Leader</dt><dd>${e.leader||'Not chosen yet'}</dd><dt>Music</dt><dd>${e.music}</dd>`:''}</dl>
+   ${r?`<div class="bar" style="padding-inline:24px"><h3 class="sec">Who’s serving</h3></div>`+r.map(([role,who,st],i)=>`<div class="ros ${st==='me'?'me':''}"><span class="quiet">${i&&r[i-1][0]===role?'':role}</span><span class="${who?'who':'quiet'}">${who||'Nobody yet'}</span>${st==='open'?`<button class="link" data-do="stub">Find someone</button>`:st==='me'?state(c):`<span class="state"><span class="dot dot--${st}"></span>${st==='declined'?'Declined':STATE[st]}</span>`}</div>`).join(''):`<div class="empty">Nobody is needed to serve at this one.</div>`}</div>`;
+}
+function B_commitments() {
+  const c = MINE.find(x => x.id === S.mine), p = pending(), done = ahead().filter(x => x.state !== 'pending'), r = ROSTER[c.date];
+  const row = x => `<button class="B-row" style="border-left-color:${x.id===S.mine?'var(--primary)':'transparent'}" data-do="mine" data-id="${x.id}" aria-current="${x.id===S.mine}">${dateM(x.date)}<span class="main"><span style="display:block;font-weight:600;font-size:15px">${x.role}</span><span class="quiet">${x.ev}</span></span>${x.state==='pending'?'':state(x)}</button>`;
+  const others = r ? r.filter(x => x[1] && x[1]!=='You' && x[2]!=='declined') : [];
+  return header(false) + `<main class="body B-com"><section class="pane"><div class="scroll"><div class="bar"><h2 class="sec">Waiting for your answer <span class="count ${p.length?'count--warn':''}">${p.length}</span></h2></div>${p.map(row).join('')||'<div class="empty">Nothing is waiting on an answer from you.</div>'}<div class="bar"><h2 class="sec">Scheduled <span class="count">${done.length}</span></h2></div>${done.map(row).join('')}<div class="bar"><h2 class="sec">Swaps ${S.swap==='open'?'<span class="count count--warn">1</span>':''}</h2></div>${swapAsk()}${swapOut()}</div></section>
+   <section class="pane"><div class="scroll"><div class="pad"><div class="quiet" style="margin-bottom:4px">${wd(c.date)} ${dm(c.date)}</div><h2 class="B-title">${c.role}</h2><div class="quiet" style="margin-top:6px;font-size:14px">${c.ev}</div></div>
+     <div class="pad pane--tint">${c.state==='pending'?`<div style="font-weight:600;margin-bottom:10px">Can you do this?</div>${answer(c)}`:c.state==='booklet'?state(c):c.state==='declined'?`<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">${state(c)}<span style="flex:1"></span><button class="m-btn m-btn--secondary m-btn--sm" data-do="stub">Ask somebody</button><button class="link" data-do="change" data-id="${c.id}">Change</button></div><p class="quiet" style="margin:12px 0 0">It stays yours until somebody else takes it.</p>`:`<div style="display:flex;justify-content:space-between">${state(c)}<button class="link" data-do="change" data-id="${c.id}">Change</button></div>`}</div>
+     <dl class="facts">${c.arrive?`<dt>Arrive</dt><dd>${c.arrive}</dd><dt>The job</dt><dd style="line-height:1.5">${c.about}</dd>`:''}<dt>Alongside</dt><dd>${others.length?others.map(x=>`${x[1]} <span class="quiet">${x[0]}</span>`).join('<br>'):'Nobody else is down yet'}</dd>${c.state==='declined'?'<dt>Asked</dt><dd>Miriam Cole <span class="quiet">no reply yet</span></dd>':''}</dl></div></section>
+   <aside class="pane pane--tint"><div class="bar"><h2 class="sec">When you’re away</h2></div><div class="scroll">${clashNote()}<div class="B-away"><p class="quiet">Tap a day to mark it, tap again to clear it. Only you and the rota editors see this.</p>${KEY}${['2026-12','2027-01','2027-02','2027-03'].map(m=>mini(m,'away')).join('')}</div></div></aside></main>`;
+}
+
+/* ═══ C ═══════════════════════════════════════════════════════ */
+function C_calendar() {
+  let rows = '';
+  const from = S.month==='2026-12' ? sundayOf(TODAY) : sundayOf(S.month+'-01');
+  for (let i = 0; i < 7; i++) {
+    const w = add(from,i*7), end = add(w,6), inW = d => d >= w && d <= end, s = EV.find(e => e.sunday && e.date===w); if (!s) break;
+    const mid = EV.filter(e => !e.sunday && inW(e.date)), mine = MINE.filter(c => inW(c.date)), fix = FIX.filter(f => inW(f.date)), open = Object.keys(OPEN).filter(inW);
+    rows += `<div class="C-cols C-wk ${inW(TODAY)?'now':''}"><div class="when"><span class="quiet">${inW(TODAY)?'This week':MON[D(w).getMonth()]}</span><b>${dn(w)}</b><span class="quiet">to ${dm3(end)}</span></div>
+     <div><button class="C-sun" data-do="stub"><span class="t">${s.theme||'Theme not chosen yet'}</span><span class="quiet">${s.time}${s.text?' · '+s.text:''}</span></button><div class="C-trio">${[['Preacher',s.preacher],['Leader',s.leader],['Music',s.music]].map(([a,b])=>`<div><small>${a}</small>${b||'Not chosen'}</div>`).join('')}</div></div>
+     <div>${mid.map(e=>`<button class="C-mid" style="${bar(e)}" data-do="stub"><span>${wd3(e.date)} ${dn(e.date)}</span><span><b>${e.name}</b><br><span class="quiet">${e.time} · ${e.place}</span></span></button>`).join('')||'<span class="quiet">Nothing midweek</span>'}</div>
+     <div>${mine.map(c=>`<div class="C-you"><div style="font-weight:600">${c.role}</div><div class="quiet">${wd(c.date)}${c.state==='pending'?'':' · '}${c.state==='pending'?'':state(c)}</div>${c.state==='pending'?answer(c):''}</div>`).join('')||'<span class="quiet">Nothing for you</span>'}</div>
+     <div>${fix.map(f=>`<div class="C-fix">${fixLine(f)}</div>`).join('')}${open.map(d=>`<div class="C-fix">${ms('group_add').replace('class="ms"','class="ms" style="color:var(--warning)"')}<span>${OPEN[d]} ${OPEN[d]===1?'place':'places'} to fill on ${wd(d)}.</span></div>`).join('')}${fix.length||open.length?'':`<span class="state">${ms('check')}All filled</span>`}</div></div>`;
+  }
+  const p = pending().filter(c => c.date < '2027-02');
+  return header(true) + `<main style="flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface-container-lowest);border-top:1px solid var(--outline-variant)"><div class="bar">${stepper()}<h2 class="place">${S.month==='2026-12'?'From this week':monthName(S.month)}</h2><span class="grow"></span>${p.length?`<span class="tag tag--warn">${p.length} ${p.length===1?'wants':'want'} your answer</span>`:''}<button class="link" data-do="screen" data-to="commitments">All your commitments${ms('chevron_right')}</button><button class="m-btn m-btn--secondary m-btn--sm" data-do="stub">${ms('tune')}Show</button></div>
+   <div class="C-cols C-head"><div>Week</div><div>Sunday</div><div>Through the week</div><div>You</div><div>Needs sorting</div></div><div class="C-scroll">${rows||'<div class="empty">No sample data this far out.</div>'}</div></main>`;
+}
+function C_commitments() {
+  const p = pending();
+  const asks = p.map(c => `<div><div class="name" style="font-weight:600;font-size:15px">${c.role}</div><div class="quiet" style="margin-bottom:10px">${wd3(c.date)} ${dm(c.date)} · ${c.ev}</div>${answer(c)}</div>`);
+  if (S.swap==='open') asks.push(`<div><div class="name" style="font-weight:600;font-size:15px">Daniel Price asked you: Sound desk</div><div class="quiet" style="margin-bottom:10px">Sun 17 January · You have nothing else that day</div><div class="ans"><button data-do="swap" data-to="taken">I’ll take it</button><button data-do="swap" data-to="no">No, I can’t</button></div></div>`);
+  return header(false) + `<main class="body C-com"><section><div class="C-ask"><div><h2 class="sec" style="white-space:normal;display:block;line-height:1.35">Waiting for your answer <span class="count ${asks.length?'count--warn':''}">${asks.length}</span></h2></div>${asks.join('')||'<div class="rec">Nothing is waiting on an answer from you.</div>'}</div><div class="bar" style="min-height:40px;padding-block:4px"><h2 class="sec">The months ahead</h2><span class="grow"></span><span class="quiet">Tap a day to say you’re away</span>${KEY}</div>${clashNote()}</section>
+   <div class="C-months">${['2026-12','2027-01','2027-02','2027-03'].map(m => { const list = ahead().filter(c => isMonth(c.date,m)), st = stretches().filter(x => isMonth(x[0],m));
+    return `<section class="pane">${mini(m,'away')}<div class="scroll">${st.map(x=>`<div class="line pane--tint" style="align-items:center">${ms('luggage')}<div class="main"><div class="name">Away ${span(x)}</div></div><button class="link" data-do="unaway" data-a="${x[0]}" data-b="${x[1]}">Clear</button></div>`).join('')}${list.map(c=>`<div class="line">${date(c.date)}<div class="main"><div class="name">${c.role}</div><div class="quiet">${c.ev}</div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px">${state(c)}${c.state==='confirmed'||c.state==='declined'?`<button class="link" data-do="change" data-id="${c.id}">Change</button>`:''}</div>${c.state==='declined'?'<div class="quiet" style="margin-top:4px">Asked Miriam Cole, no reply yet</div>':''}</div></div>`).join('')||'<div class="empty">You’re not down for anything.</div>'}</div></section>`; }).join('')}</div></main>`;
+}
+
+/* ── Draw, and the switcher ────────────────────────────────── */
+const VIEWS = { A:{calendar:A_calendar,commitments:A_commitments}, B:{calendar:B_calendar,commitments:B_commitments}, C:{calendar:C_calendar,commitments:C_commitments} };
+let shown = '';
+function draw() {
+  const key = S.v+S.screen+S.view+S.month, keep = key===shown ? [...document.querySelectorAll('.scroll,.C-scroll')].map(x => x.scrollTop) : null;
+  document.getElementById('app').innerHTML = VIEWS[S.v][S.screen]();
+  if (keep) document.querySelectorAll('.scroll,.C-scroll').forEach((x,i) => { x.scrollTop = keep[i]||0; });
+  else { const a = document.getElementById('agenda'), n = a && a.querySelector('[data-now]'); if (n) a.scrollTop = n.offsetTop - a.offsetTop; }
+  shown = key;
+  document.getElementById('proto').innerHTML = `<button data-do="variant" data-n="-1" aria-label="Previous mockup">←</button><span class="lab"><b>${S.v}</b> · ${NAMES[S.v]}</span><button data-do="variant" data-n="1" aria-label="Next mockup">→</button><span class="gap"></span>${[['calendar','Calendar'],['commitments','Your Commitments']].map(([k,l])=>`<button data-do="screen" data-to="${k}" aria-pressed="${S.screen===k}">${l}</button>`).join('')}${S.v==='A'?`<span class="gap"></span>Seen by ${[[1,'Editor'],[0,'Member']].map(([k,l])=>`<button data-do="as" data-to="${k}" aria-pressed="${S.editor===!!k}">${l}</button>`).join('')}`:''}`;
+  try { history.replaceState(null,'',`?variant=${S.v}&screen=${S.screen}${S.view==='list'?'&view=list':''}${S.editor?'':'&as=member'}`); } catch (e) { /* opened from disk */ }
+}
+function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(()=>el.classList.remove('on'),1800); }
+const cycle = n => { S.v = 'ABC'[('ABC'.indexOf(S.v)+n+3)%3]; draw(); };
+const pop = on => { S.pop = on; draw(); const f = document.getElementById(on?'sortclose':'sortbtn'); if (f) f.focus(); };
+const DO = {
+  past: () => { S.past = !S.past; draw(); },
+  view: d => { S.view = d.to; draw(); },
+  pop: () => pop(!S.pop), as: d => { S.editor = d.to==='1'; S.pop = false; draw(); },
+  variant: d => cycle(+d.n), screen: d => { S.screen = d.to; draw(); }, stub: () => toast('Not wired up in this mockup'),
+  month: d => { S.month = shift(S.month,+d.n); draw(); }, today: () => { S.month = TODAY.slice(0,7); draw(); },
+  answer: d => { MINE.find(c => c.id==d.id).state = d.to; draw(); }, change: d => { MINE.find(c => c.id==d.id).state = 'pending'; draw(); },
+  sel: d => { S.sel = d.id; draw(); }, pick: d => { S.sel = EV.find(e => e.date===d.d).id; S.tab = 'all'; S.hide.clear(); draw(); const r = document.querySelector('.B-row[aria-current=true]'); if (r) r.scrollIntoView({ block:'center' }); },
+  tab: d => { S.tab = d.to; draw(); }, series: d => { S.hide.has(d.s) ? S.hide.delete(d.s) : S.hide.add(d.s); draw(); },
+  mine: d => { S.mine = +d.id; draw(); }, swap: d => { S.swap = d.to; if (d.to==='taken') { MINE.push({ id:9, date:'2027-01-17', role:'Sound desk', state:'confirmed', ev:'Sunday Service', about:'Run the desk from the back.', arrive:'9:00 am' }); MINE.sort((a,b)=>a.date<b.date?-1:1); } draw(); },
+  away: d => { S.away.has(d.d) ? S.away.delete(d.d) : S.away.add(d.d); draw(); }, unaway: d => { for (let x = d.a; x <= d.b; x = add(x,1)) S.away.delete(x); draw(); } };
+document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (S.pop && !e.target.closest('.A-alert')) { S.pop = false; if (!b) draw(); } if (!b) return; if (b.tagName === 'A') e.preventDefault(); DO[b.dataset.do](b.dataset); });
+document.addEventListener('keydown', e => { if (e.key==='Escape' && S.pop) return pop(false); if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key==='ArrowLeft') cycle(-1); if (e.key==='ArrowRight') cycle(1); });
+draw();
+</script>
+</body>
+</html>

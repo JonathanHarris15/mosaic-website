@@ -14,7 +14,7 @@
     <script src="account-levels-core.js"></script>
     <script src="access-core.js"></script>
     <script src="mobile/destinations.js"></script>
-    <script>window.MOBILE_HEADER = { title: 'Away', menu: false, back: 'calendar.html', route: 'events' };</script>
+    <script>window.MOBILE_HEADER = { title: 'Away', menu: false, back: 'commitments.html', route: 'events' };</script>
     <script src="person-photo-core.js"></script>
     <script src="mobile-shell-header.js"></script>
 
@@ -139,9 +139,9 @@
 <header class="m-header">
     <div class="m-header__inner">
         <div class="m-header__lead">
-            <a :href="calendarHref" class="m-back aw-motion aw-focus">
+            <a :href="backHref" class="m-back aw-motion aw-focus">
                 <span class="material-symbols-outlined">chevron_left</span>
-                <span class="m-back__label">Calendar</span>
+                <span class="m-back__label">Your Commitments</span>
             </a>
             <div class="m-header__titles">
                 <h1 class="m-header__title" :class="!isMine && 'm-header__title--serif'" x-text="title"></h1>

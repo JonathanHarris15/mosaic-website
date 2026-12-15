@@ -358,7 +358,7 @@
                     // its label is all there is, which is the whole point of a
                     // one-off (ADR-0018 §4).
                     description: this.descriptionFor(r.roleSlug),
-                    mon: MONTHS[dt.getMonth()].slice(0, 3).toUpperCase(),
+                    mon: MONTHS[dt.getMonth()].slice(0, 3),
                     dayNum: dt.getDate(),
                     weekday: DAYS[dt.getDay()],
                     longDate: dt.getDate() + ' ' + MONTHS[dt.getMonth()],
@@ -390,7 +390,7 @@
             get hasUnanswered() { return this.unanswered.length > 0; },
             get hasSettled() { return this.settled.length > 0; },
 
-            // ── Tabs: Pending · Scheduled · Swaps ────────────────────────────
+            // ── Tabs: Pending · Scheduled · Swaps · Away ─────────────────────
 
             get tab() {
                 return this.chosenTab || Commitments.openingTab({
@@ -439,6 +439,43 @@
                     // anything else.
                     console.warn('Away days unavailable:', e);
                     this.away = [];
+                }
+            },
+
+            // ── Away (ADR-0023) ──────────────────────────────────────────────
+
+            // Every stretch not over yet, said the way a person would.
+            get awayRows() {
+                return window.AwayCore.upcoming(this.away, this.today).map((/** @type {any} */ s) => ({
+                    key: s.id || s.start, start: s.start, end: s.end,
+                    label: window.AwayCore.stretchLabel(s.start, s.end),
+                }));
+            },
+
+            // The same places the Away page counts, so the two never disagree.
+            // A name on the booklet is not a place you can hand on from here.
+            get awayClashes() {
+                return window.AwayCore.conflictsIn(this.rows.filter((/** @type {any} */ r) => !r.isLiturgical), this.away);
+            },
+            get awayClashHeading() { return window.AwayCore.conflictHeading(this.awayClashes.length); },
+
+            // ⚠ FROM TODAY, NEVER FROM BEFORE IT. A stretch already under way
+            // was true on the days gone by; clearing it takes back what is left.
+            /** @param {{key: string, start: string, end: string, label: string}} stretch */
+            async clearAway(stretch) {
+                if (this.busy) return;
+                this.busy = 'away:' + stretch.key;
+                try {
+                    this.away = await window.AwayStore.paintDays(db, this.personId, {
+                        from: stretch.start < this.today ? this.today : stretch.start,
+                        to: stretch.end, on: false,
+                    }, { personId: this.personId, uid: (auth.currentUser || {}).uid });
+                    this.say('Cleared. You are no longer away ' + stretch.label + '.');
+                } catch (e) {
+                    console.error('Away clear failed:', e);
+                    this.say('That did not save. Try again in a moment.');
+                } finally {
+                    this.busy = null;
                 }
             },
 

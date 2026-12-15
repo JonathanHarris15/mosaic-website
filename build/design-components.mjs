@@ -1361,7 +1361,7 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
     variants: { recipe: ["list", "wide", "full", "reading", "tool", "door"] },
     notes: [
       "The body class is `m-page` plus at most one recipe. The long Tailwind string (`bg-background font-body-md antialiased min-h-screen flex flex-col`) is the same thing, written out, and it is retired.",
-      "List (`m-page__body`) caps at --container-max. Wide (`m-page__body--wide`) is 1600px, for a directory or a month that needs the room. Full (`m-page__body--full`) has no cap, only the gutter: a working surface where every column of the screen is used, such as the Order of Service. Reading (`m-page--reading`) caps at 720px: settings, a policy, commitments. Tool (`m-page--tool`) fills the window and scrolls inside its panes. Door (`m-page--door`) centres one card. Home is a list that also carries `m-page--app` so the tiles fit the viewport.",
+      "List (`m-page__body`) caps at --container-max. Wide (`m-page__body--wide`) is 1600px, for a directory or a month that needs the room. Full (`m-page__body--full`) has no cap, only the gutter: a working surface where every column of the screen is used, such as the Order of Service. Reading (`m-page--reading`) caps at 720px: settings, a policy. Sections (`m-page--panes`) fill the window with panes that scroll on their own. Tool (`m-page--tool`) fills the window and scrolls inside its panes. Door (`m-page--door`) centres one card. Home is a list that also carries `m-page--app` so the tiles fit the viewport.",
       "The gutter is --space-margin, the same inset the header uses. A 24px body beside a 32px bar is how pages started to look like they were not the same product.",
       "On a phone (640px and under) --space-margin drops to 12px, and a Card's padding to 16px. 32px a side spent a sixth of a 375px screen on parchment; phone platforms inset content 16px or less. Anything that wants the page gutter writes var(--space-margin), never a literal, so it follows.",
       "The bar is PageHeader's job. `.m-header` is a sibling of `.m-page__body`, not a child of the column. The page title is not repeated in the body.",
@@ -2026,7 +2026,7 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
       "`--fit` divides whatever height is left into equal rows, so the month ends where the window does. You scroll for more information, never to see the rest of what is already on screen.",
       "⚠ `--open` IS A WEEK, NOT A DAY. A cell cannot be taller than its row, so opening one opens the row — and every day on that row then shows everything, rather than sitting beside empty space with events still hidden. `__grid--open` stops that grid dividing its space equally; the caller pins every cell in it to a height in pixels, so the opened week is the only one that moves and the growing is something you can watch.",
       "⚠ A ROW HEIGHT BELONGS TO THE MONTH IT WAS MEASURED IN. Where several months are laid out at once, they do not all span the same number of weeks — six weeks divide the same box into six rows, five into five. Measure the wrong one and every row comes out proportionally wrong, which reads as the whole month jumping rather than one row growing. `__grid--open` is per-grid for the same reason.",
-      "⚠ THE PAGE MAY SCROLL WHILE ONE IS OPEN, AND THE SCROLLBAR IS PART OF THE LAYOUT. It takes width off everything, so anything positioned in pixels — a rail translated by a measured offset, say — has to be measured again once it appears. Reserve its room from the first frame, or it turns up partway through the row growing and the width changes under whatever is moving.",
+      "⚠ THE MONTH SCROLLS INSIDE ITSELF WHILE ONE IS OPEN, AND ITS SCROLLBAR IS ALWAYS THERE. A scrollbar takes width off everything, so one turning up partway through a row growing moves anything positioned in pixels, like a rail translated by a measured offset. `--fit` says `overflow-y: scroll`, never `auto`.",
       "`__more` is at the TOP of the cell, in the head. It is the way in and the way out, and a way in at the top with a way out at the bottom is two places to look for one thing.",
     ],
     examples: [
@@ -2044,9 +2044,8 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
   border-bottom: 1px solid var(--outline-variant);
 }
 .m-cal__day {
-  padding: 9px var(--space-sm); text-align: right;
-  font-family: var(--font-sans); font-size: 10.5px; font-weight: 600;
-  letter-spacing: .12em; text-transform: uppercase; color: var(--on-surface-variant);
+  padding: 7px 11px; text-align: left;
+  font-family: var(--font-sans); font-size: 12px; font-weight: 600; color: var(--on-surface-variant);
 }
 .m-cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .m-cal__cell {
@@ -2115,18 +2114,31 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
    The rows divide the height left after everything above them, so the
    last week ends where the window does. What a cell can hold follows
    the row rather than being fixed. */
-.m-cal--fit { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.m-cal--fit {
+  display: flex; flex-direction: column; flex: 1 1 0; min-height: 0;
+  overflow-x: hidden; overflow-y: scroll; border: 0; border-radius: 0;
+}
+/* Sunday gets a little more room: it is the day with the most on it. */
+.m-cal--fit .m-cal__days,
+.m-cal--fit .m-cal__grid { grid-template-columns: minmax(0, 1.35fr) repeat(6, minmax(0, 1fr)); }
+.m-cal--fit .m-cal__days { flex: none; position: sticky; top: 0; z-index: 2; }
 .m-cal--fit .m-cal__grid { flex: 1 1 auto; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
 .m-cal--fit .m-cal__cell { min-height: 0; overflow: hidden; gap: 4px; padding: 5px 0 7px; }
 .m-cal--fit .m-cal__head { min-height: 21px; }
 /* Fitted, a name past two lines is cut. It is whole on the chip's
    title, on the list row, and in the cell once it is opened. */
-.m-cal--fit .m-chip { padding: 4px 8px; }
 .m-cal--fit .m-chip__label {
-  font-size: 11.5px; line-height: 1.25;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.m-cal--fit .m-chip--sunday .m-chip__label { font-size: 13px; }
+/* A short window has no line to spare for the date, so it shares the
+   first one. The name gives way to it, never the warning underneath. */
+@media (max-height: 860px) {
+  .m-cal--fit .m-cal__cell { padding: 6px 0 4px; }
+  .m-cal--fit .m-cal__head { position: absolute; top: 4px; right: 0; z-index: 1; }
+  .m-cal--fit .m-chip__label { -webkit-line-clamp: 1; }
+  .m-cal--fit .m-chip:first-of-type .m-chip__label { margin-right: 24px; }
+  .m-cal--fit .m-cal__cell--holding .m-chip:first-of-type .m-chip__label { margin-right: 78px; }
+}
 
 /* ── A week opened out ────────────────────────────────────────
    A cell cannot be taller than its row, so what grows is the ROW —
@@ -2182,25 +2194,23 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
     cls: "m-chip",
     group: "Display",
     summary:
-      "One event, in a day cell or anywhere else that lists them. One shape, six families, and only the two that ask something of somebody carry a fill.",
-    variants: { family: ["other", "sunday", "mine", "unfilled", "declined", "off"] },
+      "One event, in a day cell: its name, when and where, then a line for anything it asks of somebody. One shape, six families, none of them filled.",
+    variants: { family: ["other", "sunday", "mine", "unfilled", "declined", "off"], line: ["you", "fill", "sort"] },
     notes: [
-      "⚠ THE RULE THE WHOLE CALENDAR RESTS ON. A chosen event colour only ever draws the BAR down the side; a tint only ever fills the BACKGROUND. So a filled chip always means the app is saying something, and a bar always means somebody picked a shade. Set the bar with an inline `border-left-color` from data — it is the one value that cannot be a class.",
-      "Loudness, and it is deliberate: off · declined · unfilled · mine · sunday · other. Only `--declined` (error) and `--unfilled` (warning) fill. `mine` is a semibold name and the navy dot; `other` is a bar and a name.",
+      "⚠ THE RULE THE WHOLE CALENDAR RESTS ON. A chosen event colour only ever draws the BAR down the side. What the app has to say is said in WORDS, on a line of its own. Set the bar with an inline `border-left-color` from data — it is the one value that cannot be a class.",
+      "The lines, loudest last: `__line` is when and where, `__line--you` is the Role you hold, `__line--fill` is places short (amber), `__line--sort` is somebody said no (red). Amber and red are an editor's job, so a member is never drawn one.",
       "⚠ RED IS SPOKEN FOR. `--declined` means somebody said no. Nothing decorative is ever red, and no event colour includes one.",
-      "The `__you` dot reads off whether the person is serving, NOT off the family — so an amber chip you are on still says so.",
       "A name WRAPS rather than truncating, and breaks at a space and nowhere else: `overflow-wrap: break-word` put \"Servic / e\" in a 90px cell, which is worse than either.",
-      "A chip carrying a leading glyph drops its trailing one. Two glyphs and a name in a 110px chip is one too many.",
       "⚠ THE FAMILIES ARE BUILT, NOT TYPED — `'m-chip--' + chipKind(ev)`. So the class checker reports most of them as unused and always will. They are not dead; deleting one silently drops a whole state off the Calendar.",
     ],
     examples: [
-      '<button class="m-chip m-chip--other" style="border-left-color: var(--event-steel)"><span class="m-chip__label">Midweek Gathering</span></button>',
-      '<button class="m-chip m-chip--unfilled" style="border-left-color: var(--event-ocean)"><span class="m-chip__you"></span><span class="material-symbols-outlined m-chip__icon">warning</span><span class="m-chip__label">Sunday Service</span></button>',
+      '<button class="m-chip m-chip--other" style="border-left-color: var(--event-steel)"><span class="m-chip__label">Midweek Gathering</span><span class="m-chip__line">7:00 pm · Library</span></button>',
+      '<button class="m-chip m-chip--unfilled" style="border-left-color: var(--event-ocean)"><span class="m-chip__label">Sunday Service</span><span class="m-chip__line">10:00 am · Main hall</span><span class="m-chip__line m-chip__line--you">You: Coffee</span><span class="m-chip__line m-chip__line--fill">2 places to fill</span></button>',
     ],
     css: `
 .m-chip {
-  display: flex; align-items: flex-start; gap: 5px;
-  width: 100%; min-width: 0; padding: 5px 8px; text-align: left;
+  display: block;
+  width: 100%; min-width: 0; padding: 1px 6px 1px 8px; text-align: left;
   background: transparent; border: 0;
   border-left: 3px solid var(--outline-variant); border-radius: var(--radius-sm);
   cursor: pointer; font-family: var(--font-sans);
@@ -2209,33 +2219,26 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
 .m-chip:hover { background: var(--surface-container); }
 .m-chip:focus-visible { outline: 2px solid var(--tertiary); outline-offset: -1px; }
 .m-chip__label {
-  min-width: 0; font-size: 12px; font-weight: 500; line-height: 1.3;
+  display: block; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.3;
   color: var(--on-surface);
   overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: pretty;
 }
-.m-chip__icon { flex: 0 0 auto; font-size: 14px; margin-top: 1px; }
-.m-chip__trail { flex: 0 0 auto; margin-left: auto; font-size: 13px; color: var(--outline); }
-.m-chip--declined .m-chip__trail, .m-chip--unfilled .m-chip__trail { display: none; }
-.m-chip__you {
-  width: 5px; height: 5px; flex: 0 0 auto; margin-top: 5px;
-  border-radius: var(--radius-full); background: var(--primary);
+.m-chip__line {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; line-height: 1.4; color: var(--on-surface-variant);
 }
+.m-chip__line--you { color: var(--primary); font-weight: 600; }
+.m-chip__line--fill { color: var(--on-warning-container); font-weight: 600; }
+.m-chip__line--sort { color: var(--error); font-weight: 600; }
 
 /* In a day cell the chip is full-bleed: the column edge does the
    aligning, so it needs no corner of its own. */
 .m-cal__events .m-chip { border-radius: 0; }
 
-.m-chip--mine .m-chip__label { font-weight: 600; }
-.m-chip--sunday .m-chip__label { font-family: var(--font-serif); font-size: 13.5px; font-weight: 600; line-height: 1.25; }
-.m-chip--declined { background: var(--error-container); }
-.m-chip--declined .m-chip__label, .m-chip--declined .m-chip__icon { color: var(--on-error-container); }
-.m-chip--declined:hover { background: color-mix(in srgb, var(--error-container) 80%, var(--error)); }
-.m-chip--unfilled { background: var(--warning-container); }
-.m-chip--unfilled .m-chip__label, .m-chip--unfilled .m-chip__icon { color: var(--on-warning-container); }
-.m-chip--unfilled:hover { background: color-mix(in srgb, var(--warning-container) 80%, var(--warning)); }
+.m-chip--sunday .m-chip__label { font-family: var(--font-serif); font-size: 16px; font-weight: 500; line-height: 1.2; }
 
-/* Called off, or moved away. It never carries the dot or a glyph —
-   there is nothing to do about it. */
+/* Called off, or moved away. It never carries a line asking
+   for anything — there is nothing to do about it. */
 .m-chip--off { border-left-style: dashed; opacity: .55; }
 .m-chip--off .m-chip__label { text-decoration: line-through; }
 
@@ -2372,6 +2375,81 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
     flex: 1 1 auto;
     overflow: auto;
   }
+}
+`,
+  },
+
+  {
+    name: "Panes",
+    cls: "m-panes",
+    group: "Layout",
+    summary:
+      "The whole window, ruled into sections that each scroll on their own. For a screen somebody works in, where cards floating on a page would leave most of it empty.",
+    variants: { pane: ["default", "low", "tint"], bar: ["default", "plain"] },
+    notes: [
+      "Put `m-page--panes` on the body, `m-panes` on the row, and set `grid-template-columns` on the page. From 1000px the page fits the window and only `m-pane__scroll` moves. Narrower, or in the phone shell, the panes stack and the page scrolls as usual.",
+      "A section is told apart by its ground, its heading band and the 2px rule beside it. Never a shadow and never a rounded corner: it is part of the window, not an object on it.",
+      "`m-pane__scroll` carries the app's own scrollbar: slim, warm, no arrows. ⚠ Do not add `scrollbar-width` beside it. Where a browser knows both, the standard property wins and the stock bar comes back.",
+      "`m-pane__stack` is two sections sharing one column, each with half the height.",
+    ],
+    examples: [
+      '<div class="m-panes" style="grid-template-columns: 1fr 1fr"><section class="m-pane"><div class="m-pane__bar"><h2 class="m-pane__title">Scheduled <span class="m-pane__count">4</span></h2></div><div class="m-pane__scroll">…</div></section><section class="m-pane m-pane--tint"><div class="m-pane__bar"><h2 class="m-pane__title">Away</h2></div><div class="m-pane__scroll">…</div></section></div>',
+    ],
+    css: `
+.m-pane { min-width: 0; background: var(--surface-container-lowest); }
+.m-pane--low { background: var(--surface-container-low); }
+.m-pane--tint { background: var(--surface-container); }
+.m-pane__bar {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 56px; padding: 8px 20px;
+  background: var(--surface-container-highest);
+  border-bottom: 1px solid var(--outline);
+}
+.m-pane__bar--plain { background: transparent; border-bottom-color: var(--outline-variant); }
+.m-pane__title {
+  margin: 0; display: flex; align-items: center; gap: 8px; min-width: 0;
+  font-family: var(--font-sans); font-size: 15px; font-weight: 600; color: var(--on-surface);
+}
+.m-pane__count {
+  min-width: 20px; padding: 2px 6px; border-radius: 10px; text-align: center;
+  background: var(--surface-container-lowest); color: var(--on-surface-variant);
+  font-size: 12px; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums;
+}
+.m-pane__count--warn { background: var(--warning); color: var(--on-surface); }
+.m-pane__link {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 0;
+  border: 0; background: none; cursor: pointer; white-space: nowrap;
+  font-family: var(--font-sans); font-size: 13px; font-weight: 600; color: var(--secondary);
+}
+.m-pane__link:hover { text-decoration: underline; }
+.m-pane__link:disabled { opacity: .5; cursor: not-allowed; }
+.m-pane__link:focus-visible { outline: 2px solid var(--tertiary); outline-offset: 2px; border-radius: 2px; }
+.m-pane__link .material-symbols-outlined { font-size: 18px; }
+
+.m-pane__scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+.m-pane__scroll::-webkit-scrollbar-track { background: transparent; }
+.m-pane__scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--outline) 55%, transparent);
+  border: 3px solid transparent; background-clip: padding-box; border-radius: 5px;
+}
+.m-pane__scroll::-webkit-scrollbar-thumb:hover { background-color: var(--outline); }
+@supports not selector(::-webkit-scrollbar) {
+  .m-pane__scroll { scrollbar-width: thin; scrollbar-color: var(--outline) transparent; }
+}
+
+@media (min-width: 1000px) {
+  html:not(.shell-mobile) .m-page--panes { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  html:not(.shell-mobile) .m-page--panes .m-page__body {
+    flex: 1 1 auto; min-height: 0; max-width: none; padding: 0; gap: 0;
+  }
+  html:not(.shell-mobile) .m-panes { flex: 1 1 auto; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
+  html:not(.shell-mobile) .m-pane { min-height: 0; display: flex; flex-direction: column; }
+  html:not(.shell-mobile) .m-panes > * + * { border-left: 2px solid var(--outline); }
+  html:not(.shell-mobile) .m-pane__bar { flex: none; }
+  html:not(.shell-mobile) .m-pane__scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  html:not(.shell-mobile) .m-pane__stack { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  html:not(.shell-mobile) .m-pane__stack > .m-pane { flex: 1 1 0; }
+  html:not(.shell-mobile) .m-pane__stack > .m-pane + .m-pane { border-top: 2px solid var(--outline); }
 }
 `,
   },

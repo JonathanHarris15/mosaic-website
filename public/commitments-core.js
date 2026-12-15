@@ -141,7 +141,7 @@
     // yours until somebody takes it) and Swaps. A link may name one
     // (`#swaps`); otherwise the page opens where something wants you, places
     // before swaps, because the places are what the page is about.
-    const TABS = Object.freeze(['pending', 'scheduled', 'swaps']);
+    const TABS = Object.freeze(['pending', 'scheduled', 'swaps', 'away']);
 
     /** The tab a link names (`#swaps`), or null. @param {?string=} hash @return {any} */
     function tabNamed(hash) {
@@ -151,7 +151,7 @@
 
     /**
      * @param {{ hash?: string, unanswered?: number, swapsWaiting?: number }} spec
-     * @return {'pending'|'scheduled'|'swaps'}
+     * @return {'pending'|'scheduled'|'swaps'|'away'}
      */
     function openingTab(spec) {
         const s = spec || {};

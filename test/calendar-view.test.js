@@ -965,3 +965,12 @@ test('a Role\'s name is read from its definition, whatever slug it was saved und
     assert.strictEqual(View.roleNameOf('coffee', renamed), 'Setup & Teardown');
     assert.strictEqual(View.roleNameOf('preacher', []), 'Preacher');
 });
+
+test('a week is named by how far off it is, then by its dates', () => {
+    const on = (/** @type {string} */ week) => View.weekLabel(week, '2026-12-15');
+    assert.strictEqual(on('2026-12-13'), 'This week');
+    assert.strictEqual(on('2026-12-20'), 'Next week');
+    assert.strictEqual(on('2026-12-06'), 'Last week');
+    assert.strictEqual(on('2027-01-10'), '10–16 January');
+    assert.strictEqual(on('2026-12-27'), '27 December – 2 January');
+});

@@ -207,7 +207,7 @@ test('each Commitment is its own card', () => {
     const from = page.indexOf('x-for="row in settled"');
     const block = page.slice(from, page.indexOf('Swaps (MS-190', from));
 
-    assert.match(block, /rounded-lg overflow-hidden/,
+    assert.match(block, /class="cm-card cm-line"/,
         'the settled rows are no longer cards');
     assert.doesNotMatch(block, /border-b border-outline-variant last:border-b-0/,
         'a shared bottom rule means they are one block again');

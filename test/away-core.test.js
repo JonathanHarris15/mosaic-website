@@ -488,3 +488,9 @@ test('extending somebody else’s stretch re-attributes it to whoever extended i
     assert.strictEqual(list.length, 1);
     assert.strictEqual(list[0].authorPersonId, 'p_ann');
 });
+
+test('a stretch is said in one breath', () => {
+    assert.equal(Core.stretchLabel('2026-08-14', '2026-08-14'), '14 August');
+    assert.equal(Core.stretchLabel('2026-08-10', '2026-08-14'), '10–14 August');
+    assert.equal(Core.stretchLabel('2026-12-28', '2027-01-03'), '28 December – 3 January');
+});

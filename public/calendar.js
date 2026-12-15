@@ -219,6 +219,14 @@
             // what a rail with room for two panels should spend the third on.
             filtersOpen: false,
 
+            // The editor's warning box, opened out into its list.
+            sortingOpen: false,
+            sortingAt: { x: 0, y: 0 },
+
+            // The List starts at this week. Whether the weeks before it are
+            // unfolded.
+            showEarlier: false,
+
             // ── Loading ──────────────────────────────────────────────────────
 
             async init() {
@@ -347,12 +355,16 @@
                     this.occurrences = rows.map(o => Object.assign({}, o, {
                         isPast: o.date < this.today,
                         isSunday: o.seriesId === Core.SUNDAY_SERVICE_ID,
+                        service: o.seriesId === Core.SUNDAY_SERVICE_ID ? (serviceOn[o.date] || null) : null,
                         mine: this.myRoleOn(o, o.seriesId === Core.SUNDAY_SERVICE_ID ? serviceOn[o.date] : null),
                         // Two flags, not one (MS-207). `needsAttention` still
                         // means "a place here is declined"; the split says
                         // whether that is the editor's to fill today or is
                         // already in front of the church.
-                        needsAttention: Core.needsEditor(o),
+                        //
+                        // ⚠ EDITORS ONLY. It is a job, and a member cannot do
+                        // it, the same as the places still to fill.
+                        needsAttention: this.isEditor && Core.needsEditor(o),
                         outForCover: Core.outForCover(o),
                     }));
 
@@ -738,7 +750,134 @@
             // to get that wrong.
             get myMonthHeading() { return 'You in ' + this.monthLabel; },
 
-            get needsSorting() { return View.needsSorting(this.monthRows, this.people, this.roleDefinitions); },
+            // The desktop panel, where the month and its year are in the
+            // toolbar on the same line.
+            get myMonthShort() { return 'You in ' + this.monthLabel.split(' ')[0]; },
+
+            // ── Needs sorting ────────────────────────────────────────────────
+            //
+            // A warning box in the toolbar for editors and above, gone when
+            // there is nothing to sort, and opening onto the whole list.
+            //
+            // ⚠ EVERY MONTH IN HAND, AND NOT THROUGH THE "SHOW" FILTERS. A
+            // problem in January is worth knowing about while looking at
+            // December, and unticking a series must not make one disappear.
+            get needsSorting() {
+                if (!this.isEditor) return [];
+                return View.needsSorting(this.occurrences, this.people, this.roleDefinitions);
+            },
+
+            get sortingLabel() {
+                const n = this.needsSorting.length;
+                return n + (n === 1 ? ' needs sorting' : ' need sorting');
+            },
+
+            // Two different questions, so two headings: somebody to find, and
+            // something to answer about a day already gone.
+            get sortingGroups() {
+                return [
+                    { kind: 'place', heading: 'Places that need someone', act: 'Find someone' },
+                    { kind: 'served', heading: 'Did they serve?', act: 'Answer' },
+                ].map(g => Object.assign({}, g, {
+                    rows: this.needsSorting.filter((/** @type {any} */ r) => r.kind === g.kind),
+                })).filter(g => g.rows.length);
+            },
+
+            // Hung off the button on a desktop, along the bottom on a phone.
+            get sortingStyle() {
+                return this.phone ? '' : 'left:' + this.sortingAt.x + 'px; top:' + this.sortingAt.y + 'px';
+            },
+
+            /** @param {any} event */
+            toggleSorting(event) {
+                if (this.sortingOpen) return this.closeSorting();
+                const opener = event && event.currentTarget;
+                if (opener && opener.getBoundingClientRect) {
+                    const box = opener.getBoundingClientRect();
+                    this.sortingAt = { x: box.left, y: box.bottom + 8 };
+                }
+                this.sortingOpen = true;
+                const alpine = /** @type {any} */ (this);
+                if (typeof alpine.$nextTick !== 'function') return;
+                alpine.$nextTick(() => {
+                    if (alpine.$refs.sortingClose) alpine.$refs.sortingClose.focus();
+                });
+            },
+
+            closeSorting() { this.sortingOpen = false; },
+
+            // Whether this date is one of the "Did they serve?" ones.
+            /** @param {any} occurrence */
+            asksIfServed(occurrence) {
+                return this.needsSorting.some((/** @type {any} */ r) =>
+                    r.kind === 'served' && r.occurrenceId === occurrence.id);
+            },
+
+            /** @param {any} row */
+            openSortingRow(row) { this.open(this.occurrences.find((/** @type {any} */ o) => o.id === row.occurrenceId)); },
+
+            // ── What an event says about itself ──────────────────────────────
+
+            // Who is preaching, for a Sunday whose service record is in hand.
+            /** @param {any} occurrence @return {string} */
+            preacherOf(occurrence) {
+                const service = occurrence && occurrence.service;
+                if (!service) return '';
+                const person = service.preacherId
+                    && this.people.find((/** @type {any} */ p) => p.id === service.preacherId);
+                if (person && person.name) return person.name;
+                // A visiting speaker is typed in by hand and has no id.
+                const typed = service.preacher;
+                return (typeof typed === 'string' ? typed : (typed && typed.name)) || '';
+            },
+
+            // "10:00 am · Peter Vance", or the place when it is not a Sunday.
+            // Day two onwards of a longer Event is named and nothing more.
+            /** @param {any} occurrence @return {string} */
+            chipWhen(occurrence) {
+                if (!occurrence || occurrence.spanContinues) return '';
+                if (Core.notHappening(occurrence)) return Core.movedNote(occurrence);
+                return [View.formatTime(occurrence.time),
+                    this.preacherOf(occurrence) || occurrence.location].filter(Boolean).join(' · ');
+            },
+
+            /** @param {any} occurrence @return {string} */
+            listWhere(occurrence) {
+                if (!occurrence || Core.notHappening(occurrence)) return '';
+                return [occurrence.location, this.preacherOf(occurrence)].filter(Boolean).join(' · ');
+            },
+
+            // ── The List ─────────────────────────────────────────────────────
+            //
+            // It starts at this week, so nobody scrolls past a fortnight of
+            // things that are over to reach Sunday. A month that is not this
+            // one has no such place to start and is shown whole.
+            get thisWeekStart() {
+                const d = window.DateUtils.parseDateStr(this.today);
+                d.setDate(d.getDate() - d.getDay());
+                return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+                    '-' + String(d.getDate()).padStart(2, '0');
+            },
+
+            // ⚠ BY ITS LAST DAY. A half-term that began last week is still on.
+            get earlierRows() {
+                if (this.month !== monthOf(this.today)) return [];
+                return this.monthRows.filter((/** @type {any} */ o) => (Core.endDateOf(o) || o.date) < this.thisWeekStart);
+            },
+
+            get listGroups() {
+                /** @type {any[]} */
+                const earlier = this.showEarlier ? [] : this.earlierRows;
+                return View.weekGroups(this.monthRows.filter(o => earlier.indexOf(o) === -1), this.today)
+                    .map((/** @type {any} */ g) => Object.assign({}, g, {
+                        label: View.weekLabel(g.weekStart, this.today),
+                    }));
+            },
+
+            get earlierLabel() {
+                return (this.showEarlier ? 'Hide ' : 'Show ') + this.earlierRows.length +
+                    ' earlier in ' + this.monthLabel.split(' ')[0];
+            },
 
             // ── Places still to fill ─────────────────────────────────────────
             //
@@ -1024,6 +1163,14 @@
                 afterPaint(() => { this.measureCell(); this.measureCells(); });
             },
 
+            // The window changed size. The rail is a pixel count off the old
+            // width, so it is put back as well as the rows being measured.
+            refit() {
+                this.closeSorting();
+                this.recentreRail();
+                this.remeasure();
+            },
+
             // A filter left on must never be invisible. The panel it used to
             // live in was always on screen; a disclosure is not, so the count
             // rides on the button that opens it.
@@ -1031,13 +1178,17 @@
                 return this.hiddenSeries.length + (this.onlyMine ? 1 : 0);
             },
 
-            // The navy dot that says you are serving. It reads off `mine`, so an
-            // amber chip does not swallow it — but it stays off the chips that
-            // are shouting or struck through, where it was never drawn.
+            // "You: Coffee", on every chip you are on that is taking place.
             showsYou(occurrence) {
-                if (!occurrence || !occurrence.mine) return false;
-                const kind = this.chipKind(occurrence);
-                return kind === 'mine' || kind === 'unfilled';
+                return !!(occurrence && occurrence.mine) && this.chipKind(occurrence) !== 'off';
+            },
+
+            // Somebody said no and the church has been asked. The system working,
+            // so it is quiet, and it gives way to anything an editor must do.
+            /** @param {any} occurrence */
+            showsCover(occurrence) {
+                return this.isEditor && !!(occurrence && occurrence.outForCover)
+                    && ['declined', 'unfilled', 'off'].indexOf(this.chipKind(occurrence)) === -1;
             },
 
             // ── The phone ────────────────────────────────────────────────────
@@ -1308,7 +1459,7 @@
             // usually did. Every row now belongs to the month in the heading.
             weekdayShort(dateStr) {
                 return window.DateUtils.parseDateStr(dateStr)
-                    .toLocaleDateString('en-GB', { weekday: 'short' }).toUpperCase();
+                    .toLocaleDateString('en-GB', { weekday: 'short' });
             },
             personName(personId) {
                 const p = this.people.find(x => x.id === personId);
