@@ -11,48 +11,23 @@
 - **Columns:** To Plan → To Do → In Progress → In Review → Done
 
 Plan a ticket with `/plan-ticket <KEY>`. Build one with `/implement <KEY>`.
+
+- New idea, however rough: file it in **To Plan**.
+- **The board carries tickets only.** Epics sit in their own database and group tickets.
+  Sub-tasks are a checklist inside the ticket, never their own card.
+- **A ticket may not sit right of `To Plan` without a PRD.** Notion will not stop a bad move,
+  so the agent moving the ticket must check.
+- There is no `On Deck` or `On Hold` column. A ticket that needs a decision stays in `To Do`,
+  with the decision named in the sub-task that carries it.
+
+How to do each action: `docs/agents/issue-tracker.md`.
 <!-- /tracker-config -->
 
-<!-- jira-config -->
-## Jira
+## Old Jira board (history only)
 
-> Superseded for new work: tickets moved to Notion (block above). Old `MS-` keys and the Jira board stay for history.
-
-This project's work is tracked in Jira, and the board is the spine of it. Read this
-before any planning or ticket work.
-
-- **Site:** `methodllc.atlassian.net`
-- **Cloud ID:** `68876fc2-c674-4750-9610-e4c9bb834d8d`
-- **Project:** `MS` — Mosaic Services
-- **Epic type:** `Epic` · **Ticket types:** `Feature`, `Task`, `Bug` · **Sub-task type:** `Subtask`
-- **Board:** To Plan → To Do → On Deck → In Progress → In Review → Done
-
-**The board carries level-0 tickets only.** Epics group them (never on the board);
-sub-tasks live inside a card (never their own card).
-
-**A ticket may not sit right of `To Plan` without a PRD on it.** `To Do` and `On Deck`
-are a promise the thinking is finished.
-
-**`On Deck` is the front of the queue, not a parking space.** It holds the one or two
-tickets coming off `To Do` next — what gets built after the thing in `In Progress`. It
-is further along than `To Do`, not to one side of it. So the columns read straight
-through: everything specced waits in `To Do`, the next one or two move to `On Deck`, and
-one at a time they go `In Progress`.
-
-⚠ The shared `BOARD.md` in the skills config (`.cursor/skills/plan-ticket/BOARD.md`)
-defines `On Deck` the other way — "ready, but the next step in it needs you."
-**This project does not use it that way**, and where the two disagree, this file
-wins. A ticket here is never parked in `On Deck` because it needs a decision; a
-ticket needing a decision stays in `To Do` with the decision named in the sub-task
-that carries it.
-
-- New idea, however rough → file it in **To Plan**.
-- Plan it → `/plan-ticket <KEY>`, or `/plan-ticket ALL` for the whole To Plan column.
-- Build it → `/implement <KEY>`.
-- Board looking wrong → fix it by hand. Nothing sweeps the board; the integrity
-  rule is upheld at the two doors (`/plan-ticket` won't land a ticket right of
-  `To Plan` without a PRD, `/implement` won't build one that has no PRD).
-<!-- /jira-config -->
+Tickets lived in Jira project `MS` on `methodllc.atlassian.net` until December 2026. Look up an old
+`MS-` key there when a commit, doc or test names one. File, plan and move nothing there. A Notion
+ticket that came from Jira links its old issue in its `Jira` property.
 
 ## Agent skills
 
@@ -60,7 +35,7 @@ Matt Pocock engineering + productivity skills plus Mosaic overlays. See `.cursor
 
 ### Issue tracker
 
-Jira project **MS** on `methodllc.atlassian.net` (Atlassian MCP). See `docs/agents/issue-tracker.md`.
+Notion, teamspace **MOS - Mosaic Services**. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

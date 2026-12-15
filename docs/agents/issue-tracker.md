@@ -1,69 +1,82 @@
-# Issue tracker: Jira (Mosaic Services)
+# Issue tracker: Notion (Mosaic Services)
 
-Work for this repo is tracked in **Jira**, not GitHub Issues. GitHub is for code, PRs, and CI only.
+Work for this repo is tracked in **Notion**, in the teamspace `MOS - Mosaic Services`. GitHub is for code, PRs and CI only. The old Jira project `MS` is history: read an old key there, but file and move nothing.
 
 ## Connection
 
-- **Site:** `methodllc.atlassian.net`
-- **Cloud ID:** `68876fc2-c674-4750-9610-e4c9bb834d8d` (also accepted as `cloudId` in Atlassian MCP)
-- **Project key:** `MS` (Mosaic Services)
-- **Tools:** Atlassian MCP on Cursor Cloud Agents — discover with `GetDynamicTools` / call with `CallDynamicTool`, namespace `Atlassian`. Do **not** use Claude `ToolSearch` or `~/.claude`.
+The addresses (home page, and the Tickets, Epics and Docs data sources) are in the `tracker-config` block in [CLAUDE.md](../../CLAUDE.md). They are kept only there.
 
-Authoritative mechanics: [.cursor/skills/plan-ticket/JIRA.md](../../.cursor/skills/plan-ticket/JIRA.md).
+Use the Notion connector. If it is not connected, stop and say so. Never fall back to Jira or GitHub Issues.
 
-## Issue types and hierarchy
+Claude Code's global `tracker` skill covers the same ground in more depth. This file is for agents that do not have it.
 
-| Level | Jira type | On board? |
-| --- | --- | --- |
-| Epic | `Epic` | No — groups level-0 tickets |
-| Ticket | `Feature`, `Task`, `Bug` | Yes — level-0 cards only |
-| Step | `Subtask` (often renamed "Task" in UI) | No — lives inside parent card |
+## Levels
 
-Sub-tasks are created by **`to-issues`** (Mosaic) or **`to-tickets`** (upstream graph, blocking links). **`implement`** builds one level-0 ticket and its sub-tasks on **one branch**.
+| Level | Where it lives | Key | On the board? |
+| --- | --- | --- | --- |
+| Epic | A row in Epics | `MOS-E-10` | No, it groups tickets |
+| Ticket | A row in Tickets | `MOS-23` | Yes |
+| Sub-task | A checklist line in the ticket's body | `MOS-23(2)` | No |
 
-## Board columns (status names)
+One ticket is one branch. Its sub-tasks are commits on that branch.
 
-Discover real names with `getJiraProjectIssueTypesMetadata` and transitions with `getTransitionsForJiraIssue`. Intended spine (see `CLAUDE.md`):
+## Columns
 
-`To Plan` → `To Do` → `On Deck` → `In Progress` → `In Review` → `Done` (and `On Hold`)
+The `Status` property: `To Plan` → `To Do` → `In Progress` → `In Review` → `Done`.
 
-**Rules:**
+- No ticket right of `To Plan` without a PRD. Notion does not enforce this, so check before you move one.
+- There is no `On Deck` or `On Hold`.
+- **Agents never move tickets to `Done`.** Stop at `In Review`. Jonathan moves it.
 
-- No ticket right of `To Plan` without a PRD (`## Problem Statement` + `## Acceptance Criteria` on the description).
-- **`On Deck`** here is the **front of the queue** (next after current work), not a parking column — `CLAUDE.md` overrides generic `BOARD.md`.
-- **Agents never move tickets to `Done`.** Stop at **`In Review`** after PR is ready/merged.
+## Ticket properties
 
-## Creating and editing
+| Property | Use |
+| --- | --- |
+| `Name` | The title |
+| `Type` | `Feature`, `Bug`, `Chore` or `Research` |
+| `Priority` | `High`, `Medium` or `Low` |
+| `Epic`, `Blocked by` | Links to other rows, set as page URLs |
+| `PRD` | Link to the ticket's spec page in Docs |
+| `PR` | The pull request's URL |
+| `Jira` | The old Jira issue, on tickets that came from there |
+| `ID` | The key, set by Notion |
 
-- **Create:** `createJiraIssue` with `contentFormat: "markdown"` for descriptions.
-- **Edit:** Read before write — `editJiraIssue` replaces fields you send.
-- **Dependencies:** `createIssueLink` type `Blocks` — inward = blocker, outward = blocked (see JIRA.md).
-- **Search:** `searchJiraIssuesUsingJql`.
+Labels have no property. They are a `Labels:` line at the top of the body: see [triage-labels.md](./triage-labels.md).
+
+## Reading
+
+- **One ticket:** find the row in Tickets whose `ID` is the number in the key. Fetch its page for the body, its comments, and the page its `PRD` property links to.
+- **A column:** read the Tickets database's default view and keep the rows with that `Status`. Prefer views to SQL queries, which share a small allowance across the workspace.
+- Take `MOS-123` from PR titles, commit messages and branch names.
 
 ## When a skill says "publish to the issue tracker"
 
-Write the spec/PRD onto a Jira issue (usually an `MS-*` key):
+1. Create a row in Tickets with `Name`, `Type` and `Status` set to `To Plan`. Fetch it to get its key.
+2. Write the PRD as its own page in Docs: `Name` is `MOS-23 PRD (Short title)`, `Kind` is `Spec`, `From` is `Claude`, `Date` is today.
+3. Set the ticket's `PRD` property to that page. Keep the ticket body to a one or two sentence summary, the `Labels:` line and the sub-tasks. A trivial ticket's two-line PRD can stay in the body.
 
-1. Fetch current description with `getJiraIssue`.
-2. Merge or replace per skill (PRD on ticket for `to-prd`; spec template for `to-spec`).
-3. Apply labels / transition per skill and [triage-labels.md](./triage-labels.md).
+Read a page before you change it, and keep what you did not write.
 
-For **new** tracer-bullet tickets from `to-tickets`, create level-0 issues in dependency order and link blockers.
+Sub-tasks look like this. Never renumber them. Tick one by changing `[ ]` to `[x]`.
 
-## When a skill says "fetch the relevant ticket"
+```md
+## Sub-tasks
 
-`getJiraIssue` with fields: `summary, description, status, labels, parent, issuelinks, comment, assignee, subtasks`.
+- [ ] **1. Add the token store** · afk
+	- Done when: a stored token survives a restart.
+- [ ] **2. Pick how the error reads** · hitl · blocked by 1
+```
 
-Parse `MS-123` from PR titles, commit messages, and branch names.
+## Where docs go
+
+The glossary and decisions stay in this repo (`CONTEXT.md`, `docs/adr/`): see [domain.md](./domain.md). Ticket and epic PRDs go in Notion Docs.
 
 ## Pull requests
 
-**PRs as a triage surface: no.** External PR triage (`/triage` PR flow) is disabled. PRs are opened by agents implementing `MS-*` work; linkage is via Development panel + issue key in title.
+Use the key everywhere: branch `MOS-23-finance-door`, commit and PR title `MOS-23: finance door`. Then set the ticket's `PR` property and move the ticket to `In Review` yourself. Nothing moves on its own.
+
+**PRs as a triage surface: no.** External PR triage (`/triage` PR flow) is disabled.
 
 ## Wayfinder
 
-`/wayfinder` on Mosaic uses Jira as the map (epic or parent issue as map, children as tickets). Prefer epic + linked issues or sub-tasks per [wayfinder SKILL](../../.cursor/skills/wayfinder/SKILL.md); adapt GitHub examples in upstream docs to Jira parent/links.
-
-## Setup
-
-This file was produced by adopting `setup-matt-pocock-skills` for Jira. Re-run that skill only to change tracker or restart config.
+`/wayfinder` uses an epic as the map and its tickets as the children, with `Blocked by` for order.
