@@ -1,5 +1,5 @@
 ---
-description: Matt Pocock skills workflow, Jira MS tracker, and team-lead grilling conventions for Mosaic agents
+description: Matt Pocock skills workflow, Notion MOS tracker, and team-lead grilling conventions for Mosaic agents
 alwaysApply: true
 ---
 
@@ -17,8 +17,8 @@ UI: [ui-prototype-first](./ui-prototype-first.mdc). Deploy: never `firebase depl
 
 During grilling / spec / planning, **answer routine product/design questions yourself** (docs, ADRs, PRD, `CONTEXT.md`); log decisions on the ticket/spec. **Escalate** only billing, app-store publish, prod data migration/destruction, or strategy forks → `## Open decisions` on PR/spec.
 
-## Jira
+## Tracker
 
-Project `MS`, Atlassian MCP. Agents **never** transition tickets to **Done**; stop at **In Review**. Merge PRs on **green CI** after the pull request comment `Adversarial review: PASS` for that head (do not wait for Jonathan to merge).
+Notion, keys `MOS-*`. The old Jira project `MS` is history only: never file or move tickets there. Agents **never** transition tickets to **Done**; stop at **In Review**. Merge PRs on **green CI** after the pull request comment `Adversarial review: PASS` for that head (do not wait for Jonathan to merge).
 
 Tracker detail: [docs/agents/issue-tracker.md](../../docs/agents/issue-tracker.md).

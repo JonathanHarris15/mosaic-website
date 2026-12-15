@@ -1,12 +1,12 @@
 # mosaic-website — agent notes
 
-Firebase-hosted church app. Static frontend in `public/`, Cloud Functions in `functions/`, domain language in `CONTEXT.md`, Jira board rules in `CLAUDE.md`. Product tickets are **MS-***. Cursor Cloud skills live in `.cursor/skills/` ([mattpocock/skills](https://github.com/mattpocock/skills) engineering + productivity packs, Mosaic overlays in `.cursor/skills/MOSAIC-CONVENTIONS.md` and `.cursor/skills/SOURCE.md`). Jira spine: `plan-ticket`, `create-epic`, `to-prd`, `to-issues`, `implement`. Jira calls go through Atlassian MCP, not Claude `ToolSearch` or `~/.claude`.
+Firebase-hosted church app. Static frontend in `public/`, Cloud Functions in `functions/`, domain language in `CONTEXT.md`, tracker setup and board rules in `CLAUDE.md`. Product tickets are **MOS-*** in Notion; older **MS-*** keys are from the retired Jira board. Cursor Cloud skills live in `.cursor/skills/` ([mattpocock/skills](https://github.com/mattpocock/skills) engineering + productivity packs, Mosaic overlays in `.cursor/skills/MOSAIC-CONVENTIONS.md` and `.cursor/skills/SOURCE.md`). The Cursor ticket skills (`plan-ticket`, `create-epic`, `to-prd`, `to-issues`, `implement`) still describe Jira: where they do, `docs/agents/issue-tracker.md` wins.
 
 Do not edit `firestore.rules` or `storage.rules` unless the ticket is explicitly about those rules. Do not deploy from this box (`firebase deploy` / `npm run deploy --prefix functions`). Hosting + `publicForm` + `answerLink` + `onAttendanceCreated` + `syncAccountRankToPerson` + `sendPrayerRequestNow` + `mcp` + `firestore:rules` ship via GitHub Actions `.github/workflows/firebase-deploy.yml` (`workflow_dispatch` or push to `main`). That workflow pins `--project mosaic-hymn-database` and refuses to ship when `public/firebase-config.js` names another project (`scripts/check-firebase-deploy.js`). Do not point it back at `.firebaserc` `default`. Standing `--only` set: `docs/ops/ms-545-functions-deploy-set.md`. Do not commit secrets. Do not set App Check to enforce in that workflow.
 
 The ghost is the one exception, and only through `.github/workflows/firebase-deploy-ghost.yml`. That job deploys `mosaic-manager-ghost` on **push to `ghost-main`** or **`workflow_dispatch`**, uses the `FIREBASE_SERVICE_ACCOUNT_GHOST` secret, and refuses a key whose `project_id` is anything else. Agents may run `gh workflow run "Deploy Firebase ghost" --ref <branch> -f dry_run=true`. They still must not `firebase deploy` from the box, must not put the church service account in that secret, and must not aim the church workflow at the ghost. A synthetic congregation is `node scripts/seed-ghost.js --project mosaic-manager-ghost` (add `--commit` to write). It refuses `mosaic-hymn-database` even with `--i-mean-prod`.
 
-**ghost-main (design sandbox):** UI redesign and experimental work targets **`ghost-main` PRs only** — branch off `ghost-main`, merge into `ghost-main`, never merge `ghost-main` into `main`. Production changes still land via normal MS-* PRs to `main`. On the ghost site use **fictional data only**. See `docs/ops/ghost-main.md` (live app: https://mosaic-manager-ghost.web.app ).
+**ghost-main (design sandbox):** UI redesign and experimental work targets **`ghost-main` PRs only** — branch off `ghost-main`, merge into `ghost-main`, never merge `ghost-main` into `main`. Production changes still land via normal MOS-* PRs to `main`. On the ghost site use **fictional data only**. See `docs/ops/ghost-main.md` (live app: https://mosaic-manager-ghost.web.app ).
 
 ## Another church
 
@@ -109,8 +109,8 @@ One authored copy of the pure domain modules lives in `public/`. `node scripts/s
 
 - `CONTEXT.md` — domain language. Use those words.
 - `docs/design/design-language.md` — the style guide: page recipes and the rules a page follows. Use the `m-*` classes. When a page change settles a choice another page could follow, add that convention here in the same change.
-- `CLAUDE.md` — Jira board (`MS`, To Plan → Done). A ticket right of To Plan needs a PRD.
-- `.cursor/skills/` — mattpocock skills + Mosaic Jira spine (`plan-ticket`, `implement`, `grill-with-docs`, `to-spec`, …). See `README.md` and `MOSAIC-CONVENTIONS.md` there.
+- `CLAUDE.md` — Notion board (`MOS`, To Plan → Done). A ticket right of To Plan needs a PRD.
+- `.cursor/skills/` — mattpocock skills + Mosaic ticket skills (`plan-ticket`, `implement`, `grill-with-docs`, `to-spec`, …). See `README.md` and `MOSAIC-CONVENTIONS.md` there.
 - `docs/agents/` — issue tracker, triage labels, domain doc rules for skills.
 - `GEMINI.md` — stack sketch (Firebase, Node 22 functions, emulator ports).
 - `docs/adr/` — decisions already made. Do not re-litigate them in a feature PR.
@@ -123,6 +123,6 @@ Any PR that changes user-visible surfaces **must** run fastbrowse/Jev smoke test
 
 ### PRs
 
-Use `.github/PULL_REQUEST_TEMPLATE.md`. Fill **Jira (`MS-*`)**, **AC**, **test evidence**, **Smoke test**, **risk**, **No legacy** (`.cursor/rules/no-legacy.mdc`), **preview URL** (or `n/a`), then tick **Ready for Maintain**. Maintain is the Cursor review pass; do not tick it on an empty template.
+Use `.github/PULL_REQUEST_TEMPLATE.md`. Fill **Ticket (`MOS-*`)**, **AC**, **test evidence**, **Smoke test**, **risk**, **No legacy** (`.cursor/rules/no-legacy.mdc`), **preview URL** (or `n/a`), then tick **Ready for Maintain**. Maintain is the Cursor review pass; do not tick it on an empty template.
 
 Preview, when the PR changes a hosted surface, is a Firebase Hosting preview channel on `mosaic-hymn-database`. Infra-only PRs: `n/a`.
