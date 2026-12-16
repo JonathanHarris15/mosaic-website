@@ -1,4 +1,4 @@
-// Your Commitments — the page a member answers on (MS-20, MS-205).
+// Your commitments — the page a member answers on (MS-20, MS-205).
 //
 // A **Commitment** is the member's word for their own Assignment: what you are
 // down for on the dates ahead. `commitments-core.js` assembles the list; this
@@ -361,6 +361,7 @@
                     mon: MONTHS[dt.getMonth()].slice(0, 3),
                     dayNum: dt.getDate(),
                     weekday: DAYS[dt.getDay()],
+                    whenLine: Commitments.whenLine(DAYS[dt.getDay()], r.eventName),
                     longDate: dt.getDate() + ' ' + MONTHS[dt.getMonth()],
                     isUnanswered: answerable && state === Core.STATES.PENDING,
                     isDeclined: answerable && state === Core.STATES.DECLINED,
@@ -390,7 +391,7 @@
             get hasUnanswered() { return this.unanswered.length > 0; },
             get hasSettled() { return this.settled.length > 0; },
 
-            // ── Tabs: Pending · Scheduled · Swaps · Away ─────────────────────
+            // ── Tabs: Waiting (id 'pending') · Scheduled · Swaps · Away ─────────────────────
 
             get tab() {
                 return this.chosenTab || Commitments.openingTab({

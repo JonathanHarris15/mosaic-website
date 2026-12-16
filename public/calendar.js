@@ -57,6 +57,21 @@
         requestAnimationFrame(() => requestAnimationFrame(fn));
     }
 
+    // The phone's List or Grid, as this device last left it (MOS-41). Storage
+    // can be missing or refuse (private mode, a test), and then it is the List.
+    const PHONE_VIEW_KEY = 'mosaic.calendar.phoneView';
+    function storedPhoneView() {
+        try {
+            return window.localStorage.getItem(PHONE_VIEW_KEY) === 'month' ? 'month' : 'list';
+        } catch (e) {
+            return 'list';
+        }
+    }
+    /** @param {string} view */
+    function rememberPhoneView(view) {
+        try { window.localStorage.setItem(PHONE_VIEW_KEY, view); } catch (e) { /* kept for this visit only */ }
+    }
+
     const monthOf = dateStr => String(dateStr).slice(0, 7);
 
     // First and last day of a month, as YYYY-MM-DD.
@@ -127,16 +142,16 @@
             rank: null,
             personId: null,
 
-            // 'month' | 'list'. Seven columns across a 390px screen gives about
-            // 50px a day, which fits a number and nothing else — so the phone
-            // starts on the list, which was already built and reads well one
-            // finger-width at a time. Month is still one tap away.
-            view: window.MOSAIC_SHELL === 'mobile' ? 'list' : 'month',
+            // 'month' | 'list'. On the phone 'month' is the Grid. The phone
+            // starts on the List unless this device last chose the Grid —
+            // the choice is a habit, so it is kept (MOS-41).
+            view: window.MOSAIC_SHELL === 'mobile' ? storedPhoneView() : 'month',
             phone: window.MOSAIC_SHELL === 'mobile',
             onlyMine: false,
             month: monthOf(todayStr()),
             today: todayStr(),
 
+            /** @type {Array<any>} */
             occurrences: [],
             // The Sundays' service records across the rail, for the liturgy
             // (MS-828): it is fields on these, not Assignments on the
@@ -172,6 +187,7 @@
             // The day tapped in the phone's strip. Null means "today, or the
             // first of whichever month is up" — the strip always has a day
             // selected, because the list underneath it is that day.
+            /** @type {?string} */
             focusDate: null,
 
             // ── A week opened out (desktop) ──────────────────────────────────
@@ -226,6 +242,8 @@
             // The List starts at this week. Whether the weeks before it are
             // unfolded.
             showEarlier: false,
+            // The phone List's own fold, apart from the desktop's.
+            phoneShowEarlier: false,
 
             // ── Loading ──────────────────────────────────────────────────────
 
@@ -400,7 +418,15 @@
                     this.roleDefinitions = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
                 } catch (e) {
                     this.roleDefinitions = [];
+                    return;
                 }
+                // ⚠ THE EVENTS USUALLY GOT HERE FIRST. `init` draws the grid
+                // before it asks for these, and each row's "you" was stamped at
+                // load with no names to read, so it said the slug ("welcome").
+                // Re-read it now that the names exist (MOS-41).
+                this.occurrences = this.occurrences.map((/** @type {any} */ o) => o.mine && !o.mine.liturgical
+                    ? Object.assign({}, o, { mine: this.myRoleOn(o, o.service) })
+                    : o);
             },
 
             // ⚠ NOT WHEN THERE IS NOBODY TO BE "MINE". The records are only
@@ -450,6 +476,9 @@
                     label: mine.label || View.roleNameOf(mine.roleSlug, this.roleDefinitions),
                     state: mine.state || Core.STATES.PENDING,
                     stateLabel: Core.stateLabel(mine),
+                    // The phone row speaks to you about your own place, so it
+                    // takes the owner's word ("Unconfirmed", not "Pending").
+                    ownStateLabel: Core.stateLabel(mine, { asOwner: true }),
                     tone: Core.stateTone(mine),
                 };
             },
@@ -558,6 +587,7 @@
             // where the rail catches up with any paging done while it was away.
             setView(next) {
                 this.view = next;
+                if (this.phone) rememberPhoneView(next);
                 // Leaving the grid closes whatever week was open on it: coming
                 // back to a month with one row still hanging open is a state
                 // nobody asked for and nothing on screen would explain.
@@ -748,10 +778,9 @@
             // `myCommitments` drops anything already past, so this month runs
             // from today and a month ahead runs whole — with no arithmetic here
             // to get that wrong.
-            get myMonthHeading() { return 'You in ' + this.monthLabel; },
-
-            // The desktop panel, where the month and its year are in the
-            // toolbar on the same line.
+            //
+            // Desktop only since MOS-41: the phone has the banner instead. It
+            // drops the year, which the toolbar on the same line carries.
             get myMonthShort() { return 'You in ' + this.monthLabel.split(' ')[0]; },
 
             // ── Needs sorting ────────────────────────────────────────────────
@@ -1213,19 +1242,107 @@
                 return this.monthRows.filter(o => o.date === this.focusedDate);
             },
 
-            // "Wednesday 29 July" — the heading over the one day.
-            get focusedLabel() {
-                return window.DateUtils.parseDateStr(this.focusedDate)
-                    .toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+            // ── The phone's List and Grid (MOS-41) ──────────────────────────
+
+            // The seven days across the top of the List: the week the picked
+            // day is in. Dots read the same as the Grid's.
+            get phoneWeek() {
+                return View.weekOf(this.focusedDate).map((/** @type {string} */ date) => ({
+                    date: date,
+                    day: this.dayNumber(date),
+                    letter: this.weekdayShort(date).charAt(0),
+                    label: View.weekdayName(date) + ' ' + View.formatDayMonth(date),
+                    events: this.visible.filter((/** @type {any} */ o) => o.date <= date && (Core.endDateOf(o) || o.date) >= date),
+                }));
             },
 
-            // One body for both phone views, so the card is written once.
+            // The List reads on from the picked day to the end of what is
+            // loaded. The two weeks before it fold away under one line.
+            get phoneEarlier() {
+                const from = this.focusedDate;
+                return View.dayGroups(
+                    this.visible.filter((/** @type {any} */ o) => o.date < from),
+                    window.DateUtils.addDays(from, -14), window.DateUtils.addDays(from, -1));
+            },
+
+            get phoneEarlierCount() {
+                return this.phoneEarlier.reduce((/** @type {number} */ n, /** @type {any} */ g) => n + g.events.length, 0);
+            },
+
+            // One body for both phone views, so the card is written once: the
+            // List is every day from the picked one on, the Grid is the
+            // picked day alone.
             get phoneGroups() {
-                if (this.view !== 'month') return this.groups;
-                const events = this.focusedEvents;
-                return events.length
-                    ? [{ weekStart: this.focusedDate, label: this.focusedLabel, events: events }]
-                    : [];
+                if (this.view === 'month') {
+                    /** @type {Array<any>} */
+                    const events = this.focusedEvents;
+                    return events.length ? [{ date: this.focusedDate, events: events }] : [];
+                }
+                const ahead = View.dayGroups(this.visible, this.focusedDate, this.loadedRange.to);
+                return this.phoneShowEarlier ? this.phoneEarlier.concat(ahead) : ahead;
+            },
+
+            // "Wednesday 16 December" over a day of the phone list.
+            /** @param {string} date */
+            phoneDayLabel(date) {
+                return View.weekdayName(date) + ' ' + View.formatDayMonth(date);
+            },
+
+            // Whether "Today" has anywhere to take you on the phone: a day or
+            // a week counts as away, not only a month.
+            get phoneAwayFromToday() { return this.focusedDate !== this.today; },
+
+            // A day tapped on the List's strip. A day over the month line moves
+            // the month with it, so the Grid and the arrows agree with the strip.
+            /** @param {string} date */
+            async pickDay(date) {
+                if (!date) return;
+                if (monthOf(date) !== this.month) await this.goToMonth(monthOf(date));
+                this.focusDate = date;
+                this.phoneShowEarlier = false;
+            },
+
+            // The List's ‹ ›: a week at a time, over month lines.
+            /** @param {number} n */
+            shiftWeek(n) {
+                return this.pickDay(window.DateUtils.addDays(this.focusedDate, 7 * n));
+            },
+
+            // The Grid's named days: up to two events in their own colour, and
+            // a count for the rest. A ~50px cell fits two names and no more.
+            /** @param {any} cell */
+            gridPills(cell) {
+                return ((cell && cell.events) || []).slice(0, 2).map((/** @type {any} */ ev) => {
+                    const colour = View.colourOf(ev);
+                    return {
+                        id: ev.id,
+                        name: ev.spanContinues ? '' : (ev.name || ev.seriesName || 'Event'),
+                        style: 'background:' + colour.tint + ';color:' + colour.bar,
+                        off: this.chipKind(ev) === 'off',
+                        mine: !!ev.mine,
+                    };
+                });
+            },
+
+            /** @param {any} cell */
+            gridMore(cell) {
+                const n = ((cell && cell.events) || []).length - 2;
+                return n > 0 ? '+' + n : '';
+            },
+
+            // ⚠ FROM TODAY ON, OVER EVERYTHING LOADED — not the month on
+            // screen. The banner is the one door to Your commitments, so it
+            // must not go quiet because the answer you owe is next month. It
+            // only knows the months the rail has loaded (two either side);
+            // the Commitments page is where the whole year lives.
+            get waitingOnYou() {
+                const today = this.today;
+                return View.waitingOnYou(View.myCommitments(
+                    this.occurrences.filter((/** @type {any} */ o) => (Core.endDateOf(o) || o.date) >= today),
+                    this.personId, this.roleDefinitions, {
+                        services: this.services.filter((/** @type {any} */ s) => s.date >= today),
+                        today: today,
+                    }), today);
             },
 
             // The ONE thing about the event worth a line on a phone card,
@@ -1248,12 +1365,11 @@
             // An empty day and an empty month are different facts, and saying
             // "nothing on this month" over one quiet Tuesday would be wrong.
             get phoneEmptyLine() {
-                return this.view === 'month' ? 'Nothing on this day.' : 'Nothing on this month.';
+                return this.view === 'month' ? 'Nothing on this day.' : 'Nothing from this day on.';
             },
 
             async focusDay(cell) {
                 if (!cell || !cell.date) return;
-                this.view = 'month';
                 // The strip's corners belong to the neighbouring months, which
                 // are not loaded. Drawing "nothing on this day" for one of those
                 // would be a lie rather than an empty day, so tapping it goes
@@ -1349,7 +1465,14 @@
             },
             prevMonth() { return this.goToMonth(shiftMonth(this.month, -1)); },
             nextMonth() { return this.goToMonth(shiftMonth(this.month, 1)); },
-            goToToday() { return this.goToMonth(monthOf(todayStr())); },
+            // ⚠ CLEARS THE PICKED DAY EVEN WITHOUT A MONTH TO MOVE. On the
+            // phone you can wander a week or a day off today inside the same
+            // month, and goToMonth returns early for the month you are on.
+            async goToToday() {
+                await this.goToMonth(monthOf(todayStr()));
+                this.focusDate = null;
+                this.phoneShowEarlier = false;
+            },
 
             // ── Creating something on a day you clicked ──────────────────────
             //

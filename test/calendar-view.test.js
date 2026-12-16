@@ -974,3 +974,48 @@ test('a week is named by how far off it is, then by its dates', () => {
     assert.strictEqual(on('2027-01-10'), '10–16 January');
     assert.strictEqual(on('2026-12-27'), '27 December – 2 January');
 });
+
+// ── The phone's List and Grid (MOS-41) ───────────────────────────────────────
+
+test('weekOf gives the Sunday-first week holding a date, across a month end', () => {
+    assert.deepStrictEqual(View.weekOf('2026-12-31'),
+        ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+    assert.strictEqual(View.weekOf('2026-12-13')[0], '2026-12-13', 'a Sunday starts its own week');
+});
+
+test('dayGroups lists each day once, in date order, untimed first, within the window', () => {
+    const occ = [
+        { id: 'c', date: '2026-12-20', time: '18:00' },
+        { id: 'a', date: '2026-12-20', time: '10:30' },
+        { id: 'b', date: '2026-12-20' },
+        { id: 'd', date: '2026-12-17', time: '19:00' },
+        { id: 'old', date: '2026-12-10', time: '19:00' },
+        { id: 'late', date: '2027-01-30', time: '19:00' },
+    ];
+    const groups = View.dayGroups(occ, '2026-12-16', '2027-01-15');
+    assert.deepStrictEqual(groups.map(g => g.date), ['2026-12-17', '2026-12-20']);
+    assert.deepStrictEqual(groups[1].events.map((/** @type {any} */ o) => o.id), ['b', 'a', 'c']);
+});
+
+test('dayGroups keeps something already running when the window opens', () => {
+    // A camp that started on Monday is still on when you pick Wednesday. Left
+    // out, the list would say Wednesday is empty while the camp is going on.
+    const camp = { id: 'camp', date: '2026-12-14', endDate: '2026-12-18' };
+    const groups = View.dayGroups([camp], '2026-12-16', '2026-12-31');
+    assert.deepStrictEqual(groups.map(g => g.date), ['2026-12-16']);
+});
+
+test('waitingOnYou counts only answers still owed, from today on, naming each Role once', () => {
+    /** @param {string} date @param {string} roleLabel @param {string} state @param {boolean} answerable */
+    const c = (date, roleLabel, state, answerable) => ({ date, roleLabel, state, answerable });
+    const w = View.waitingOnYou([
+        c('2026-12-20', 'Welcome Team', 'pending', true),
+        c('2026-12-27', 'Welcome Team', 'pending', true),
+        c('2026-12-23', 'Reader', 'pending', true),
+        c('2026-12-10', 'Sound', 'pending', true),       // past
+        c('2026-12-24', 'Coffee', 'confirmed', true),    // already answered
+        c('2026-12-24', 'Prayers', 'pending', false),    // the liturgy: nothing to answer
+    ], '2026-12-16');
+    assert.strictEqual(w.count, 3);
+    assert.strictEqual(w.roles, 'Welcome Team, Reader');
+});

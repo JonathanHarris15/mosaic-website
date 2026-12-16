@@ -40,24 +40,23 @@ test('the Commitments page confirm and decline are styled identically', () => {
     );
 });
 
-test('the Calendar card controls are styled identically, on both cards', () => {
+test('the Calendar card controls are styled identically', () => {
     const html = read('calendar.html');
 
-    // Two cards — the navy phone one and the desktop rail — so four buttons.
+    // One card — the desktop rail. The phone answers on Your commitments,
+    // behind its banner (MOS-41) — so two buttons.
     const buttons = (html.match(/<button[\s\S]*?>/g) || [])
         .filter(b => b.includes('answerCommitment'));
-    assert.strictEqual(buttons.length, 4,
-        'expected a confirm and a decline on each of the two cards');
+    assert.strictEqual(buttons.length, 2,
+        'expected a confirm and a decline on the card');
 
     const classOf = b => squash((b.match(/\sclass="([^"]*)"/) || [, ''])[1]);
     const confirms = buttons.filter(b => b.includes("'confirmed'")).map(classOf);
     const declines = buttons.filter(b => b.includes("'declined'")).map(classOf);
 
-    assert.strictEqual(confirms.length, 2);
-    assert.strictEqual(declines.length, 2);
-    // Pairwise, in card order: each card's two match each other.
+    assert.strictEqual(confirms.length, 1);
+    assert.strictEqual(declines.length, 1);
     assert.strictEqual(confirms[0], declines[0]);
-    assert.strictEqual(confirms[1], declines[1]);
 });
 
 test('neither control is filled — a filled one reads as the recommended answer', () => {

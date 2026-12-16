@@ -2254,9 +2254,11 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
     cls: "m-strip",
     group: "Display",
     summary:
-      "The phone's month: seven columns of day numbers, each carrying up to three dots. A glance, not a list — the count lives in the cards underneath it.",
+      "The phone's seven columns of days. As a week (the List) each day carries up to three dots; as a month (`m-strip--named`, the Grid) each day names up to two events in their colour, with a count for the rest. Today is a filled circle; the picked day is shaded.",
     notes: [
       "Three dots and no more. A fourth 5px dot in a ~46px cell has nowhere to go, and asking the strip to be exhaustive is asking it to stop being a glance.",
+      "Two names and no more in the month. A ~50px cell fits two clipped names; a third pushes the row past what a phone shows of a month at once. `+N` says the rest exist and the day underneath lists them (MOS-41).",
+      "Names, not dots, in the month: a row of coloured dots asked people to remember which colour was which, and nobody does.",
       "A dot takes the same colour the chip's family would, so the strip and the cards under it cannot disagree about what a day looks like.",
       "Two grids, not one: the weekday letters and the days. They share the column count so they line up without either knowing about the other.",
     ],
@@ -2283,6 +2285,31 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
 .m-strip__cell--current .m-strip__num { color: var(--primary); font-weight: 600; }
 .m-strip__dots { display: flex; gap: 2px; height: 5px; }
 .m-strip__dot { width: 5px; height: 5px; border-radius: var(--radius-full); }
+
+/* Today: a filled circle, whether or not it is the day picked. */
+.m-strip__cell--today .m-strip__num {
+  display: grid; place-items: center; width: 26px; height: 26px; margin: -6px 0;
+  border-radius: var(--radius-full); background: var(--primary); color: var(--on-primary); font-weight: 600;
+}
+
+/* The month, with names. */
+.m-strip--named { gap: 0; }
+.m-strip--named .m-strip__cell {
+  align-items: stretch; justify-content: flex-start; gap: 2px; min-height: 62px;
+  padding: 9px 2px 3px; border-radius: 0; border-top: 1px solid var(--outline-variant); overflow: hidden;
+}
+.m-strip--named .m-strip__cell--current { border-radius: var(--radius); }
+.m-strip--named .m-strip__num { align-self: center; margin-bottom: 6px; }
+.m-strip--named .m-strip__cell--today .m-strip__num { margin: -5px 0 1px; }
+.m-strip__pill {
+  display: block; height: 15px; padding: 0 3px; border-radius: var(--radius-sm);
+  font-family: var(--font-sans); font-size: 10.5px; font-weight: 500; line-height: 15px;
+  white-space: nowrap; overflow: hidden; text-align: left;
+}
+/* Yours: a bar down the left in the event's own colour. */
+.m-strip__pill--mine { box-shadow: inset 2px 0 0 currentColor; }
+.m-strip__pill--off { text-decoration: line-through; opacity: .55; }
+.m-strip__more { font-family: var(--font-sans); font-size: 10.5px; line-height: 13px; padding-left: 3px; color: var(--on-surface-variant); text-align: left; }
 `,
   },
 

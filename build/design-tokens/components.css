@@ -958,7 +958,7 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
    but quieter, so five days do not read as five events. */
 .m-chip--continues { opacity: .7; }
 
-/* MonthStrip — The phone's month: seven columns of day numbers, each carrying up to three dots. */
+/* MonthStrip — The phone's seven columns of days. */
 .m-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .m-strip__day {
   text-align: center; padding-bottom: 4px;
@@ -978,6 +978,31 @@ button.m-fill-in:focus-visible { outline: 2px solid var(--tertiary); outline-off
 .m-strip__cell--current .m-strip__num { color: var(--primary); font-weight: 600; }
 .m-strip__dots { display: flex; gap: 2px; height: 5px; }
 .m-strip__dot { width: 5px; height: 5px; border-radius: var(--radius-full); }
+
+/* Today: a filled circle, whether or not it is the day picked. */
+.m-strip__cell--today .m-strip__num {
+  display: grid; place-items: center; width: 26px; height: 26px; margin: -6px 0;
+  border-radius: var(--radius-full); background: var(--primary); color: var(--on-primary); font-weight: 600;
+}
+
+/* The month, with names. */
+.m-strip--named { gap: 0; }
+.m-strip--named .m-strip__cell {
+  align-items: stretch; justify-content: flex-start; gap: 2px; min-height: 62px;
+  padding: 9px 2px 3px; border-radius: 0; border-top: 1px solid var(--outline-variant); overflow: hidden;
+}
+.m-strip--named .m-strip__cell--current { border-radius: var(--radius); }
+.m-strip--named .m-strip__num { align-self: center; margin-bottom: 6px; }
+.m-strip--named .m-strip__cell--today .m-strip__num { margin: -5px 0 1px; }
+.m-strip__pill {
+  display: block; height: 15px; padding: 0 3px; border-radius: var(--radius-sm);
+  font-family: var(--font-sans); font-size: 10.5px; font-weight: 500; line-height: 15px;
+  white-space: nowrap; overflow: hidden; text-align: left;
+}
+/* Yours: a bar down the left in the event's own colour. */
+.m-strip__pill--mine { box-shadow: inset 2px 0 0 currentColor; }
+.m-strip__pill--off { text-decoration: line-through; opacity: .55; }
+.m-strip__more { font-family: var(--font-sans); font-size: 10.5px; line-height: 13px; padding-left: 3px; color: var(--on-surface-variant); text-align: left; }
 
 /* Settled — Where something cannot change because it is settled, the sentence is the control. */
 .m-settled {

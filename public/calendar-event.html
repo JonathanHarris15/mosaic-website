@@ -14,7 +14,15 @@
          had no way to enter. -->
     <script src="mobile-shell.js"></script>
     <link rel="stylesheet" href="mobile-shell.css" />
-    <script>window.MOBILE_HEADER = { title: 'Event', back: '#back' };</script>
+    <!-- No title in the bar: the Event's own name is the heading right under
+         it, and "Event" over "Wednesday Bible Study" said nothing (MOS-41). -->
+    <!-- Back says where it goes, read off where you came from: this page
+         opens from the Calendar and from Your commitments alike. -->
+    <script>(function () {
+        var from = (document.referrer || '').split('?')[0].split('#')[0].split('/').pop();
+        var label = { 'calendar.html': 'Calendar', 'commitments.html': 'Commitments' }[from];
+        window.MOBILE_HEADER = { title: '', back: '#back', backLabel: label };
+    })();</script>
     <script src="mobile-shell-header.js"></script>
 
     <!-- The Roles panel's styles are shared with the service page. -->
@@ -27,7 +35,33 @@
            separate them are already in the markup, so dropping the glyphs is
            enough to bring it back to one. */
         html.shell-mobile .cal-when-icon { display: none; }
-        html.shell-mobile .cal-event-title { font-size: 23px; }
+        /* ── The phone (MOS-41) ─────────────────────────────────────────────
+           An Event is a record, so its name is EB Garamond, not Cinzel; and
+           the tabs read in sentence case, like everything else you tap. */
+        html.shell-mobile .cal-event-title {
+            font-family: var(--font-serif); font-size: 28px; font-weight: 500; line-height: 1.15;
+            letter-spacing: 0; text-transform: none; font-variant: normal;
+        }
+        html.shell-mobile .m-tabs__tab { text-transform: none; letter-spacing: 0; font-size: 15px; }
+        html.shell-mobile .cal-tag { text-transform: none; letter-spacing: 0; font-size: 13px; }
+
+        /* Your part comes first on a phone, with the answer right there. The
+           desktop keeps its own in the Roles tab. */
+        .cal-mypart { display: none; }
+        html.shell-mobile .cal-mypart { display: block; }
+        html.shell-mobile .cal-mypart-desk { display: none; }
+        .cal-mypart {
+            margin-top: 16px; padding: 14px; border-radius: var(--radius-lg);
+            background: var(--warning-container); border: 1px solid var(--outline-variant);
+        }
+        .cal-mypart--good { background: var(--success-container); }
+        .cal-mypart--attention { background: var(--error-container); }
+        .cal-mypart__h { margin: 0; font-family: var(--font-sans); font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
+        .cal-mypart__role { margin: 4px 0 0; font-family: var(--font-sans); font-size: 17px; font-weight: 600; color: var(--on-surface); }
+        .cal-mypart__state { margin: 2px 0 0; font-family: var(--font-sans); font-size: 14px; color: var(--on-surface-variant); }
+        .cal-mypart__acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+        .cal-mypart__acts .m-btn { min-height: 44px; justify-content: center; }
+        .cal-mypart__err { margin: 8px 0 0; font-family: var(--font-sans); font-size: 13px; color: var(--on-error-container); }
 
         .cal-printable__toggle { flex: 0 0 auto; font-size: 12px; margin-right: 4px; }
         .cal-cols { display: grid; grid-template-columns: minmax(0,1fr); gap: 28px; align-items: start; }
@@ -40,6 +74,8 @@
     <!-- For uploading a Files-tab attachment (MS-287), the same SDK a
          Directory Photo upload already relies on. -->
     <script src="vendor/firebase/firebase-storage-compat.js"></script>
+    <!-- Answering your own place from the phone (MOS-41). -->
+    <script src="vendor/firebase/firebase-functions-compat.js"></script>
     <!-- On-device cache for the phone app (no-op on the web). Must load before
          auth.js, which builds the Firestore handle persistence attaches to. -->
     <script src="local-cache.js"></script>
@@ -355,13 +391,13 @@
                 <div class="min-w-0">
                     <div class="flex items-center gap-2 mb-2 flex-wrap">
                         <span x-show="series && series.recurrence && series.recurrence.freq !== 'once'"
-                              class="inline-flex items-center gap-1 rounded-md bg-tertiary-container text-on-tertiary-container
+                              class="cal-tag inline-flex items-center gap-1 rounded-md bg-tertiary-container text-on-tertiary-container
                                      px-2 py-1 text-[10.5px] font-label-md uppercase tracking-wider">
                             <span class="material-symbols-outlined text-[13px]">repeat</span>
                             <span x-text="series && series.recurrence ? 'Repeats ' + series.recurrence.freq : ''"></span>
                         </span>
                         <span x-show="visibility === 'participant'"
-                              class="inline-flex items-center gap-1 rounded-md bg-secondary-container text-on-secondary-container
+                              class="cal-tag inline-flex items-center gap-1 rounded-md bg-secondary-container text-on-secondary-container
                                      px-2 py-1 text-[10.5px] font-label-md uppercase tracking-wider">
                             <span class="material-symbols-outlined text-[13px]">assignment_ind</span> Participants
                         </span>
@@ -410,6 +446,29 @@
                     </a>
                 </div>
             </div>
+
+            <!-- ── Your part, first, on a phone (MOS-41) ───────────────────
+                 The question a member opens this page with is "am I in this,
+                 and have I said yes?" — so it is answered above the tabs, with
+                 the answer right there. The two buttons are the same weight:
+                 neither is the recommended one. -->
+            <section x-show="myAssignment" class="cal-mypart"
+                     :class="myAssignment && stateTone(myAssignment) === 'good' ? 'cal-mypart--good'
+                             : myAssignment && stateTone(myAssignment) === 'attention' ? 'cal-mypart--attention' : ''">
+                <h2 class="cal-mypart__h">Your part</h2>
+                <p class="cal-mypart__role"
+                   x-text="myAssignment ? (myAssignment.label || roleName(myAssignment.roleSlug)) : ''"></p>
+                <p class="cal-mypart__state" x-show="!canAnswerMine"
+                   x-text="myAssignment ? stateLabel(myAssignment) : ''"></p>
+                <p class="cal-mypart__state" x-show="canAnswerMine">Can you do it?</p>
+                <div class="cal-mypart__acts" x-show="canAnswerMine">
+                    <button type="button" class="m-btn m-btn--secondary cal-motion cal-press cal-focus"
+                            :disabled="answeringMine" @click="answerMine('confirmed')">I can do it</button>
+                    <button type="button" class="m-btn m-btn--secondary cal-motion cal-press cal-focus"
+                            :disabled="answeringMine" @click="answerMine('declined')">Can't make it</button>
+                </div>
+                <p class="cal-mypart__err" x-show="answerError" x-text="answerError" role="alert"></p>
+            </section>
 
             <!-- Declined banner — shared with the service page (MS-16). -->
             <div data-roles-panel="banner"></div>
@@ -1285,7 +1344,7 @@
 
                 <!-- Your part — a member's first answer to "am I in this?" -->
                 <section x-show="!isEditor && myAssignment"
-                         class="bg-primary rounded-lg p-md mb-sm">
+                         class="cal-mypart-desk bg-primary rounded-lg p-md mb-sm">
                     <div class="text-[10.5px] font-label-md tracking-[.14em] uppercase text-primary-fixed-dim">Your part</div>
                     <p class="font-headline-lg text-[24px] text-on-primary mt-1"
                        x-text="myAssignment ? (myAssignment.label || roleName(myAssignment.roleSlug)) : ''"></p>

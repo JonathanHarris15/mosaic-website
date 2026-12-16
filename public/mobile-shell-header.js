@@ -11,6 +11,7 @@
        back:   "mobile.html#/hymnDirectory",// URL, or "#back" for history.back()
        menu:   true,                        // (alt) show a hamburger → app home
        onBack: true,                        // (alt) fire a "mobile-header:back" event
+       backLabel: "Calendar",               // (opt) say where back goes, beside the chevron
        hideSelector: "body > header",       // page header(s) to hide (default)
      };
 
@@ -321,6 +322,19 @@
     btn.setAttribute("aria-label", isMenu ? "Menu" : "Back");
     btn.style.cssText = "width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:none;background:transparent;color:var(--on-surface);cursor:pointer;border-radius:10px;padding:0;";
     btn.innerHTML = isMenu ? MENU : CHEVRON;
+    // ⚠ A WORD SAYS WHERE BACK GOES. A bare chevron on a page opened from
+    // three places tells you nothing; "‹ Calendar" does (MOS-41).
+    if (!isMenu && cfg.backLabel) {
+      var word = document.createElement("span");
+      word.textContent = cfg.backLabel;
+      word.style.cssText = "font-family:var(--font-sans);font-size:16px;color:var(--primary);";
+      btn.appendChild(word);
+      btn.setAttribute("aria-label", "Back to " + cfg.backLabel);
+      btn.style.width = "auto";
+      btn.style.padding = "0 10px 0 2px";
+      btn.style.gap = "2px";
+      btn.style.color = "var(--primary)";
+    }
     btn.addEventListener("click", function () {
       // A page that has moved into a sub-view owns this button while it is
       // there — see setMobileHeaderBack below.
