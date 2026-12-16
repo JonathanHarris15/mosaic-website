@@ -112,8 +112,9 @@ Open `docs/design/prototypes/calendar-phone-round-2.html`. Screenshots are in `c
 - The Event page is round 1's A.
 - Your commitments is drawn for the first time. Tabs are sentence case with counts (Waiting, Scheduled, Swaps, Away). Answers are words. Away is a tab, not an unlabelled suitcase icon.
 
+Decided: in Grid, an editor keeps both banners (waiting on your answer, and places that need somebody) on top, even though they push the tapped day down by about 180px. Same place in both views wins.
+
 Open questions:
 
-- **Grid, as an editor:** two banners above the month push the tapped day down by about 180px.
 - Grid names are cut to about nine characters.
 - Should the view switch stay in the header or move under the month name?
