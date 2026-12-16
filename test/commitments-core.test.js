@@ -322,3 +322,12 @@ test('a link can name the Away tab, and the page never opens there by itself', (
     assert.strictEqual(Commitments.openingTab({ hash: '#away', unanswered: 3 }), 'away');
     assert.strictEqual(Commitments.openingTab({}), 'scheduled');
 });
+
+// ── The line under a Role (MOS-41) ───────────────────────────────────────────
+
+test('the line under a Role names the weekday only when the Event does not', () => {
+    assert.strictEqual(Commitments.whenLine('Wednesday', 'Wednesday Bible Study'), 'Wednesday Bible Study');
+    assert.strictEqual(Commitments.whenLine('Sunday', 'Sunday Service'), 'Sunday Service');
+    assert.strictEqual(Commitments.whenLine('Sunday', 'Carols by Candlelight'), 'Sunday · Carols by Candlelight');
+    assert.strictEqual(Commitments.whenLine('Friday', ''), 'Friday');
+});

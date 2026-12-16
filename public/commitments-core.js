@@ -206,8 +206,20 @@
         return out;
     }
 
+    // The quiet line under a Role: "Sunday · Carols by Candlelight". The
+    // weekday is dropped when the Event's own name already says it —
+    // "Wednesday · Wednesday Bible Study" read as a stammer (MOS-41).
+    /** @param {string} weekday @param {string} eventName */
+    function whenLine(weekday, eventName) {
+        const name = String(eventName || '');
+        if (!name) return weekday;
+        return name.toLowerCase().indexOf(String(weekday).toLowerCase()) !== -1
+            ? name : weekday + ' · ' + name;
+    }
+
     const CommitmentsCore = {
         commitmentsFor,
+        whenLine,
         alsoThatDay,
         openingTab,
         tabNamed,
