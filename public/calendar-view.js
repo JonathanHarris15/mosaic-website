@@ -417,6 +417,60 @@
         return groups;
     }
 
+    // ── The phone's List and Grid (MOS-41) ──────────────────────────────────
+
+    // The Sunday-first week a date falls in — the List's strip of seven days.
+    // Sunday-first like the grid, so the strip and the month agree on where a
+    // week starts.
+    /** @param {string} date @return {Array<string>} */
+    function weekOf(date) {
+        const d = parseDate(date);
+        const out = [];
+        for (let i = 0; i < 7; i++) {
+            out.push(formatDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay() + i)));
+        }
+        return out;
+    }
+
+    // Events by the day they fall on, from `from` to `to` inclusive — the
+    // phone's List. Each event is listed ONCE: on its own date, or on `from`
+    // if it was already running when the window opened. Untimed first (it is
+    // the whole day), then by the clock.
+    /** @param {Array<any>} occurrences @param {string} from @param {string=} to */
+    function dayGroups(occurrences, from, to) {
+        const byDate = new Map();
+        (occurrences || []).forEach(o => {
+            if (!o || !o.date) return;
+            const end = Core.endDateOf(o) || o.date;
+            if (end < from) return;
+            const date = o.date < from ? from : o.date;
+            if (to && date > to) return;
+            if (!byDate.has(date)) byDate.set(date, []);
+            byDate.get(date).push(o);
+        });
+        return Array.from(byDate.keys()).sort().map(date => ({
+            date: date,
+            events: byDate.get(date).slice().sort((/** @type {any} */ a, /** @type {any} */ b) => {
+                const ta = a.time || '';
+                const tb = b.time || '';
+                return ta < tb ? -1 : ta > tb ? 1 : 0;
+            }),
+        }));
+    }
+
+    // The banner at the top of the phone Calendar: how many answers you still
+    // owe from today on, and the Roles they are for, each named once. The
+    // liturgy is not answerable and never counts.
+    /** @param {Array<any>} commitments @param {string} today */
+    function waitingOnYou(commitments, today) {
+        const owed = (commitments || []).filter(c =>
+            c.answerable && c.state === Core.STATES.PENDING && c.date >= today);
+        /** @type {Array<string>} */
+        const roles = [];
+        owed.forEach(c => { if (roles.indexOf(c.roleLabel) === -1) roles.push(c.roleLabel); });
+        return { count: owed.length, roles: roles.join(', ') };
+    }
+
     // What a week is called in the List: the three around today by name, any
     // other by its dates.
     /** @param {string} weekStart the Sunday @param {string=} today @return {string} */
@@ -954,6 +1008,9 @@
         monthGrid,
         weekGroups,
         weekLabel,
+        weekOf,
+        dayGroups,
+        waitingOnYou,
         // the picker
         blockReason,
         fairnessNote,

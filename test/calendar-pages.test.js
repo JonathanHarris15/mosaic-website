@@ -2815,28 +2815,19 @@ test('the phone has a month of its own, and the desktop grid never runs there', 
         .forEach(marker => assert.ok(html.indexOf(marker) !== -1,
             'a desktop-only block was never marked as one: ' + marker));
 
-    assert.ok(/stripDots\(cell\)/.test(html), 'the strip renders no dots');
+    assert.ok(/stripDots\(d\)/.test(html), 'the week strip renders no dots');
 });
 
-test('List means a list — the strip belongs to Month', () => {
-    // A strip above a list is a second answer to a question the list already
-    // answers, and it pushes the first card most of a screen down.
+test('the month with names is drawn only in the Grid (MOS-41)', () => {
+    // The List has its week; a month above it as well would be a second answer
+    // to the question the week strip already answers.
     const html = readPage('calendar.html');
-
-    // Anchored on stripDots, which only the phone's strip calls — three grids on
-    // this page share the seven-column style, and matching on that would test
-    // whichever one happened to come first in the file.
-    const dots = html.indexOf('stripDots(cell)');
-    assert.ok(dots !== -1, 'the strip moved — this test no longer looks at it');
-
-    // The strip is on a rail now, and the gate is on the WRAPPER around it —
-    // see the note on that. So the nearest x-show above the call is what has to
-    // carry it.
-    const gate = html.lastIndexOf('x-show=', dots);
-    assert.ok(gate !== -1, 'nothing gates the phone strip at all');
-    assert.strictEqual(html.slice(gate, html.indexOf('>', gate)).trim(),
-        'x-show="view === \'month\'"',
-        'the phone draws its month strip in List as well as Month');
+    const pills = html.indexOf('gridPills(cell)');
+    assert.ok(pills !== -1, 'the Grid moved — this test no longer looks at it');
+    // The gate is on the WRAPPER around the rail — see the note on that.
+    const gate = html.lastIndexOf('x-show=', html.lastIndexOf('x-ref="monthRail"', pills));
+    assert.ok(html.slice(gate).startsWith('x-show="view === \'month\'"'),
+        'the phone draws its month in the List as well as the Grid');
 });
 
 test('the "you" block says its sentence once, not twice', () => {
@@ -2844,42 +2835,32 @@ test('the "you" block says its sentence once, not twice', () => {
     // on one screen reads as a bug, because it is one.
     const html = readPage('calendar.html');
     const said = html.split(/x-text="mySentence"/).length - 1;
-    assert.strictEqual(said, 2, 'the sentence moved or was duplicated again');
-    // The desktop one drops the year: the toolbar beside it carries that.
-    const heading = html.split(/x-text="myMonth(?:Heading|Short)"/).length - 1;
-    assert.strictEqual(heading, 2, 'a copy of the block cannot say which month it means');
+    // One: the phone's navy copy gave way to the banner (MOS-41).
+    assert.strictEqual(said, 1, 'the sentence moved or was duplicated again');
+    const heading = html.split(/x-text="myMonthShort"/).length - 1;
+    assert.strictEqual(heading, 1, 'a copy of the block cannot say which month it means');
 });
 
-test('the "you" block sits under the calendar, not above it', () => {
-    // WHERE IT SITS IS WHY IT CAN FOLLOW THE MONTH. It was a card at the top of
-    // the page with a window of its own — today through a fortnight, whatever
-    // the grid showed — precisely because up there, detached from any month,
-    // "You in July" answered a question nobody had asked. Underneath, with the
-    // month in its own heading, the question and the answer are together.
+test('the phone puts the door to Your commitments on top of both views (MOS-41)', () => {
+    // SAME PLACE IN BOTH VIEWS. The phone's "you" block was a navy card under
+    // the month with its own tick and cross; it is now one banner that always
+    // goes to Your commitments, above the week in the List and above the month
+    // in the Grid — and the editor's needs-sorting under it, on top too.
     const html = readPage('calendar.html');
-
-    // Phone: after the month strip and before the list body, so it is below the
-    // calendar in Month and above the list in List.
-    const strip = html.indexOf('class="cal-rail-months" x-ref="monthRail"');
-    const you = html.indexOf('x-text="myMonthHeading"');
+    const banner = html.indexOf('href="commitments.html" x-show="personId"');
+    const sorting = html.indexOf('cal-alert cal-ph-alert');
+    const week = html.indexOf('x-for="d in phoneWeek"');
+    const month = html.indexOf('x-ref="monthRail"');
     const body = html.indexOf('x-for="group in phoneGroups"');
-    assert.ok(strip !== -1 && you !== -1 && body !== -1, 'the phone lost one of its three pieces');
-    assert.ok(strip < you && you < body,
-        'the phone block is no longer between the calendar and the list');
+    assert.ok([banner, sorting, week, month, body].every(i => i !== -1), 'the phone lost one of its pieces');
+    assert.ok(banner < sorting && sorting < week && sorting < month && month < body,
+        'the banners are no longer on top of both views');
 
-    // And it is gone from the top, where the toggle row and the month nav are.
-    const toggle = html.indexOf("x-for=\"opt in [['month','calendar_month','Month'],['list','view_agenda','List']]\"");
-    assert.ok(toggle < you, 'the block is still above the row that switches Calendar and List');
-
-    // ⚠ THE DESKTOP KEEPS IT IN THE RAIL, and that is not an oversight. A
-    // desktop month grid is most of a screen tall, so "below the calendar"
-    // there means a scroll away from the thing it answers about. On a phone the
-    // strip is a few rows deep and underneath it really is next to the month.
-    // Same block, same rule, placed where each layout puts it beside the month.
+    // ⚠ THE DESKTOP KEEPS ITS "YOU" BLOCK IN THE RAIL, below a screen-tall grid.
     const rail = html.indexOf('<aside class="cal-rail');
     const deskYou = html.lastIndexOf('x-text="myMonthShort"');
     assert.ok(deskYou > rail, 'the desktop copy sits below a screen-tall grid');
-    assert.ok(you < rail, 'the phone copy went into the desktop rail');
+    assert.ok(banner < rail, 'the phone banner went into the desktop rail');
 });
 
 test('the block has no window to choose, because the grid already chose', () => {
@@ -2921,12 +2902,12 @@ test('the "you" block reads the month the grid loaded, and asks for nothing more
     assert.deepStrictEqual({ from: asked[0].from, to: asked[0].to },
         { from: '2026-06-01', to: '2026-10-31' });
     assert.strictEqual(page.myCommitments.length, 1, 'the block answered for the whole rail');
-    assert.strictEqual(page.myMonthHeading, 'You in August 2026');
+    assert.strictEqual(page.myMonthShort, 'You in August');
 
     // Paging moves it, which is the whole point of the change — and it moves
     // without going back to the database, because September is already in hand.
     await page.goToMonth('2026-09');
-    assert.strictEqual(page.myMonthHeading, 'You in September 2026');
+    assert.strictEqual(page.myMonthShort, 'You in September');
     assert.strictEqual(asked.length, 1, 'a month already on the rail was fetched again');
 });
 
@@ -2970,7 +2951,7 @@ test('a month you are not in says so, rather than showing nothing at all', async
 
     assert.deepStrictEqual(page.myCommitments, []);
     assert.strictEqual(page.mySentence, 'Nothing on for you.');
-    assert.strictEqual(page.myMonthHeading, 'You in November 2026');
+    assert.strictEqual(page.myMonthShort, 'You in November');
 });
 
 test('the "you" block ignores the grid\u2019s filters \u2014 your own serve is not a display option', async () => {
@@ -3488,31 +3469,81 @@ test('a day with something to sort shows the same red the chip does', () => {
     assert.notStrictEqual(page.stripDots({ events: [cancelled] })[0], View.ATTENTION_COLOUR);
 });
 
-test('the phone body is one day in Month and the whole month in List', () => {
+test('the phone body is the picked day in the Grid, and every day from it on in the List (MOS-41)', () => {
     const page = loadComponent('calendar.js', 'calendarPage');
     page.month = '2026-07';
     page.today = '2026-07-29';
     page.occurrences = [
+        { id: 'before', date: '2026-07-20', name: 'Earlier', assignments: [] },
         { id: 'a', date: '2026-07-29', name: 'Midweek', assignments: [] },
-        { id: 'b', date: '2026-07-30', name: "Women's Study", assignments: [] },
+        { id: 'b', date: '2026-08-02', name: "Women's Study", assignments: [] },
     ];
 
     page.view = 'month';
     assert.strictEqual(page.phoneGroups.length, 1);
+    assert.strictEqual(page.phoneGroups[0].date, '2026-07-29');
     assert.deepStrictEqual(page.phoneGroups[0].events.map(e => e.id), ['a']);
-    assert.ok(/Wednesday/.test(page.phoneGroups[0].label), 'the day is not named');
 
+    // The List reads on past the month line, and keeps what came before folded.
     page.view = 'list';
-    assert.strictEqual(
-        page.phoneGroups.reduce((n, g) => n + g.events.length, 0), 2);
+    assert.deepStrictEqual(page.phoneGroups.map((/** @type {any} */ g) => g.date), ['2026-07-29', '2026-08-02']);
+    assert.strictEqual(page.phoneEarlierCount, 1);
+    page.phoneShowEarlier = true;
+    assert.deepStrictEqual(page.phoneGroups.map((/** @type {any} */ g) => g.date), ['2026-07-20', '2026-07-29', '2026-08-02']);
 });
 
-test('an empty day and an empty month say different things', () => {
+test('an empty day and an empty List say different things', () => {
     const page = loadComponent('calendar.js', 'calendarPage');
     page.view = 'month';
     assert.strictEqual(page.phoneEmptyLine, 'Nothing on this day.');
     page.view = 'list';
-    assert.strictEqual(page.phoneEmptyLine, 'Nothing on this month.');
+    assert.strictEqual(page.phoneEmptyLine, 'Nothing from this day on.');
+});
+
+test('the List steps a week at a time, over the month line (MOS-41)', async () => {
+    const page = withAlpine(loadComponent('calendar.js', 'calendarPage'));
+    page.month = '2026-12';
+    page.railAnchor = '2026-10';
+    page.today = '2026-12-29';
+    page.load = async () => {};
+
+    assert.strictEqual(page.phoneWeek[0].date, '2026-12-27');
+    await page.shiftWeek(1);
+    assert.strictEqual(page.focusedDate, '2027-01-05');
+    assert.strictEqual(page.month, '2027-01', 'the month follows the strip');
+    assert.ok(page.phoneAwayFromToday);
+
+    await page.goToToday();
+    assert.strictEqual(page.focusedDate, '2026-12-29');
+    assert.ok(!page.phoneAwayFromToday);
+});
+
+test('tapping a day in the Grid keeps you in the Grid, and the List stays the List (MOS-41)', async () => {
+    const page = withAlpine(loadComponent('calendar.js', 'calendarPage'));
+    page.month = '2026-07';
+    page.railAnchor = '2026-05';
+    page.load = async () => {};
+    page.view = 'list';
+    await page.focusDay({ date: '2026-07-15', inMonth: true });
+    assert.strictEqual(page.view, 'list');
+});
+
+test('the waiting banner counts answers owed in any loaded month, from today on (MOS-41)', () => {
+    // An answer owed next month must not leave the banner saying nothing is
+    // waiting just because the month on screen is clear.
+    const page = loadComponent('calendar.js', 'calendarPage');
+    page.month = '2026-12';
+    page.today = '2026-12-16';
+    page.personId = 'p_mo';
+    page.roleDefinitions = [{ slug: 'welcome', name: 'Welcome Team' }];
+    const slot = (/** @type {string} */ date, /** @type {string} */ state) => ({
+        id: 'o_' + date, date: date, name: 'Sunday', participantIds: ['p_mo'],
+        assignments: [{ roleSlug: 'welcome', slotId: 's1', personId: 'p_mo', state: state }],
+    });
+    page.occurrences = [slot('2026-12-06', 'pending'), slot('2027-01-10', 'pending'), slot('2027-01-17', 'confirmed')];
+    const w = page.waitingOnYou;
+    assert.strictEqual(w.count, 1);
+    assert.strictEqual(w.roles, 'Welcome Team');
 });
 
 test('tapping a corner day of the strip goes to that month', async () => {
@@ -6888,10 +6919,9 @@ test('the way back appears once there is somewhere to come back from', () => {
     assert.strictEqual(page.awayFromToday, true, 'the past is somewhere to come back from too');
 });
 
-test('both layouts carry a way back to today, and the phone greys its out when it would do nothing', () => {
-    // Round 2 (MS-686): the phone toolbar is two rows — stepper + view on top,
-    // month title + labelled Today below — so the way back stays visible but
-    // disabled on the month it already shows.
+test('both layouts carry a way back to today, and the phone shows its only once you are away', () => {
+    // MOS-41: on the phone a day or a week off today counts as away, and
+    // Today appears only then — before that it fights the switch for room.
     const html = readPage('calendar.html');
     const phoneAt = html.indexOf('class="cal-phone-only mt-md');
     const backs = [...html.matchAll(/goToToday\(\)/g)].map(m => m.index);
@@ -6908,10 +6938,9 @@ test('both layouts carry a way back to today, and the phone greys its out when i
     const desktop = html.slice(backs[1] - 400, backs[1] + 400);
     assert.ok(/:disabled="!awayFromToday"/.test(desktop),
         'the desktop way back stays live on the month it goes to');
-    assert.ok(/:disabled="!awayFromToday"/.test(phone),
-        'the phone way back greys out on the month it goes to');
+    assert.ok(/x-show="phoneAwayFromToday"/.test(phone),
+        'the phone way back shows when it would do nothing');
     assert.ok(/m-btn__label">Today</.test(phone), 'the phone way back says Today');
-    assert.ok(/aria-label="Go to today"/.test(phone), 'the phone Today control is named');
 });
 
 test('opening the page puts the rail on this month, not on the first one drawn', async () => {

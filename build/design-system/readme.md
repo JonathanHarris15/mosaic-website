@@ -131,7 +131,7 @@ Each component has a `.prompt.md` (what it is, its variants, a worked example) a
 - **RotaGrid** `.m-rota` — Roles down the side, dates across the top, and what is really stored in the cells.
 - **MonthGrid** `.m-cal` — The month, seven columns wide.
 - **EventChip** `.m-chip` — One event, in a day cell: its name, when and where, then a line for anything it asks of somebody.
-- **MonthStrip** `.m-strip` — The phone's month: seven columns of day numbers, each carrying up to three dots.
+- **MonthStrip** `.m-strip` — The phone's seven columns of days.
 - **Settled** `.m-settled` — Where something cannot change because it is settled, the sentence is the control.
 - **Prose** `.m-prose` — A reading column: a policy, a letter.
 - **Lede** `.m-lede` — An opening sentence inside a document, such as a policy.
