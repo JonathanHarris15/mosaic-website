@@ -782,6 +782,26 @@ test('"Only mine" filters on the Role held on the event itself', () => {
     assert.deepStrictEqual(page.visible.map(o => o.id), ['a']);
 });
 
+test('your part reads the Role name even when the Roles arrive after the events (MOS-41)', async () => {
+    // The page draws the events first and fetches the Role names on their own,
+    // so the "You" line was stamped before any name existed and read the slug.
+    const roles = [{ id: 'welcome', data: () => ({ slug: 'welcome', name: 'Welcome Team' }) }];
+    const page = loadComponent('calendar.js', 'calendarPage', {
+        db: { collection: () => ({ get: async () => ({ docs: roles }) }) },
+    });
+    page.personId = 'me';
+    const occurrence = {
+        id: 'sunday_service__2026-12-20', date: '2026-12-20', seriesId: 'sunday_service',
+        assignments: [{ personId: 'me', roleSlug: 'welcome', slotId: 's1', state: 'pending' }],
+    };
+    page.occurrences = [Object.assign({}, occurrence, { mine: page.myRoleOn(occurrence, null) })];
+    assert.strictEqual(page.occurrences[0].mine.label, 'welcome', 'before the Roles arrive there is only the slug');
+
+    await page.loadRoleDefinitions();
+
+    assert.strictEqual(page.occurrences[0].mine.label, 'Welcome Team');
+});
+
 test('a member sees the roster only when the editor shared it; their own part always', () => {
     const page = loadComponent('calendar-event.js', 'eventDetailPage');
 

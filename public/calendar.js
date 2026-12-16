@@ -400,7 +400,15 @@
                     this.roleDefinitions = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
                 } catch (e) {
                     this.roleDefinitions = [];
+                    return;
                 }
+                // ⚠ THE EVENTS USUALLY GOT HERE FIRST. `init` draws the grid
+                // before it asks for these, and each row's "you" was stamped at
+                // load with no names to read, so it said the slug ("welcome").
+                // Re-read it now that the names exist (MOS-41).
+                this.occurrences = this.occurrences.map(o => o.mine && !o.mine.liturgical
+                    ? Object.assign({}, o, { mine: this.myRoleOn(o, o.service) })
+                    : o);
             },
 
             // ⚠ NOT WHEN THERE IS NOBODY TO BE "MINE". The records are only
