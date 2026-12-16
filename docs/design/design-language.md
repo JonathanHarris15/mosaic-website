@@ -150,7 +150,8 @@ Two pages are allowed to break the header rule, and both already say so in the f
 
 ## Building a control
 
-- Back link names where it goes: `Home`, `Calendar`, `People`. Never `Back`.
+- Back link names where it goes: `Home`, `Calendar`, `People`. Never `Back`. In the phone shell a page sets `MOBILE_HEADER.backLabel` to put the word beside the chevron (`‹ Calendar`); a page reached from more than one place names the one you came from, or shows the bare chevron rather than guess.
+- **The phone Calendar (MOS-41).** One List/Grid switch with words, remembered on the device. The door to Your commitments is a banner on top of both views, the same in each: navy with the count and the Roles when answers are owed, a quiet bordered link when none are. The week strip and the month are `MonthStrip` (`m-strip`, and `m-strip--named` for the month's two named pills a day). Today is a filled circle; the picked day is shaded. Event names on phone rows and the phone Event page are EB Garamond (an Event is a record); tabs and tags there are sentence case. Phone header actions are words (`Cover`, `Away`), not bare glyphs.
 - A field is `.m-field`, a `.m-label`, and `.m-input` or `.m-select`. 48px tall, 16px type. The focus ring is the steel wash. Do not draw another one.
 - `.m-label` is the tracked overline on a field. A section title is `.m-section__title`. Do not invent a third.
 - Button copy is sentence case and names the result: “Log in”, “Update password”. The confirmation uses the same verb. Domain words come from `CONTEXT.md`.
