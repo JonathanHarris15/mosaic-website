@@ -8207,11 +8207,12 @@ test('the List starts at this week, with the weeks before it folded away', () =>
 // ── Answering from the Event page on a phone (MOS-41) ─────────────────────────
 
 test('the Event page answers your own place through the same callable, and undoes a failed one', async () => {
+    /** @type {Array<any>} */
     const calls = [];
     let fail = false;
     const firebase = {
         functions: () => ({
-            httpsCallable: (name) => async (data) => {
+            httpsCallable: (/** @type {string} */ name) => async (/** @type {any} */ data) => {
                 calls.push({ name, data });
                 if (fail) throw new Error('offline');
             },
@@ -8254,7 +8255,7 @@ test('a member’s Event page reads the Role’s name, not its slug (MOS-41)', a
     // The Role Definitions were loaded for editors only, so a member's own
     // part read "coffee". `roles` is member-readable.
     const db = {
-        collection: (name) => ({
+        collection: (/** @type {string} */ name) => ({
             get: async () => ({
                 docs: name === 'roles' ? [{ id: 'coffee', data: () => ({ slug: 'coffee', name: 'Coffee' }) }] : [],
             }),

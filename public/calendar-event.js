@@ -133,6 +133,7 @@
             /** @type {?Record<string, *>} */
             occurrence: null,
             series: null,
+            /** @type {Array<any>} */
             assignments: [],
             storedAssignments: [],
             // Your own answer, given from the phone's "Your part" (MOS-41).

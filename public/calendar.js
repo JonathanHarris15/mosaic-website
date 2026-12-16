@@ -151,6 +151,7 @@
             month: monthOf(todayStr()),
             today: todayStr(),
 
+            /** @type {Array<any>} */
             occurrences: [],
             // The Sundays' service records across the rail, for the liturgy
             // (MS-828): it is fields on these, not Assignments on the
