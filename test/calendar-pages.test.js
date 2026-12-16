@@ -8203,3 +8203,65 @@ test('the List starts at this week, with the weeks before it folded away', () =>
     page.showEarlier = true;
     assert.deepStrictEqual(dates(), ['2026-12-06', '2026-12-13', '2026-12-20']);
 });
+
+// ── Answering from the Event page on a phone (MOS-41) ─────────────────────────
+
+test('the Event page answers your own place through the same callable, and undoes a failed one', async () => {
+    const calls = [];
+    let fail = false;
+    const firebase = {
+        functions: () => ({
+            httpsCallable: (name) => async (data) => {
+                calls.push({ name, data });
+                if (fail) throw new Error('offline');
+            },
+        }),
+    };
+    const page = loadComponent('calendar-event.js', 'eventDetailPage', { firebase });
+    page.personId = 'p_mo';
+    page.occurrence = { id: 'midweek_2099-07-15', date: '2099-07-15' };
+    page.assignments = [
+        { personId: 'p_mo', roleSlug: 'coffee', slotId: 's1', state: 'pending' },
+        { personId: 'p_ada', roleSlug: 'coffee', slotId: 's2', state: 'pending' },
+    ];
+    assert.ok(page.canAnswerMine, 'an unanswered place ahead can be answered');
+
+    await page.answerMine('confirmed');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(calls[0])), { name: 'answerAssignment', data: {
+        occurrenceId: 'midweek_2099-07-15', roleSlug: 'coffee', slotId: 's1', oneOffId: null, state: 'confirmed',
+    } });
+    assert.strictEqual(page.myAssignment.state, 'confirmed');
+    assert.strictEqual(page.assignments[1].state, 'pending', 'somebody else’s place moved');
+    assert.ok(!page.canAnswerMine, 'an answered place still asks');
+
+    // A failure puts the place back the way it was and says so.
+    page.assignments = [{ personId: 'p_mo', roleSlug: 'coffee', slotId: 's1', state: 'pending' }];
+    fail = true;
+    await page.answerMine('declined');
+    assert.strictEqual(page.myAssignment.state, 'pending');
+    assert.ok(page.answerError, 'a failed answer said nothing');
+});
+
+test('a past date does not ask for an answer', () => {
+    const page = loadComponent('calendar-event.js', 'eventDetailPage');
+    page.personId = 'p_mo';
+    page.occurrence = { id: 'x', date: '2000-01-02' };
+    page.assignments = [{ personId: 'p_mo', roleSlug: 'coffee', slotId: 's1', state: 'pending' }];
+    assert.ok(!page.canAnswerMine);
+});
+
+test('a member’s Event page reads the Role’s name, not its slug (MOS-41)', async () => {
+    // The Role Definitions were loaded for editors only, so a member's own
+    // part read "coffee". `roles` is member-readable.
+    const db = {
+        collection: (name) => ({
+            get: async () => ({
+                docs: name === 'roles' ? [{ id: 'coffee', data: () => ({ slug: 'coffee', name: 'Coffee' }) }] : [],
+            }),
+        }),
+    };
+    const page = loadComponent('calendar-event.js', 'eventDetailPage', { db });
+    assert.strictEqual(page.roleName('coffee'), 'coffee');
+    await page.loadRoleNames();
+    assert.strictEqual(page.roleName('coffee'), 'Coffee');
+});

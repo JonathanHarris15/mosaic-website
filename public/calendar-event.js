@@ -135,6 +135,9 @@
             series: null,
             assignments: [],
             storedAssignments: [],
+            // Your own answer, given from the phone's "Your part" (MOS-41).
+            answeringMine: false,
+            answerError: '',
             attendance: [],
             // A file attached to this occurrence (MS-287) — a flyer, a sign-up
             // sheet, a floor plan. Visible to anyone who can see the Event,
@@ -588,7 +591,8 @@
                         // error screen. A signed-out visitor sees no roster
                         // anyway: those rows are editors-or-your-own.
                         !this.rank ? Promise.resolve()
-                            : this.isEditor ? this.loadEditorData() : this.loadPeople(),
+                            : this.isEditor ? this.loadEditorData()
+                                : Promise.all([this.loadPeople(), this.loadRoleNames()]),
 
                         // A Sunday's liturgy lives on the Service document, not
                         // in assignments, and the picker has to see it to know
@@ -674,6 +678,19 @@
                     db.collection('roles').get(),
                 ]);
                 this.storedRoleDefinitions = roles.docs.map(d => Object.assign({ id: d.id }, d.data()));
+            },
+
+            // ⚠ A MEMBER NEEDS THE NAMES TOO. Without them their own part read
+            // its slug ("coffee"). `roles` is member-readable; a refusal only
+            // costs the nicer word, so it is swallowed rather than thrown
+            // (MOS-41).
+            async loadRoleNames() {
+                try {
+                    const roles = await db.collection('roles').get();
+                    this.storedRoleDefinitions = roles.docs.map((/** @type {any} */ d) => Object.assign({ id: d.id }, d.data()));
+                } catch (e) {
+                    console.warn('Role names could not be read:', e);
+                }
             },
 
             // Who a Role needs, its rules and its rest belong to the Event that
@@ -846,6 +863,51 @@
             get myAssignment() {
                 if (!this.personId) return null;
                 return this.assignments.find(a => a.personId === this.personId) || null;
+            },
+
+            // Whether "I can do it" / "Can't make it" are offered: your place,
+            // still unanswered, on a date still ahead.
+            get canAnswerMine() {
+                const mine = this.myAssignment;
+                return !!mine && !this.isPast &&
+                    (mine.state || Core.STATES.PENDING) === Core.STATES.PENDING;
+            },
+
+            // ⚠ THE SAME CALLABLE AS YOUR COMMITMENTS. The roster is editor-only
+            // to write; the server is what lets you answer your own place. Shown
+            // at once, put back if the server says no — a page that keeps
+            // showing a yes it could not save is worse than one that flickers.
+            /** @param {string} state */
+            async answerMine(state) {
+                const mine = this.myAssignment;
+                if (!mine || this.answeringMine || !this.occurrence) return;
+                const before = mine.state || Core.STATES.PENDING;
+                /** @param {string} next */
+                const set = next => {
+                    this.assignments = this.assignments.map((/** @type {any} */ a) =>
+                        a === mine || (a.personId === mine.personId && a.roleSlug === mine.roleSlug &&
+                            (a.slotId || null) === (mine.slotId || null) && (a.oneOffId || null) === (mine.oneOffId || null))
+                            ? Object.assign({}, a, { state: next }) : a);
+                };
+                this.answeringMine = true;
+                this.answerError = '';
+                set(state);
+                try {
+                    const call = firebase.functions().httpsCallable('answerAssignment');
+                    await call({
+                        occurrenceId: this.occurrence.id,
+                        roleSlug: mine.roleSlug,
+                        slotId: mine.slotId || null,
+                        oneOffId: mine.oneOffId || null,
+                        state: state,
+                    });
+                } catch (e) {
+                    console.error('answerAssignment failed:', e);
+                    set(before);
+                    this.answerError = 'That answer could not be saved. Try again in a moment.';
+                } finally {
+                    this.answeringMine = false;
+                }
             },
 
             get needsAttention() { return Core.needsAttention({ assignments: this.assignments }); },
