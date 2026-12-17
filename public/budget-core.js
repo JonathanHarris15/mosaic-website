@@ -492,6 +492,25 @@
     }
 
     /**
+     * The lines members can't see because a line above them, at any level,
+     * shows only its sum. Opening one of these changes nothing for members.
+     * @param {BudgetLine[]} lines @param {?YearBudget} budget
+     * @return {Set<string>}
+     */
+    function hiddenFromMembers(lines, budget) {
+        /** @type {Set<string>} */
+        const hidden = new Set();
+        /** @param {TreeNode} node @param {boolean} under a closed line */
+        const walk = (node, under) => {
+            if (under) hidden.add(node.line.id);
+            const closed = under || !membersSeeUnder(node.line, budget);
+            node.children.forEach((child) => walk(child, closed));
+        };
+        buildTree(lines).roots.forEach((root) => walk(root, false));
+        return hidden;
+    }
+
+    /**
      * A budget as members read it: lines with money on them, down to where a
      * line is closed. A closed line's own lines never appear, not even by name.
      * @param {BudgetLine[]} lines @param {?YearBudget} budget
@@ -611,6 +630,7 @@
         copyYear,
         draftLines,
         membersSeeUnder,
+        hiddenFromMembers,
         memberBudget,
         holdsBudget,
         removal,

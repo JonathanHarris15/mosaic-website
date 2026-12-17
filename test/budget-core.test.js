@@ -449,6 +449,16 @@ test('members see sums only, until a line is opened to them', () => {
     assert.deepStrictEqual(seen({ r: false }), ['s', 'r']);
 });
 
+test('a line under a closed one is hidden, whatever its own setting', () => {
+    /** @param {Record<string, boolean>} membersSee */
+    const hidden = (membersSee) => [...Core.hiddenFromMembers(CHURCH, { ...PLAN, membersSee })];
+    assert.ok(['s1', 's2', 's21'].every((id) => hidden({ s: false, s2: true }).includes(id)));
+    assert.ok(!hidden({ s: false }).includes('s'), 'the closed line itself shows its sum');
+    assert.ok(!hidden({ s: true }).includes('s2'));
+    assert.ok(hidden({ s: true }).includes('s21'));
+    assert.ok(!hidden({ s: true, s2: true }).includes('s21'));
+});
+
 test('hiding lines never changes a sum', () => {
     const m = Core.memberBudget(CHURCH, { ...PLAN, membersSee: {} });
     assert.strictEqual(m.rows[0].budget, 600);

@@ -84,7 +84,10 @@
                 <span class="budget-amt">${money(r.budget)}</span></div>`).join('')}</div></section>`).join('');
     }
 
+    /** The faint eye on a line members can't see, because one above it shows only its sum. */
+    const hiddenMark = `<span class="budget-hidden" role="img" aria-label="Hidden from members" title="Hidden from members by the line above it">${icon('visibility_off')}</span>`;
+
     /** @type {*} */ (global).FinanceBudgetParts = {
-        esc, icon, money, loadError, spinner, shortDate, stampDate, chip, totals, memberTable,
+        esc, icon, money, loadError, spinner, shortDate, stampDate, chip, hiddenMark, totals, memberTable,
     };
 }(typeof window !== 'undefined' ? window : globalThis));

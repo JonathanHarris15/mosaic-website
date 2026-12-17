@@ -133,6 +133,10 @@
 .budget-see { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 34px; padding: 4px 12px 4px 8px; border: 1px solid var(--outline-variant); border-radius: 999px; background: transparent; color: var(--on-surface-variant); font: 500 13px var(--font-sans); cursor: pointer; }
 .budget-see .material-symbols-outlined { font-size: 18px; }
 .budget-see[aria-checked="true"] { background: var(--success-container); color: var(--on-success-container); border-color: transparent; }
+/* A line hidden by one above it: an eye under that line's button, and no button. */
+.budget-hidden { flex: none; display: inline-flex; color: var(--on-surface-variant); opacity: .45; }
+.budget-hidden .material-symbols-outlined { font-size: 18px; }
+.budget-row--edit .budget-hidden { box-sizing: border-box; width: 106px; padding-left: 13px; }
 .budget-see:focus-visible { outline: 2px solid var(--tertiary); outline-offset: 2px; }
 .budget-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 4px; background: var(--surface-container-high); color: var(--on-surface-variant); font: 600 11.5px/1.5 var(--font-sans); vertical-align: middle; }
 .budget-edit__panel { display: grid; gap: 14px; padding: 14px 16px 16px; background: var(--surface-container-low); border-bottom: 1px solid var(--outline-variant); }
@@ -208,8 +212,13 @@
     .budget-edit__acts { width: 100%; }
     .budget-edit__acts .m-btn { flex: 1 1 auto; justify-content: center; }
     .budget-row--edit { display: grid; grid-template-columns: 24px 38px minmax(0, 1fr) auto 40px; gap: 4px 6px; padding-right: 4px; }
-    .budget-row--edit .m-row__title { white-space: normal; }
+    .budget-row--edit .m-row__title { white-space: normal; overflow-wrap: anywhere; }
     .budget-see { grid-row: 2; grid-column: 3 / -1; justify-self: start; }
+    /* Under the number, so the name keeps its width. */
+    .budget-row--edit.budget-row--hidden { row-gap: 0; }
+    .budget-row--edit.budget-row--hidden > * { grid-row: 1 / span 2; }
+    .budget-row--edit.budget-row--hidden > .budget-num { grid-row: 1; align-self: end; }
+    .budget-row--edit.budget-row--hidden > .budget-hidden { grid-row: 2; grid-column: 2; align-self: start; width: auto; padding: 0; }
     .budget-edit__amt { width: 104px; }
     .budget-row--edit .budget-money-in { padding: 0 8px; }
     .budget-colhead .budget-edit__amt { flex-basis: auto; margin-right: 46px; }
