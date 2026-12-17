@@ -47,7 +47,7 @@ suite('Online giving: what a browser may touch', () => {
         await env.withSecurityRulesDisabled(async (c) => {
             const db = c.firestore();
             for (const [name, data] of Object.entries(ACCOUNTS)) await db.doc('users/' + name).set(data);
-            await db.doc(PORTAL).set({ slug: 'give', title: 'Give', fundIds: ['general'], open: true });
+            await db.doc(PORTAL).set({ slug: 'give', title: 'Give', fundIds: ['general'], active: true });
             await db.doc(PAYOUT).set({ amountCents: 10000, arrivalDay: '2026-12-01', rowIds: ['stripe_ch_1'], depositId: null });
             await db.doc(EVENT).set({ type: 'charge.succeeded' });
             await db.doc(ACCOUNT).set({ accountId: 'acct_1' });
@@ -73,8 +73,8 @@ suite('Online giving: what a browser may touch', () => {
     test('the treasurer makes and changes Payment portals', async () => {
         const db = as('treasurer');
         await RT.assertSucceeds(db.doc(PORTAL).get());
-        await RT.assertSucceeds(db.doc(PORTAL).update({ open: false }));
-        await RT.assertSucceeds(db.doc('finance_portals/pt2').set({ slug: 'missions', title: 'Missions', fundIds: ['general'], open: true }));
+        await RT.assertSucceeds(db.doc(PORTAL).update({ active: false }));
+        await RT.assertSucceeds(db.doc('finance_portals/pt2').set({ slug: 'missions', title: 'Missions', fundIds: ['general'], active: true }));
     });
 
     test('the treasurer reads payouts but can\'t change one or mark an event seen', async () => {

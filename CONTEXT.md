@@ -1471,7 +1471,7 @@ The latest charge date the [[QuickBooks connection]] has brought in (never a fut
 A person or the [[Spending categorizer]] moving a QuickBooks charge to another [[Budget line]] here, sent back to QuickBooks as that line's account, so the two books agree. One that QuickBooks refuses is listed as **Not saved to QuickBooks** with Retry. A line the sync placed by account number is never written back. A code and planning word; the screen says "Not saved to QuickBooks".
 
 **Payment portal**:
-A public page people give through, with its own link, title and short text, set to one [[Fund]] (no picker) or several (the giver picks). The church's main Give link is a portal set to General. Served to signed-out visitors through one closed door, like a public form ([ADR 0051](docs/adr/0051-a-public-form-is-served-and-answered-through-one-closed-door.md)).
+A public page people give through, with its own link, title and short text, set to one [[Fund]] (no picker) or several (the giver picks). The church's main Give link is a portal set to General. Served to signed-out visitors through one closed door, like a public form ([ADR 0051](docs/adr/0051-a-public-form-is-served-and-answered-through-one-closed-door.md)), at `/give/<link>`. A portal is **open** or **closed**; a closed one, or any portal while the church's Stripe can't take payments, tells the giver so and takes nothing. The giver picks card or bank account before paying, so ticking **cover the fee** adds exactly Stripe's fee for that method. A code and planning word; the screen says "Giving page".
 _Avoid_: donation page, giving form, givable fund
 
 **Registration payment**:

@@ -4812,14 +4812,14 @@ function stripeCallable(options, body) {
 
 // The Connect Stripe button: Stripe's onboarding address to open.
 exports.stripeConnectStart = stripeCallable({}, (/** @type {*} */ r) =>
-  stripeConnectStartCore(stripeDeps(), r.auth, r.data || {}));
+  stripeConnectStartCore(stripeDeps(), r.auth || null, r.data || {}));
 
 // Back from Stripe, and whenever Settings opens.
 exports.stripeConnectCheck = stripeCallable({}, (/** @type {*} */ r) =>
-  stripeConnectCheckCore(stripeDeps(), r.auth));
+  stripeConnectCheckCore(stripeDeps(), r.auth || null));
 
 exports.stripeDisconnect = stripeCallable({}, (/** @type {*} */ r) =>
-  stripeDisconnectCore(stripeDeps(), r.auth));
+  stripeDisconnectCore(stripeDeps(), r.auth || null));
 
 // The give page's one door (ADR 0051). Signed out is the ordinary caller.
 // App Check is checked the way publicForm checks it, and for the same
@@ -4827,8 +4827,8 @@ exports.stripeDisconnect = stripeCallable({}, (/** @type {*} */ r) =>
 exports.givePortal = stripeCallable(
     {enforceAppCheck: false, invoker: "public"},
     async (/** @type {*} */ request) => {
-      const appCheck = appCheckDoor.verdict(
-          PUBLIC_FORM_APP_CHECK_MODE.value(), request.app);
+      const appCheck = /** @type {*} */ (appCheckDoor.verdict(
+          PUBLIC_FORM_APP_CHECK_MODE.value(), request.app));
       if (appCheck.log) {
         const d = request.data || {};
         log("givePortal app-check", Object.assign(

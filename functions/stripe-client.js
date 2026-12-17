@@ -278,5 +278,5 @@ function signFor(rawBody, secret, t) {
 }
 
 module.exports = {
-  API, API_VERSION, stripe, encode, verifySignature, signFor,
+  stripe, encode, verifySignature, signFor,
 };

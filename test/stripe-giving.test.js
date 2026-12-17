@@ -20,14 +20,19 @@ const SECRET = 'whsec_test';
 const NOW = new Date('2027-03-08T15:00:00Z');
 const ACCT = 'acct_grace';
 
-const meta = (m) => Object.assign({
+const meta = (/** @type {*} */ m) => Object.assign({
     mosaic: 'gift', portalId: 'portal1', fundId: 'general', amountCents: '10000', coverFee: 'yes',
     name: 'Ada Lindqvist', email: 'ada@example.org', address: '1 Elm St', personId: '',
 }, m);
 
-/** A fake Stripe: answers by method and path, and records each call. */
+/**
+ * A fake Stripe: answers by method and path, and records each call.
+ * @param {*} [over]
+ */
 function fakeStripe(over) {
+    /** @type {Array<*>} */
     const calls = [];
+    /** @type {Record<string, *>} */
     const charges = {
         ch_card: {id: 'ch_card', amount: 10330, created: Date.parse('2027-03-07T18:00:00Z') / 1000, status: 'succeeded',
             payment_method_details: {type: 'card'}, balance_transaction: {id: 'txn_1', fee: 330, net: 10000},
@@ -46,17 +51,18 @@ function fakeStripe(over) {
         payoutTxns: [{id: 'txn_1', type: 'charge', source: {id: 'ch_card'}, net: 10000}, {id: 'txn_po', type: 'payout', source: 'po_1', net: -10000}],
         portals: [],
     }, over || {});
+    /** @param {string} url @param {*} init */
     async function fetch(url, init) {
         const u = new URL(url);
         const method = init.method;
         const body = init.body ? Object.fromEntries(new URLSearchParams(init.body)) : {};
         calls.push({method, path: u.pathname, account: init.headers['Stripe-Account'] || null, body, query: u.search});
-        const ok = (json) => ({ok: true, status: 200, json: async () => json});
+        const ok = (/** @type {*} */ json) => ({ok: true, status: 200, json: async () => json});
         if (method === 'POST' && u.pathname === '/v1/accounts') return ok({id: ACCT});
         if (method === 'POST' && u.pathname === '/v1/account_links') return ok({url: 'https://connect.stripe.com/setup/s/abc'});
         if (method === 'GET' && u.pathname === `/v1/accounts/${ACCT}`) return ok(state.account);
         if (method === 'POST' && u.pathname === '/v1/checkout/sessions') return ok({id: 'cs_1', client_secret: 'cs_1_secret'});
-        if (method === 'GET' && u.pathname.startsWith('/v1/charges/')) return ok(state.charges[u.pathname.split('/').pop()]);
+        if (method === 'GET' && u.pathname.startsWith('/v1/charges/')) return ok(state.charges[String(u.pathname.split('/').pop())]);
         if (method === 'GET' && u.pathname === '/v1/payouts/po_1') return ok(state.payout);
         if (method === 'GET' && u.pathname === '/v1/balance_transactions') return ok({data: state.payoutTxns, has_more: false});
         if (method === 'GET' && u.pathname === '/v1/billing_portal/configurations') return ok({data: state.portals});
@@ -68,6 +74,7 @@ function fakeStripe(over) {
     return {fetch, calls, state};
 }
 
+/** @param {*} [extra] */
 function church(extra) {
     return fakeDb(Object.assign({
         'users/u1': TREASURER,
@@ -88,6 +95,7 @@ const connected = {
     'finance_settings/stripe': {state: 'connected', canTakePayments: true, manageUrl: 'https://billing.stripe.com/p/login/grace'},
 };
 
+/** @param {*} db @param {*} s @param {*} [over] */
 function deps(db, s, over) {
     return Object.assign({
         db, fetch: s.fetch, now: () => NOW, secretKey: 'sk_test_x', publishableKey: 'pk_test_x',
@@ -96,10 +104,12 @@ function deps(db, s, over) {
 }
 
 let evt = 0;
+/** @param {string} type @param {*} object @param {*} [account] */
 function event(type, object, account) {
     const body = JSON.stringify({id: 'evt_' + (++evt), type, account: account === undefined ? ACCT : account, data: {object}});
     return {body, sig: signFor(body, SECRET, Math.floor(NOW.getTime() / 1000))};
 }
+/** @param {*} d @param {string} type @param {*} object @param {*} [account] */
 async function send(d, type, object, account) {
     const e = event(type, object, account);
     return G.handleWebhook(d, e.body, e.sig);
@@ -172,7 +182,7 @@ describe('the give door', () => {
 
     test('a several-fund portal shows only its funds', async () => {
         const out = await G.givePortal(deps(church(connected), fakeStripe()), undefined, {action: 'read', slug: 'building'});
-        assert.deepEqual(out.funds.map((f) => f.name), ['General', 'Building']);
+        assert.deepEqual(out.funds.map((/** @type {*} */ f) => f.name), ['General', 'Building']);
     });
 
     test('a signed-in member\'s details are filled in', async () => {

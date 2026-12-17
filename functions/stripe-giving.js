@@ -472,7 +472,7 @@ async function giverFor(deps, meta) {
     email, name: meta.name,
   }, givers, people);
   if (match.giverId) {
-    const g = givers.find((x) => x.id === match.giverId);
+    const g = givers.find((/** @type {*} */ x) => x.id === match.giverId);
     return Object.assign({}, g, match.ambiguous ? {needsLook: true} : {});
   }
   const made = Object.assign({}, match.create, {
@@ -660,7 +660,8 @@ async function linkPayouts(db) {
     if (ok) {
       linked++;
       // The deposit is taken now; the next payout looks at the rest.
-      const i = deposits.findIndex((d) => d.id === depositId);
+      const i = deposits.findIndex(
+          (/** @type {*} */ d) => d.id === depositId);
       if (i !== -1) {
         deposits[i] = Object.assign({}, deposits[i], {giftCount: 1});
       }

@@ -44,7 +44,7 @@ describe('fees', () => {
 
 describe('portals', () => {
     const funds = [{ id: 'f-bldg', name: 'Building' }, { id: 'f-old', name: 'Old appeal', closed: true }];
-    const portal = (p) => Object.assign({ slug: 'give', title: 'Give', text: '', fundIds: ['general'], active: true }, p);
+    const portal = (/** @type {*} */ p) => Object.assign({ slug: 'give', title: 'Give', text: '', fundIds: ['general'], active: true }, p);
 
     test('a portal set to General is fine', () => {
         assert.deepStrictEqual(Core.portalErrors(portal({}), funds, []), []);
@@ -92,7 +92,7 @@ describe('portals', () => {
 });
 
 describe('a gift before Checkout', () => {
-    const gift = (g) => Object.assign({
+    const gift = (/** @type {*} */ g) => Object.assign({
         amountCents: 5000, frequency: 'once', method: 'card', coverFee: false,
         name: 'Ada Lindqvist', email: 'Ada@Example.org', address: '1 Elm St, Bryan TX',
     }, g);
@@ -148,7 +148,7 @@ describe('a gift before Checkout', () => {
 describe('a charge in the Ledger', () => {
     const meta = { mosaic: 'gift', portalId: 'p1', fundId: 'f-bldg', name: 'Ada Lindqvist', email: 'ada@example.org' };
     const ctx = { day: '2027-03-07', giver: { id: 'g1', name: 'Ada Lindqvist' }, answer: { lineId: 'l4100', reason: 'Ada was a Member on Mar 7, 2027' } };
-    const charge = (c) => Object.assign({
+    const charge = (/** @type {*} */ c) => Object.assign({
         id: 'ch_1', amount: 10330, created: 1804435200, status: 'succeeded',
         payment_method_details: { type: 'card' },
         balance_transaction: { id: 'txn_1', fee: 330, net: 10000 },
@@ -233,7 +233,7 @@ describe('payouts', () => {
         });
     });
 
-    const dep = (d) => Object.assign({ id: 'qb_Deposit_1', date: '2027-03-10', grossCents: 12420, giftCount: 0, adjustmentCount: 0 }, d);
+    const dep = (/** @type {*} */ d) => Object.assign({ id: 'qb_Deposit_1', date: '2027-03-10', grossCents: 12420, giftCount: 0, adjustmentCount: 0 }, d);
 
     test('a payout becomes the one deposit of the same amount a few days either side', () => {
         const payout = { amountCents: 12420, arrivalDay: '2027-03-09' };
