@@ -117,7 +117,6 @@ jobs:
           printf '%s\n' \
             'PUBLIC_FORM_APP_CHECK_MODE=off' \
             'MCP_ISSUER_URL=https://mosaic-manager-ghost-mcp.web.app' \
-            'QUICKBOOKS=on' \
             > functions/.env.mosaic-manager-ghost
 
       - name: Refuse a deploy that is not the ghost

@@ -126,8 +126,9 @@ prod deploy until the fix. Now they are declared only when the deploy's
 dotenv has `QUICKBOOKS=on`. Off, the `quickbooks*` functions still load, and
 Connect says "QuickBooks isn't set up for this site yet".
 
-Both projects have it on (Dec 2026, after Intuit approved the app). To turn
-it on for another project:
+The church project has it on (Dec 2026, after Intuit approved the app). The
+ghost does not yet: it needs the app's Development keys and its own token
+key first. To turn it on for a project:
 
 1. Set `INTUIT_CLIENT_ID`, `INTUIT_CLIENT_SECRET` and `QUICKBOOKS_TOKEN_KEY`
    (32 random bytes, base64: `openssl rand -base64 32`) on that project.
