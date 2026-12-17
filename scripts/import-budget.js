@@ -3,8 +3,8 @@
  * from a CSV of the treasurer's spreadsheet.
  *
  * One-time, per church: it refuses to run when any Budget line already exists,
- * or when the year's Budget does. After that the Budget tab is where lines and
- * amounts are edited, and next year starts as a copy of this one.
+ * or when the year's Budget does. It writes a DRAFT (ADR 0089): the lines and
+ * amounts come into use when the treasurer publishes it on the Budget tab.
  *
  * The CSV is the treasurer's own sheet, exported. Two layouts are read:
  *
@@ -276,14 +276,10 @@ if (require.main === module) {
         if (result.problems.length || !existingLines.empty || existingYear.exists) {
             throw new Error('Not writing: fix the problems above first.');
         }
-        const batch = db.batch();
-        for (const line of result.lines) {
-            const { id, ...data } = line;
-            batch.set(db.collection('finance_lines').doc(id), data);
-        }
-        batch.set(db.collection('finance_budgets').doc(String(year)), result.budget);
-        await batch.commit();
-        console.log(`Wrote ${result.lines.length} lines and the FY${year} budget.`);
+        await db.collection('finance_budget_drafts').doc(String(year)).create(Object.assign({}, result.budget, {
+            membersSee: {}, added: result.lines, changes: {}, from: null, startedAt: new Date().toISOString(),
+        }));
+        console.log(`Wrote a draft of FY${year} with ${result.lines.length} lines. Publish it on the Budget tab.`);
     })().catch((err) => {
         console.error(err.message || err);
         process.exit(1);

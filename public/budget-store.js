@@ -1,12 +1,28 @@
 // Budget Store — the Budget tab's reads and writes (MOS-24).
 //
 // finance_lines/{id}        number, name, parentId, kind, retired
-// finance_budgets/{year}    year, amounts {lineId: cents}, quarters {lineId: [q1..q4]}
+// finance_budgets/{year}    a published budget: year, amounts {lineId: cents},
+//                           quarters {lineId: [q1..q4]}, membersSee {lineId: bool},
+//                           publishedAt, publishedBy
+// finance_budget_drafts/{year}  a draft: the same amounts, quarters and
+//                           membersSee, plus what it would do to the lines:
+//                           added [line], changes {lineId: {number?, name?,
+//                           parentId?, retired?}}; and startedAt, from
 // finance_settings/main     fyStartMonth (1–12, January when missing)
 //
-// All three are behind the closed finance door: only `finance.full` reads or
-// writes them (ADR 0087). Readers holding only `finance.reports` never come
-// here; they call the financeTotals function.
+// All four are behind the closed finance door: only `finance.full` reads or
+// writes them (ADR 0087). Other readers never come here: `finance.reports`
+// calls the financeTotals function, members publishedBudgets.
+//
+// EVERYTHING is changed in a draft (ADR 0089), and `publishDraft` puts it into
+// use in one write. A draft is its own collection, so nothing that reads
+// budgets or lines (reports, pickers, projections) can count one by forgetting
+// to ask. Changing a published budget is a draft of the same year.
+//
+// A line with money in it for the draft's year can't be taken out, only
+// renamed, given another amount, or moved under another line. And a line with
+// money on it, in any year, can't take lines under it: a parent shows only the
+// sum of its children, so its own money would vanish.
 //
 // Every write is checked by BudgetCore against the WHOLE tree as it will be
 // after the write, so the screen can't save what the model refuses. A refusal
@@ -23,11 +39,18 @@
 
     const LINES = 'finance_lines';
     const BUDGETS = 'finance_budgets';
+    const DRAFTS = 'finance_budget_drafts';
+    // Where money that names a line is written: the Ledger, and imported
+    // spending from before it.
+    const MONEY = ['finance_ledger', 'finance_import_spending'];
     const SETTINGS = 'finance_settings';
 
     // The shapes BudgetCore works on (restated: its typedefs live in its own scope).
     /** @typedef {{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}} BudgetLine */
-    /** @typedef {{year?: ?number, amounts: Record<string, number>, quarters: Record<string, number[]>}} YearBudget */
+    /** @typedef {{year?: ?number, amounts: Record<string, number>, quarters: Record<string, number[]>, membersSee?: Record<string, boolean>, publishedAt?: string, publishedBy?: ?string}} YearBudget */
+    /** @typedef {{number?: number, name?: string, parentId?: ?string, retired?: boolean}} LineChange */
+    /** @typedef {YearBudget & {year: number, added: BudgetLine[], changes: Record<string, LineChange>, startedAt?: string, from?: ?number}} Draft */
+    /** @typedef {{startMonth: number, lines: BudgetLine[], budgets: Record<number, YearBudget>, drafts: Record<number, Draft>}} Books */
     /** @typedef {{code: string, lineId: string}} BudgetError */
 
     /**
@@ -47,13 +70,14 @@
 
     /**
      * @param {*} db Firestore handle
-     * @return {Promise<{startMonth: number, lines: BudgetLine[], budgets: Record<number, YearBudget>}>}
+     * @return {Promise<Books>}
      */
     async function loadAll(db) {
-        const [settingsSnap, linesSnap, budgetsSnap] = await Promise.all([
+        const [settingsSnap, linesSnap, budgetsSnap, draftsSnap] = await Promise.all([
             db.collection(SETTINGS).doc('main').get(),
             db.collection(LINES).get(),
             db.collection(BUDGETS).get(),
+            db.collection(DRAFTS).get(),
         ]);
         const settings = settingsSnap.exists ? settingsSnap.data() : {};
         const lines = linesSnap.docs.map((/** @type {*} */ d) => Object.assign({ id: d.id }, d.data(), {
@@ -62,82 +86,16 @@
         }));
         /** @type {Record<number, YearBudget>} */
         const budgets = {};
-        for (const d of budgetsSnap.docs) {
-            const data = d.data();
-            budgets[Number(d.id)] = {
-                year: Number(d.id),
-                amounts: data.amounts || {},
-                quarters: data.quarters || {},
-            };
-        }
+        for (const d of budgetsSnap.docs) budgets[Number(d.id)] = readBudget(d, Number(d.id));
+        /** @type {Record<number, Draft>} */
+        const drafts = {};
+        for (const d of draftsSnap.docs) drafts[Number(d.id)] = readDraft(d, Number(d.id));
         return {
             startMonth: Number.isInteger(settings.fyStartMonth) ? settings.fyStartMonth : 1,
             lines,
             budgets,
+            drafts,
         };
-    }
-
-    // ── Lines ────────────────────────────────────────────────────────────────
-
-    /**
-     * Add a line, or rename, renumber or move one. Its kind comes from its
-     * parent, or from its number at the top. A line that holds a budget in any
-     * year can't take lines under it: its money would vanish from the totals.
-     * Empty (zero) entries on that parent are cleared in the same write.
-     * @param {*} db Firestore handle
-     * @param {BudgetLine[]} lines
-     * @param {Record<number, YearBudget>} budgets
-     * @param {{id?: string, number: number, name: *, parentId?: ?string}} edit
-     * @return {Promise<BudgetLine>}
-     */
-    async function saveLine(db, lines, budgets, edit) {
-        const ref = edit.id ? db.collection(LINES).doc(edit.id) : db.collection(LINES).doc();
-        const before = /** @type {Partial<BudgetLine>} */ (lines.find((l) => l.id === edit.id) || {});
-        const parent = lines.find((l) => l.id === (edit.parentId || null));
-        const line = {
-            id: ref.id,
-            number: edit.number,
-            name: String(edit.name || '').trim(),
-            parentId: edit.parentId || null,
-            kind: parent ? parent.kind : Core.kindForNumber(edit.number),
-            retired: before.retired === true,
-        };
-        const after = lines.filter((l) => l.id !== line.id).concat([line]);
-        const errors = Core.validateLines(after);
-        if (errors.length) refuse(errors, after);
-        const newParent = parent && parent.id !== before.parentId && Core.isBottom(lines, parent.id) ? parent : null;
-        if (newParent && Core.holdsBudget(Object.values(budgets), newParent.id)) {
-            throw new Error(`${newParent.number} ${newParent.name} has a budget. Move its amount to a line of its own first.`);
-        }
-        const { id, ...data } = line;
-        await db.runTransaction(async (/** @type {*} */ tx) => {
-            const cleared = newParent ? await withoutLine(tx, db, budgets, newParent.id) : [];
-            for (const [budgetRef, next] of cleared) tx.set(budgetRef, next);
-            tx.set(ref, data);
-        });
-        return line;
-    }
-
-    /**
-     * Read, inside a transaction, every budget year that mentions a line and
-     * work out each without it. Reads the stored copy, not the screen's, so a
-     * write from another tab isn't undone.
-     * @param {*} tx @param {*} db
-     * @param {Record<number, YearBudget>} budgets @param {string} lineId
-     * @return {Promise<Array<[*, YearBudget]>>}
-     */
-    async function withoutLine(tx, db, budgets, lineId) {
-        /** @type {Array<[*, YearBudget]>} */
-        const out = [];
-        for (const year of Object.keys(budgets)) {
-            const budgetRef = db.collection(BUDGETS).doc(String(year));
-            const stored = readBudget(await tx.get(budgetRef), Number(year));
-            if (!(lineId in stored.amounts) && !(lineId in stored.quarters)) continue;
-            delete stored.amounts[lineId];
-            delete stored.quarters[lineId];
-            out.push([budgetRef, stored]);
-        }
-        return out;
     }
 
     /**
@@ -146,97 +104,363 @@
      */
     function readBudget(snap, year) {
         const d = snap.exists ? snap.data() : {};
-        return { year, amounts: Object.assign({}, d.amounts), quarters: Object.assign({}, d.quarters) };
-    }
-
-    /**
-     * Take a line away: delete it when nothing has touched it, otherwise retire it.
-     * @param {*} db Firestore handle
-     * @param {BudgetLine[]} lines
-     * @param {Record<number, YearBudget>} budgets
-     * @param {string} lineId
-     * @return {Promise<'deleted'|'retired'>}
-     */
-    async function removeLine(db, lines, budgets, lineId) {
-        const verdict = Core.removal(lines, lineId, { budgets: Object.values(budgets) });
-        if (verdict === 'has-children') {
-            throw new Error('Move or remove the lines under this one first.');
-        }
-        if (verdict === 'retire') {
-            await db.collection(LINES).doc(lineId).update({ retired: true });
-            return 'retired';
-        }
-        await db.runTransaction(async (/** @type {*} */ tx) => {
-            const cleared = await withoutLine(tx, db, budgets, lineId);
-            for (const [budgetRef, next] of cleared) tx.set(budgetRef, next);
-            tx.delete(db.collection(LINES).doc(lineId));
+        return Object.assign({}, d, {
+            year,
+            amounts: Object.assign({}, d.amounts),
+            quarters: Object.assign({}, d.quarters),
+            membersSee: Object.assign({}, d.membersSee),
         });
-        return 'deleted';
     }
 
     /**
-     * @param {*} db Firestore handle
-     * @param {BudgetLine[]} lines
-     * @param {string} lineId
+     * @param {*} snap a finance_budget_drafts document @param {number} year
+     * @return {Draft}
      */
-    async function restoreLine(db, lines, lineId) {
-        const line = /** @type {BudgetLine} */ (lines.find((l) => l.id === lineId));
-        const after = lines.map((l) => (l.id === lineId ? Object.assign({}, l, { retired: false }) : l));
-        const errors = Core.validateLines(after);
-        if (errors.length) refuse(errors, after);
-        await db.collection(LINES).doc(line.id).update({ retired: false });
+    function readDraft(snap, year) {
+        const d = snap.exists ? snap.data() : {};
+        return /** @type {Draft} */ (Object.assign(readBudget(snap, year), {
+            added: (d.added || []).slice(),
+            changes: Object.assign({}, d.changes),
+        }));
     }
 
-    // ── Amounts ──────────────────────────────────────────────────────────────
+    /**
+     * The financial years a line has money in, spent or received.
+     * @param {*} db @param {number} startMonth @param {string} lineId
+     * @return {Promise<number[]>}
+     */
+    async function moneyYears(db, startMonth, lineId) {
+        const snaps = await Promise.all(MONEY.map((name) => db.collection(name).where('lineId', '==', lineId).get()));
+        const years = new Set();
+        for (const snap of snaps) {
+            for (const d of snap.docs) if (d.data().date) years.add(Core.periodOf(d.data().date, startMonth).year);
+        }
+        return [...years].sort();
+    }
+
+    /** @param {BudgetLine} l */
+    const called = (l) => `${l.number} ${l.name}`;
 
     /**
-     * Set a bottom line's amount for one year, and its quarter split with it
-     * (null for an even split). The two are written together so a split can
-     * never be left behind adding up to an old amount.
-     * @param {*} db Firestore handle
-     * @param {BudgetLine[]} lines
-     * @param {YearBudget} budget
-     * @param {string} lineId
-     * @param {number} cents
-     * @param {?number[]} quarters
-     * @return {Promise<YearBudget>}
+     * Refuse a line that can't take lines under it: one with money on it in
+     * any year, or with a budget in one.
+     * @param {*} db @param {Books} books @param {BudgetLine} parent
+     * @param {YearBudget[]} others the published budgets of other years
      */
-    async function setAmount(db, lines, budget, lineId, cents, quarters) {
-        const ref = db.collection(BUDGETS).doc(String(budget.year));
+    async function refuseParent(db, books, parent, others) {
+        if (Core.holdsBudget(others, parent.id)) {
+            throw new Error(`${called(parent)} has a budget in another year, so it can't take lines under it.`);
+        }
+        if ((await moneyYears(db, books.startMonth, parent.id)).length) {
+            throw new Error(`${called(parent)} has money in it, so it can't take lines under it. Make a new line and move ${parent.name} into that.`);
+        }
+    }
+
+    /** @param {Books} books @param {number} year @return {YearBudget[]} */
+    const otherYears = (books, year) => Object.values(books.budgets).filter((b) => b.year !== year);
+
+    /**
+     * Read, inside a transaction, every budget and draft that mentions any of
+     * these lines and work out each without them. Reads the stored copy, not
+     * the screen's, so a write from another tab isn't undone.
+     * @param {*} tx @param {*} db
+     * @param {Books} books @param {string[]} lineIds
+     * @param {?number} [exceptYear] a year whose budget and draft are being written anyway
+     * @return {Promise<Array<[*, YearBudget]>>}
+     */
+    async function withoutLines(tx, db, books, lineIds, exceptYear) {
+        /** @type {Array<[*, YearBudget]>} */
+        const out = [];
+        if (!lineIds.length) return out;
+        /** @type {Array<[string, string]>} */
+        const places = [];
+        for (const y of Object.keys(books.budgets)) places.push([BUDGETS, y]);
+        for (const y of Object.keys(books.drafts)) places.push([DRAFTS, y]);
+        for (const [name, year] of places) {
+            if (Number(year) === exceptYear) continue;
+            const budgetRef = db.collection(name).doc(year);
+            const snap = await tx.get(budgetRef);
+            if (!snap.exists) continue;
+            const stored = readBudget(snap, Number(year));
+            const hit = lineIds.filter((id) => id in stored.amounts || id in stored.quarters);
+            if (!hit.length) continue;
+            for (const id of hit) {
+                delete stored.amounts[id];
+                delete stored.quarters[id];
+            }
+            out.push([budgetRef, stored]);
+        }
+        return out;
+    }
+
+    // ── Drafts ───────────────────────────────────────────────────────────────
+
+    const GONE = 'This draft is no longer here: someone published or deleted it.';
+
+    /**
+     * Change the stored draft in one transaction. Starts from the stored copy,
+     * not the screen's, so another tab's changes to other lines survive, and
+     * refuses when the draft is gone rather than bringing it back.
+     * @param {*} db @param {number} year
+     * @param {(draft: Draft) => void} change
+     * @return {Promise<Draft>}
+     */
+    async function changeDraft(db, year, change) {
+        const ref = db.collection(DRAFTS).doc(String(year));
         return db.runTransaction(async (/** @type {*} */ tx) => {
-            // Start from the stored year, not the screen's copy, so another
-            // tab's amounts on other lines survive this write.
-            const next = readBudget(await tx.get(ref), /** @type {number} */ (budget.year));
-            next.amounts[lineId] = cents;
-            if (quarters) next.quarters[lineId] = quarters.slice();
-            else delete next.quarters[lineId];
-            const errors = Core.validateBudget(lines, next).filter((/** @type {BudgetError} */ e) => e.lineId === lineId);
-            if (errors.length) refuse(errors, lines);
+            const snap = await tx.get(ref);
+            if (!snap.exists) throw new Error(GONE);
+            const next = readDraft(snap, year);
+            change(next);
             tx.set(ref, next);
             return next;
         });
     }
 
     /**
-     * Start a new year as a copy of another. Refused when that year already
-     * exists, so starting it twice can't wipe edits.
+     * Start a year's draft, as a copy of a budget or empty. One draft a year:
+     * starting it twice can't wipe edits.
      * @param {*} db Firestore handle
      * @param {BudgetLine[]} lines
-     * @param {?YearBudget} fromBudget
      * @param {number} year
+     * @param {?YearBudget} from
+     * @param {Date} [now] injected in tests
+     * @return {Promise<Draft>}
+     */
+    async function createDraft(db, lines, year, from, now) {
+        const ref = db.collection(DRAFTS).doc(String(year));
+        const draft = Object.assign(from ? Core.copyYear(from, lines, year) : { year, amounts: {}, quarters: {}, membersSee: {} }, {
+            added: [],
+            changes: {},
+            from: from ? from.year : null,
+            startedAt: (now || new Date()).toISOString(),
+        });
+        // Not a transaction: the browser's Firebase (9.6.1) refuses to write,
+        // in one, a document that was deleted before, and publishing or
+        // discarding deletes the last draft. Two people starting the same
+        // year in the same second get one draft, as neither has typed yet.
+        const snap = await ref.get();
+        if (snap.exists) throw new Error(`FY${year} already has a draft. Open it instead.`);
+        await ref.set(draft);
+        return draft;
+    }
+
+    /** @param {*} db @param {number} year */
+    async function deleteDraft(db, year) {
+        await db.collection(DRAFTS).doc(String(year)).delete();
+    }
+
+    /**
+     * Set a bottom line's amount in a draft, and its quarter split with it
+     * (null for an even split). The two are written together so a split can
+     * never be left behind adding up to an old amount.
+     * @param {*} db Firestore handle
+     * @param {BudgetLine[]} lines
+     * @param {number} year
+     * @param {string} lineId
+     * @param {number} cents
+     * @param {?number[]} quarters
+     * @return {Promise<Draft>}
+     */
+    async function setAmount(db, lines, year, lineId, cents, quarters) {
+        return changeDraft(db, year, (next) => {
+            next.amounts[lineId] = cents;
+            if (quarters) next.quarters[lineId] = quarters.slice();
+            else delete next.quarters[lineId];
+            const all = Core.draftLines(lines, next);
+            const errors = Core.validateBudget(all, next).filter((/** @type {BudgetError} */ e) => e.lineId === lineId);
+            if (errors.length) refuse(errors, all);
+        });
+    }
+
+    /**
+     * Whether members see the lines under this one once the draft is published.
+     * @param {*} db @param {number} year @param {string} lineId @param {boolean} open
+     */
+    async function setMembersSee(db, year, lineId, open) {
+        return changeDraft(db, year, (next) => {
+            next.membersSee = Object.assign({}, next.membersSee, { [lineId]: open });
+        });
+    }
+
+    /**
+     * Add a line in a draft, or rename, renumber or move one. Its kind comes
+     * from its parent, or from its number at the top; a line the church already
+     * has keeps its kind. The church's own lines change when the draft is
+     * published, and not before: a line for a new hire must not show up in a
+     * picker while the idea is being weighed.
+     * @param {*} db @param {Books} books @param {number} year
+     * @param {{id?: string, number: number, name: *, parentId?: ?string}} edit
+     * @return {Promise<{draft: Draft, line: BudgetLine}>}
+     */
+    async function saveLine(db, books, year, edit) {
+        const id = edit.id || db.collection(LINES).doc().id;
+        const parentId = edit.parentId || null;
+        const own = books.lines.find((l) => l.id === id);
+        const shown = Core.draftLines(books.lines, books.drafts[year]);
+        const parent = shown.find((/** @type {BudgetLine} */ l) => l.id === parentId) || null;
+        const was = shown.find((/** @type {BudgetLine} */ l) => l.id === id);
+        const newParent = parent && (!was || was.parentId !== parentId) && Core.isBottom(shown, parent.id) ? parent : null;
+        if (newParent) await refuseParent(db, books, newParent, otherYears(books, year));
+        /** @type {BudgetLine} */
+        const line = {
+            id,
+            number: edit.number,
+            name: String(edit.name || '').trim(),
+            parentId,
+            kind: own ? own.kind : parent ? parent.kind : Core.kindForNumber(edit.number),
+            retired: was ? was.retired : false,
+        };
+        const draft = await changeDraft(db, year, (next) => {
+            if (own) {
+                /** @type {LineChange} */
+                const change = {};
+                if (line.number !== own.number) change.number = line.number;
+                if (line.name !== own.name) change.name = line.name;
+                if (line.parentId !== own.parentId) change.parentId = line.parentId;
+                if (line.retired !== own.retired) change.retired = line.retired;
+                if (Object.keys(change).length) next.changes[id] = change;
+                else delete next.changes[id];
+            } else {
+                next.added = next.added.filter((l) => l.id !== id).concat([line]);
+            }
+            const all = Core.draftLines(books.lines, next);
+            const errors = Core.validateLines(all);
+            if (errors.length) refuse(errors.filter((/** @type {BudgetError} */ e) => e.lineId === id).concat(errors), all);
+            if (newParent) {
+                if (Core.holdsBudget([next], newParent.id)) {
+                    throw new Error(`${called(newParent)} has an amount of its own. Set it to 0 first, then give the amount to the lines under it.`);
+                }
+                delete next.amounts[newParent.id];
+                delete next.quarters[newParent.id];
+            }
+        });
+        return { draft, line };
+    }
+
+    /**
+     * Take a line out. One only this draft has is gone; one the church has is
+     * marked to retire when the draft is published (or to be deleted, when
+     * nothing ever touched it). Refused while money sits in it for this year.
+     * @param {*} db @param {Books} books @param {number} year @param {string} lineId
+     * @return {Promise<Draft>}
+     */
+    async function removeLine(db, books, year, lineId) {
+        const shown = Core.draftLines(books.lines, books.drafts[year]);
+        const line = /** @type {BudgetLine} */ (shown.find((/** @type {BudgetLine} */ l) => l.id === lineId));
+        await refuseRemoval(db, books, year, line);
+        return changeDraft(db, year, (next) => {
+            const all = Core.draftLines(books.lines, next);
+            if (all.some((/** @type {BudgetLine} */ l) => l.parentId === lineId && !l.retired)) {
+                throw new Error('Move or take out the lines under this one first.');
+            }
+            if (next.added.some((l) => l.id === lineId)) next.added = next.added.filter((l) => l.id !== lineId);
+            else next.changes[lineId] = Object.assign({}, next.changes[lineId], { retired: true });
+            delete next.amounts[lineId];
+            delete next.quarters[lineId];
+            if (next.membersSee) delete next.membersSee[lineId];
+        });
+    }
+
+    /** @param {*} db @param {Books} books @param {number} year @param {BudgetLine} line */
+    async function refuseRemoval(db, books, year, line) {
+        if ((await moneyYears(db, books.startMonth, line.id)).includes(year)) {
+            throw new Error(`${called(line)} has money in it for FY${year}, so it can't be taken out. Rename it, change its amount, or move it under another line.`);
+        }
+    }
+
+    /**
+     * Put back a line that was taken out, or bring back one retired long ago.
+     * @param {*} db @param {Books} books @param {number} year @param {string} lineId
+     */
+    async function restoreLine(db, books, year, lineId) {
+        const own = /** @type {BudgetLine} */ (books.lines.find((l) => l.id === lineId));
+        return changeDraft(db, year, (next) => {
+            const change = Object.assign({}, next.changes[lineId], { retired: false });
+            if (!own.retired) delete (/** @type {LineChange} */ (change)).retired;
+            if (Object.keys(change).length) next.changes[lineId] = change;
+            else delete next.changes[lineId];
+            const all = Core.draftLines(books.lines, next);
+            const errors = Core.validateLines(all);
+            if (errors.length) refuse(errors, all);
+        });
+    }
+
+    /**
+     * Whether a draft differs from a budget: one opened and left alone is
+     * thrown away rather than left lying about.
+     * @param {Draft} draft @param {YearBudget} budget @param {BudgetLine[]} lines
+     */
+    function draftChanged(draft, budget, lines) {
+        const plain = (/** @type {*} */ o) => JSON.stringify(Object.keys(o || {}).sort().map((k) => [k, o[k]]));
+        const copy = Core.copyYear(budget, lines, draft.year);
+        return draft.added.length > 0 || Object.keys(draft.changes).length > 0
+            || ['amounts', 'quarters', 'membersSee'].some((k) => plain(/** @type {*} */ (draft)[k]) !== plain(copy[k]));
+    }
+
+    /**
+     * What a draft does to the lines, as text to compare two copies of it by.
+     * @param {Draft} d
+     */
+    function lineWork(d) {
+        const fields = (/** @type {string} */ id, /** @type {LineChange} */ c) => JSON.stringify([id, c.number, c.name, c.parentId, c.retired]);
+        return d.added.map((l) => fields(l.id, l)).concat(Object.keys(d.changes).map((id) => fields(id, d.changes[id]))).sort().join();
+    }
+
+    /**
+     * Put a draft into use: it becomes the year's budget, what it does to the
+     * lines is done, and the draft is gone, all in one write. Everything is
+     * checked again: money may have landed on a line since.
+     * @param {*} db @param {Books} books freshly loaded
+     * @param {number} year @param {?string} uid who published it
+     * @param {Date} [now] injected in tests
      * @return {Promise<YearBudget>}
      */
-    async function startYear(db, lines, fromBudget, year) {
-        const ref = db.collection(BUDGETS).doc(String(year));
-        const next = fromBudget
-            ? Core.copyYear(fromBudget, lines, year)
-            : { year, amounts: {}, quarters: {} };
-        await db.runTransaction(async (/** @type {*} */ tx) => {
-            const snap = await tx.get(ref);
-            if (snap.exists) throw new Error(`FY${year} has already been started.`);
-            tx.set(ref, next);
+    async function publishDraft(db, books, year, uid, now) {
+        const before = books.drafts[year];
+        if (!before) throw new Error(GONE);
+        const after = Core.draftLines(books.lines, before);
+        const others = otherYears(books, year);
+        const retiring = books.lines.filter((l) => !l.retired && (before.changes[l.id] || {}).retired === true);
+        const newParents = books.lines.filter((l) => Core.isBottom(books.lines, l.id) && !Core.isBottom(after, l.id));
+        /** @type {string[]} */
+        const untouched = [];
+        for (const l of retiring) {
+            await refuseRemoval(db, books, year, l);
+            const money = await moneyYears(db, books.startMonth, l.id);
+            const verdict = Core.removal(after, l.id, { budgets: others, usedLineIds: money.length ? [l.id] : [] });
+            if (verdict === 'delete') untouched.push(l.id);
+        }
+        for (const l of newParents) await refuseParent(db, books, l, others);
+
+        const draftRef = db.collection(DRAFTS).doc(String(year));
+        return db.runTransaction(async (/** @type {*} */ tx) => {
+            const snap = await tx.get(draftRef);
+            if (!snap.exists) throw new Error(GONE);
+            const draft = readDraft(snap, year);
+            if (lineWork(draft) !== lineWork(before)) throw new Error('Someone else just changed this draft. Look it over again before publishing.');
+            const all = Core.draftLines(books.lines, draft);
+            const errors = Core.validateLines(all).concat(Core.validateBudget(all, draft));
+            if (errors.length) refuse(errors, all);
+            const cleared = await withoutLines(tx, db, books, newParents.map((l) => l.id).concat(untouched), year);
+            for (const [ref, next] of cleared) tx.set(ref, next);
+            for (const { id, ...data } of draft.added) tx.set(db.collection(LINES).doc(id), data);
+            for (const l of books.lines) {
+                if (untouched.includes(l.id)) tx.delete(db.collection(LINES).doc(l.id));
+                else if (draft.changes[l.id]) tx.update(db.collection(LINES).doc(l.id), draft.changes[l.id]);
+            }
+            const budget = {
+                year,
+                amounts: draft.amounts,
+                quarters: draft.quarters,
+                membersSee: draft.membersSee || {},
+                publishedAt: (now || new Date()).toISOString(),
+                publishedBy: uid || null,
+            };
+            tx.set(db.collection(BUDGETS).doc(String(year)), budget);
+            tx.delete(draftRef);
+            return budget;
         });
-        return next;
     }
 
     // ── Settings ─────────────────────────────────────────────────────────────
@@ -248,7 +472,7 @@
      */
     async function setStartMonth(db, budgets, month) {
         if (!Core.canChangeStartMonth(Object.keys(budgets))) {
-            throw new Error('The year\'s start month is settled once a budget year exists.');
+            throw new Error('The year\'s start month is settled once a budget is published.');
         }
         if (!Number.isInteger(month) || month < 1 || month > 12) throw new Error('Pick a month.');
         await db.collection(SETTINGS).doc('main').set({ fyStartMonth: month }, { merge: true });
@@ -256,11 +480,15 @@
 
     const BudgetStore = {
         loadAll,
+        createDraft,
+        deleteDraft,
+        draftChanged,
+        setAmount,
+        setMembersSee,
         saveLine,
         removeLine,
         restoreLine,
-        setAmount,
-        startYear,
+        publishDraft,
         setStartMonth,
     };
 

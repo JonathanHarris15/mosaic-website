@@ -427,10 +427,10 @@
             const body = Budget.canChangeStartMonth(s.budgetYears)
                 ? `<label class="m-field"><span class="m-field__label">The budget year starts in</span>
                     <select class="m-select" data-year="start">${Budget.MONTH_NAMES.map((/** @type {string} */ n, /** @type {number} */ i) => `<option value="${i + 1}" ${i + 1 === month ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-                    <p class="settings-hint">${s.saved.year ? esc(s.saved.year) : 'The month the church\'s books start. It can\'t change once a budget year exists.'}</p>`
+                    <p class="settings-hint">${s.saved.year ? esc(s.saved.year) : 'The month the church\'s books start. It can\'t change once a budget is published.'}</p>`
                 : `<div class="settings-fact"><span class="m-field__label">The budget year starts in</span>
                     <span class="settings-locked">${icon('lock')}${esc(name)}</span></div>
-                    <p class="settings-hint">Set for good once the first budget year was made: changing it would move every past quarter.</p>`;
+                    <p class="settings-hint">Set for good once the first budget was published: changing it would move every past quarter.</p>`;
             return `
                 <section class="m-section qb-section">
                     <h2 class="m-section__title">Budget year</h2>

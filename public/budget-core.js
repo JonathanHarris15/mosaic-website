@@ -20,8 +20,10 @@
 //      line's own split, or a quarter of the year; a month is a third of its
 //      quarter. Uneven cents go to the earliest parts, so the parts always add
 //      back up to the cent.
-//   5. Starting next year from this one, and whether a line is retired or
+//   5. Copying a budget into a draft, and whether a line is retired or
 //      deleted. A line money has touched is retired, never deleted.
+//   6. What members see of a published budget: each parent line is open or
+//      closed to them (`membersSee`), and a closed one shows only its sum.
 //
 // Money is whole cents everywhere. `formatMoney` / `parseMoney` are the only
 // conversions to and from what a person types or reads.
@@ -33,7 +35,9 @@
     'use strict';
 
     /** @typedef {{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}} BudgetLine */
-    /** @typedef {{year?: ?number, amounts: Record<string, number>, quarters: Record<string, number[]>}} YearBudget */
+    /** @typedef {{year?: ?number, amounts: Record<string, number>, quarters: Record<string, number[]>, membersSee?: Record<string, boolean>}} YearBudget */
+    /** @typedef {{id: string, number: number, name: string, kind: string, depth: number, budget: number}} MemberRow */
+    /** @typedef {{number?: number, name?: string, parentId?: ?string, retired?: boolean}} LineChange */
     /** @typedef {{line: BudgetLine, children: TreeNode[], depth: number}} TreeNode */
     /** @typedef {{start: string, end: string}} DateSpan */
     /** @typedef {{quarter?: number, month?: number}} Period */
@@ -433,17 +437,21 @@
         return splitEven(quarter, 3)[period.month - 1];
     }
 
-    // ── Starting next year ──────────────────────────────────────────────────
+    // ── Copying a budget into a draft ───────────────────────────────────────
 
     /**
-     * Next year's budget as a copy of this one: every active bottom line's amount and split, nothing shared.
+     * A budget copied into a draft, nothing shared. For another year, every
+     * active bottom line's amount and split. For the same year (changing a
+     * published budget), a retired line keeps its amount too, or the totals
+     * would move before anyone changed a thing.
      * @param {?YearBudget} budget @param {BudgetLine[]} lines @param {number} year
      * @return {YearBudget}
      */
     function copyYear(budget, lines, year) {
         /** @type {Record<string, boolean>} */
         const active = {};
-        for (const l of lines) if (!l.retired && isBottom(lines, l.id)) active[l.id] = true;
+        const sameYear = budget != null && budget.year === year;
+        for (const l of lines) if ((sameYear || !l.retired) && isBottom(lines, l.id)) active[l.id] = true;
         /** @type {Record<string, number>} */
         const amounts = {};
         /** @type {Record<string, number[]>} */
@@ -452,7 +460,56 @@
         const fromQuarters = (budget && budget.quarters) || {};
         for (const id of Object.keys(fromAmounts)) if (active[id]) amounts[id] = fromAmounts[id];
         for (const id of Object.keys(fromQuarters)) if (active[id]) quarters[id] = fromQuarters[id].slice();
-        return { year, amounts, quarters };
+        const membersSee = Object.assign({}, budget && budget.membersSee);
+        return { year, amounts, quarters, membersSee };
+    }
+
+    /**
+     * The church's lines as a draft would leave them: its renames, moves and
+     * retirings applied, its own new lines added. Nothing is changed in place.
+     * @param {BudgetLine[]} lines
+     * @param {?{added?: BudgetLine[], changes?: Record<string, LineChange>}} draft
+     * @return {BudgetLine[]}
+     */
+    function draftLines(lines, draft) {
+        const changes = (draft && draft.changes) || {};
+        return lines.map((l) => Object.assign({}, l, changes[l.id])).concat((draft && draft.added) || []);
+    }
+
+    // ── What members see ────────────────────────────────────────────────────
+
+    /**
+     * Whether members see the lines under this one, or only its sum. Closed
+     * until someone opens it, except a top revenue line: members have always
+     * read revenue one level in (member giving, outside giving).
+     * @param {BudgetLine} line @param {?YearBudget} budget
+     * @return {boolean}
+     */
+    function membersSeeUnder(line, budget) {
+        const set = budget && budget.membersSee && budget.membersSee[line.id];
+        if (typeof set === 'boolean') return set;
+        return line.kind === 'revenue' && !line.parentId;
+    }
+
+    /**
+     * A budget as members read it: lines with money on them, down to where a
+     * line is closed. A closed line's own lines never appear, not even by name.
+     * @param {BudgetLine[]} lines @param {?YearBudget} budget
+     * @return {{rows: MemberRow[], totals: {spending: number, savings: number, revenue: number, balance: number}}}
+     */
+    function memberBudget(lines, budget) {
+        const sums = rollupFor(lines, budget);
+        /** @type {MemberRow[]} */
+        const rows = [];
+        /** @param {TreeNode} node */
+        const walk = (node) => {
+            const l = node.line;
+            if (!sums[l.id]) return;
+            rows.push({ id: l.id, number: l.number, name: l.name, kind: l.kind, depth: node.depth, budget: sums[l.id] });
+            if (membersSeeUnder(l, budget)) node.children.forEach(walk);
+        };
+        buildTree(lines).roots.forEach(walk);
+        return { rows, totals: budgetTotals(lines, (budget && budget.amounts) || {}) };
     }
 
     // ── Retire or delete ────────────────────────────────────────────────────
@@ -552,6 +609,9 @@
         splitEven,
         lineBudget,
         copyYear,
+        draftLines,
+        membersSeeUnder,
+        memberBudget,
         holdsBudget,
         removal,
         pickable,

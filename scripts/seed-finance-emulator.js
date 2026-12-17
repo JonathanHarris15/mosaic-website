@@ -283,7 +283,7 @@ async function main() {
 
 /**
  * A small invented set of books (MOS-24, MOS-25): a few budget lines with a
- * FY2027 budget, and funds with transfers, a repeating transfer and a bank
+ * draft FY2027 budget, and funds with transfers, a repeating transfer and a bank
  * balance, so the Budget tab has something to show. Every name and amount is
  * made up; the church's real budget never comes into this public repo.
  * @param {any} db
@@ -304,9 +304,12 @@ async function seedBooks(db) {
     for (const [id, number, name, parentId, kind] of lines) {
         await db.collection('finance_lines').doc(id).set({number, name, parentId, kind, retired: false});
     }
-    await db.collection('finance_budgets').doc('2027').set({
-        year: 2027,
-        amounts: {l1100: 5400000, l2110: 1440000, l2120: 120000, l3100: 300000, l5000: 600000, l6100: 7800000, l6210: 400000, l6290: 200000},
+    await db.collection('finance_budget_drafts').doc('2027').set({
+        year: 2027, from: 2026, startedAt: '2026-12-01T15:00:00.000Z',
+        membersSee: {l2000: true, l3000: true},
+        added: [{id: 'l3300', number: 3300, name: 'Youth', parentId: 'l3000', kind: 'spending', retired: false}],
+        changes: {l3100: {name: 'Meals and Hospitality'}},
+        amounts: {l1100: 5400000, l2110: 1440000, l2120: 120000, l3100: 300000, l3300: 150000, l5000: 600000, l6100: 7800000, l6210: 400000, l6290: 200000},
         quarters: {},
     });
     const funds = {
@@ -401,14 +404,15 @@ async function seedHistory(db) {
 }
 
 /**
- * A finished quarter for the Reports tab (MOS-33): an FY2026 budget and
+ * A finished quarter for the Reports tab (MOS-33): the published FY2026 budget and
  * July to September 2026 gifts, spending and a registration, with transfers
  * into Building Savings. Invented amounts, as everywhere here.
  * @param {any} db
  */
 async function seedReportQuarter(db) {
     await db.collection('finance_budgets').doc('2026').set({
-        year: 2026,
+        year: 2026, publishedAt: '2025-12-07T18:00:00.000Z', publishedBy: 'seed-finance-treasurer',
+        membersSee: {l2000: true, l3000: true},
         amounts: {l1100: 5200000, l2110: 1440000, l2120: 120000, l3100: 280000, l5000: 600000, l6100: 14800000, l6210: 400000, l6230: 160000},
         quarters: {l3100: [40000, 100000, 40000, 100000], l6210: [100000, 100000, 50000, 150000]},
     });

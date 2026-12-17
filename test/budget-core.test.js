@@ -414,3 +414,43 @@ test('cents read as dollars, and typed dollars become cents', () => {
     assert.strictEqual(Core.parseMoney('abc'), null);
     assert.strictEqual(Core.parseMoney('1.234'), null);
 });
+
+// ── Drafts and what members see ─────────────────────────────────────────────
+
+test('changing a budget copies it whole, a retired line\'s amount included', () => {
+    const { lines, budget } = fixture();
+    const year = /** @type {number} */ (budget.year);
+    const retired = lines.map((l) => (l.id === 'L2110' ? { ...l, retired: true } : l));
+    const same = Core.copyYear({ ...budget, membersSee: { L2100: true } }, retired, year);
+    assert.strictEqual(same.amounts.L2110, budget.amounts.L2110);
+    assert.deepStrictEqual(same.membersSee, { L2100: true });
+    assert.ok(!('L2110' in Core.copyYear(budget, retired, year + 1).amounts));
+});
+
+/** @type {Array<{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}>} */
+const CHURCH = [
+    { id: 's', number: 1000, name: 'Staff', parentId: null, kind: 'spending', retired: false },
+    { id: 's1', number: 1100, name: 'Pastor', parentId: 's', kind: 'spending', retired: false },
+    { id: 's2', number: 1200, name: 'Interns', parentId: 's', kind: 'spending', retired: false },
+    { id: 's21', number: 1210, name: 'Summer', parentId: 's2', kind: 'spending', retired: false },
+    { id: 's3', number: 1300, name: 'Nobody yet', parentId: 's', kind: 'spending', retired: false },
+    { id: 'r', number: 6000, name: 'Revenue', parentId: null, kind: 'revenue', retired: false },
+    { id: 'r1', number: 6100, name: 'Giving', parentId: 'r', kind: 'revenue', retired: false },
+];
+const PLAN = { year: 2027, amounts: { s1: 500, s21: 100, s3: 0, r1: 900 }, quarters: {} };
+const seen = (/** @type {Record<string, boolean>} */ membersSee) =>
+    Core.memberBudget(CHURCH, { ...PLAN, membersSee }).rows.map((/** @type {*} */ r) => r.id);
+
+test('members see sums only, until a line is opened to them', () => {
+    assert.deepStrictEqual(seen({}), ['s', 'r', 'r1'], 'spending closed, revenue one level in');
+    assert.deepStrictEqual(seen({ s: true }), ['s', 's1', 's2', 'r', 'r1'], 'one level at a time, and no line without money');
+    assert.deepStrictEqual(seen({ s: true, s2: true }), ['s', 's1', 's2', 's21', 'r', 'r1']);
+    assert.deepStrictEqual(seen({ s2: true }), ['s', 'r', 'r1'], 'an open line under a closed one stays hidden');
+    assert.deepStrictEqual(seen({ r: false }), ['s', 'r']);
+});
+
+test('hiding lines never changes a sum', () => {
+    const m = Core.memberBudget(CHURCH, { ...PLAN, membersSee: {} });
+    assert.strictEqual(m.rows[0].budget, 600);
+    assert.deepStrictEqual(m.totals, { spending: 600, savings: 0, revenue: 900, balance: 300 });
+});

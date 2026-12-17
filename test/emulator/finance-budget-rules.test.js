@@ -24,6 +24,7 @@ const ACCOUNTS = {
 const DOCS = {
     'finance_lines/l2110': { number: 2110, name: 'Venue Lease', parentId: null, kind: 'spending', retired: false },
     'finance_budgets/2027': { year: 2027, amounts: { l2110: 1800000 }, quarters: {} },
+    'finance_budget_drafts/2028': { year: 2028, amounts: { l2110: 1900000 }, quarters: {}, added: [], changes: {} },
     'finance_settings/main': { fyStartMonth: 1 },
 };
 

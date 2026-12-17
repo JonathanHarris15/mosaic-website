@@ -43,11 +43,11 @@ test('Finance is a drawer destination, so its page wears the hamburger', () => {
     assert.equal(DashboardNav.classifyPage('finance.html').mode, 'drawer');
 });
 
-test('eight tabs in order; Budget, Funds and Scheduled open to finance.reports, Reports to any key, Settings to finance.full', () => {
+test('eight tabs in order; Funds and Scheduled open to finance.reports, Budget and Reports to any key, Settings to finance.full', () => {
     assert.deepEqual(FinanceTabs.TABS.map((t) => t.id),
         ['ledger', 'budget', 'funds', 'scheduled', 'givers', 'statements', 'reports', 'settings']);
     assert.deepEqual(FinanceTabs.TABS.map((t) => t.needs),
-        ['full', 'reports', 'reports', 'reports', 'full', 'full', 'any', 'full']);
+        ['full', 'any', 'reports', 'reports', 'full', 'full', 'any', 'full']);
 });
 
 test('the treasurer and a super admin get every tab', () => {
@@ -64,10 +64,10 @@ test('an elder sees the Budget, Funds and Scheduled payments, read-only, beside 
     }
 });
 
-test('an admin, an editor and a member get Reports alone', () => {
+test('an admin, an editor and a member get the published Budget and Reports', () => {
     for (const preset of ['admin', 'editor', 'member']) {
         assert.deepEqual(FinanceTabs.tabsFor(saved(preset)).map((t) => t.id),
-            ['reports'], preset);
+            ['budget', 'reports'], preset);
     }
 });
 
