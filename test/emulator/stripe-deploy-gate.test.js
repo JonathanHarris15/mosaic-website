@@ -37,7 +37,7 @@ function stripeSecrets(project) {
             GCLOUD_PROJECT: project}),
         encoding: 'utf8',
     });
-    return JSON.parse(out.slice(out.lastIndexOf('['))).filter((n) => n.startsWith('STRIPE_')).sort();
+    return JSON.parse(out.slice(out.lastIndexOf('['))).filter((/** @type {string} */ n) => n.startsWith('STRIPE_')).sort();
 }
 
 test('Stripe secrets are declared only on the projects with a publishable key, by project id alone',
