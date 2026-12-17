@@ -20,7 +20,7 @@
 
     const Core = /** @type {*} */ (global).BudgetCore;
     const Store = /** @type {*} */ (global).BudgetStore;
-    const { esc, icon, money, chip, totals, memberTable } = /** @type {*} */ (global).FinanceBudgetParts;
+    const { esc, icon, money, chip, hiddenMark, totals, memberTable } = /** @type {*} */ (global).FinanceBudgetParts;
 
     /** @typedef {{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}} BudgetLine */
     /** @typedef {{line: BudgetLine, children: TreeNode[], depth: number}} TreeNode */
@@ -188,12 +188,13 @@
             const sel = s.sel === l.id;
             const cell = (/** @type {?{sums: Record<string, number>}} */ c) => (c ? `<span class="budget-proj">${c.sums[l.id] ? esc(dollars(c.sums[l.id])) : '<span class="budget-proj__none">—</span>'}</span>` : '');
             const see = Core.membersSeeUnder(l, draft());
+            const hid = Core.hiddenFromMembers(lines(), draft()).has(l.id);
             const name = `${l.number} ${esc(l.name)}`;
-            return `<div class="m-row budget-row budget-row--edit${bottom ? '' : ' budget-row--parent'}${sel ? ' m-row--current' : ''}" style="--d:${node.depth}">
+            return `<div class="m-row budget-row budget-row--edit${hid ? ' budget-row--hidden' : ''}${bottom ? '' : ' budget-row--parent'}${sel ? ' m-row--current' : ''}" style="--d:${node.depth}">
                 ${bottom ? '<span class="budget-twist-sp"></span>' : `<button type="button" class="budget-twist" data-act="fold" data-id="${l.id}" aria-expanded="${!fold}" aria-label="${fold ? 'Open' : 'Fold'} ${esc(l.name)}">${icon(fold ? 'chevron_right' : 'expand_more')}</button>`}
                 <span class="budget-num">${l.number}</span>
                 <span class="m-row__main"><span class="m-row__title">${esc(l.name)}${isNew(l.id) ? '<span class="budget-tag">New</span>' : draft().changes[l.id] ? '<span class="budget-tag">Changed</span>' : ''}</span></span>
-                ${bottom ? '' : `<button type="button" class="budget-see" data-act="see" data-id="${l.id}" data-key="see-${l.id}" role="switch" aria-checked="${see}" aria-label="Members see the lines under ${name}">${icon(see ? 'visibility' : 'visibility_off')}<span>${see ? 'Members see these' : 'Sum only'}</span></button>`}
+                ${hid ? hiddenMark : bottom ? '' : `<button type="button" class="budget-see" data-act="see" data-id="${l.id}" data-key="see-${l.id}" role="switch" aria-checked="${see}" aria-label="Members see the lines under ${name}">${icon(see ? 'visibility' : 'visibility_off')}<span>${see ? 'Members see these' : 'Sum only'}</span></button>`}
                 ${cell(gd)}${cell(cmp)}
                 ${bottom ? `<label class="budget-money-in budget-edit__amt"><span>$</span><input data-field="amount" data-id="${l.id}" data-key="amt-${l.id}" inputmode="decimal" aria-label="${name} budget" value="${plain(draft().amounts[l.id] || 0)}"/></label>`
                     : `<span class="budget-edit__amt budget-amt">${money(sums[l.id] || 0)}</span>`}

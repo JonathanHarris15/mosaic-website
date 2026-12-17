@@ -24,7 +24,7 @@
     const Core = /** @type {*} */ (global).BudgetCore;
     const Store = /** @type {*} */ (global).BudgetStore;
     const Projection = /** @type {*} */ (global).ProjectionCore;
-    const { esc, icon, money, loadError, spinner, shortDate, stampDate, chip, totals, memberTable } = /** @type {*} */ (global).FinanceBudgetParts;
+    const { esc, icon, money, loadError, spinner, shortDate, stampDate, chip, hiddenMark, totals, memberTable } = /** @type {*} */ (global).FinanceBudgetParts;
 
     // BudgetCore's shapes, restated (its typedefs live in its own scope).
     /** @typedef {{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}} BudgetLine */
@@ -297,17 +297,19 @@
             const rows = visibleRows(kind);
             const proj = showProjections();
             const title = Core.KIND_LABELS[kind];
+            const hidden = Core.hiddenFromMembers(lines(), b);
             const inner = rows.map((node) => {
                 const l = node.line;
                 const bottom = !node.children.length;
                 const folded = s.collapsed.has(l.id);
                 const twist = bottom ? '<span class="budget-twist-sp"></span>'
                     : `<button type="button" class="budget-twist" data-act="fold" data-id="${l.id}" aria-expanded="${!folded}" aria-label="${folded ? 'Open' : 'Fold'} ${esc(l.name)}">${icon(folded ? 'chevron_right' : 'expand_more')}</button>`;
-                const closed = canEdit && !bottom && !Core.membersSeeUnder(l, b) ? `<span class="m-row__sub budget-closed">${icon('visibility_off')}Members see only the sum</span>` : '';
+                const hid = canEdit && hidden.has(l.id);
+                const closed = canEdit && !bottom && !hid && !Core.membersSeeUnder(l, b) ? `<span class="m-row__sub budget-closed">${icon('visibility_off')}Members see only the sum</span>` : '';
                 return `<div class="m-row m-row--interactive budget-row${bottom ? '' : ' budget-row--parent'}${l.retired ? ' budget-row--retired' : ''}${s.sel === l.id ? ' m-row--current' : ''}"
                         style="--d:${node.depth}" role="button" tabindex="0" data-act="pick" data-id="${l.id}" aria-pressed="${s.sel === l.id}">
                     ${twist}<span class="budget-num">${l.number}</span>
-                    <span class="m-row__main"><span class="m-row__title">${esc(l.name)}</span>${l.retired ? '<span class="m-row__sub">Retired</span>' : ''}${closed}</span>
+                    <span class="m-row__main"><span class="m-row__title">${esc(l.name)}</span>${l.retired ? '<span class="m-row__sub">Retired</span>' : ''}${closed}</span>${hid ? hiddenMark : ''}
                     ${proj ? projCells(l) : ''}${usedCell(l, sums[l.id] || 0)}<span class="budget-amt">${money(sums[l.id] || 0)}</span></div>`;
             }).join('');
             return `<section class="m-section"><div class="budget-sechead"><h2 class="m-section__title">${title}</h2>
