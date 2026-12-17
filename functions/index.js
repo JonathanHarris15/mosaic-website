@@ -4543,12 +4543,18 @@ exports.financeScheduled = onCall(
 // The ghost project holds the app's sandbox keys and talks to Intuit's
 // sandbox; every other deployment talks to production QuickBooks.
 //
-// QuickBooks is OFF until a deployment's functions dotenv says QUICKBOOKS=on
-// (the deploy workflows write it). firebase deploy loads every function in
-// this file, even with --only, and stops on any defineSecret that has no
-// value; so the secrets are only declared once they exist. Off, the
-// functions still load and say "QuickBooks isn't set up for this site yet".
-const QUICKBOOKS_ON = process.env.QUICKBOOKS === "on";
+// QuickBooks is OFF except on the projects named here, the ones whose Intuit
+// secrets are set. firebase deploy loads every function in this file, even
+// with --only, and stops on any defineSecret that has no value; so the
+// secrets are only declared where they exist. The gate is the project id
+// because that is all the deploy shows this file when it reads which
+// secrets to attach: it passes GCLOUD_PROJECT and FIREBASE_CONFIG, never
+// the functions dotenv (firebase-tools prepare.js). A dotenv switch
+// (QUICKBOOKS=on, Dec 2026) attached no secrets at all. Off, the functions
+// still load and say "QuickBooks isn't set up for this site yet".
+const QUICKBOOKS_PROJECTS = ["mosaic-hymn-database"];
+const QUICKBOOKS_ON =
+  QUICKBOOKS_PROJECTS.includes(process.env.GCLOUD_PROJECT || "");
 const INTUIT_CLIENT_ID = QUICKBOOKS_ON ?
   defineSecret("INTUIT_CLIENT_ID") : null;
 const INTUIT_CLIENT_SECRET = QUICKBOOKS_ON ?

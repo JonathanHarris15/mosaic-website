@@ -125,7 +125,6 @@ jobs:
           printf '%s\n' \
             'PUBLIC_FORM_APP_CHECK_MODE=monitor' \
             'MCP_ISSUER_URL=https://mosaic-hymn-mcp.web.app' \
-            'QUICKBOOKS=on' \
             > functions/.env.mosaic-hymn-database
 
       - name: Refuse a deploy whose config is not the church project
