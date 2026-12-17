@@ -4580,6 +4580,17 @@ const QB_SECRETS = INTUIT_CLIENT_ID && INTUIT_CLIENT_SECRET &&
 const QB_TIMEOUT_SECONDS = 540;
 
 /**
+ * The church's own domains, by project: the address people actually type.
+ * Firebase Hosting serves the site there as well as on web.app.
+ */
+const CUSTOM_DOMAINS = /** @type {Record<string, string[]>} */ ({
+  "mosaic-hymn-database": [
+    "https://mosaicmanagercstx.com",
+    "https://www.mosaicmanagercstx.com",
+  ],
+});
+
+/**
  * The addresses this deployment's site is served from. A sign-in or payment
  * page elsewhere sends the person back to one of these, and only these.
  * @return {string[]}
@@ -4589,6 +4600,7 @@ function siteOrigins() {
   const origins = [
     `https://${project}.web.app`,
     `https://${project}.firebaseapp.com`,
+    ...(CUSTOM_DOMAINS[project] || []),
   ];
   if (process.env.FUNCTIONS_EMULATOR === "true") {
     origins.push("http://localhost:5005", "http://127.0.0.1:5005");
