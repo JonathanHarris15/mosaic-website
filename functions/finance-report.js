@@ -152,7 +152,7 @@ function current(all) {
  * @param {string} [today] YYYY-MM-DD, injected in tests
  * @param {Date} [now] injected in tests
  * @return {Promise<*>} build: {model, startMonth, churchName, years,
- *   postedThrough,
+ *   postedThrough, today, reports: [{id, label, range, publishedAt, changed}],
  *   published: ?{id, publishedAt, changed}}; publish: {id, label,
  *   publishedAt}
  */
@@ -179,7 +179,6 @@ async function financeReport(db, authCtx, data, today, now) {
   const model = Report.build(Object.assign({}, books, {range, today: day}));
   const sameRange = docs(publishedSnap).filter((p) =>
     p.range && p.range.start === range.start && p.range.end === range.end);
-  const standing = current(sameRange)[0] || null;
 
   if (action === "publish") {
     const at = (now || new Date()).toISOString();
@@ -198,8 +197,19 @@ async function financeReport(db, authCtx, data, today, now) {
     return {id: ref.id, label: model.label, publishedAt: at};
   }
 
+  // Every copy members can read now, and whether its figures have moved since:
+  // the tab shows where each period stands.
+  const reports = current(docs(publishedSnap)).map((p) => ({
+    id: p.id, label: p.label, range: p.range, publishedAt: p.publishedAt,
+    changed: Report.changed(p.model,
+        Report.build(Object.assign({}, books, {range: p.range, today: day}))),
+  }));
+  const standing = reports.find((p) =>
+    p.range.start === range.start && p.range.end === range.end);
   return {
     model,
+    today: day,
+    reports,
     startMonth: books.startMonth,
     churchName: books.churchName,
     years: books.years,
@@ -207,7 +217,7 @@ async function financeReport(db, authCtx, data, today, now) {
     published: standing ? {
       id: standing.id,
       publishedAt: standing.publishedAt,
-      changed: Report.changed(standing.model, model),
+      changed: standing.changed,
     } : null,
   };
 }

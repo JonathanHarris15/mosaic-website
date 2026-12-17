@@ -240,3 +240,26 @@ test('closing the top revenue line leaves one row with the same sum', () => {
 test('a copy published before lines could be opened still matches', () => {
     assert.ok(!/membersSee|closedUnder/.test(JSON.stringify(Report.build(books(Q3)))));
 });
+
+test('a year has four quarters of three months, whatever month it starts in', () => {
+    const y = Report.yearPeriods(2027, 10);
+    assert.equal(y.quarters.length, 4);
+    assert.equal(y.quarters[0].range.start, y.range.start);
+    assert.equal(y.quarters[3].range.end, y.range.end);
+    for (const q of y.quarters) {
+        assert.equal(q.months.length, 3);
+        assert.equal(q.months[0].start, q.range.start);
+        assert.equal(q.months[2].end, q.range.end);
+    }
+});
+
+test('where a period stands', () => {
+    const [q1, q2, q3, q4] = Report.yearPeriods(2026, 1).quarters.map((/** @type {*} */ q) => q.range);
+    const copies = [{ range: q1, publishedAt: 'a', changed: false }, { range: q2, publishedAt: 'b', changed: true }];
+    const at = (/** @type {*} */ r, /** @type {string} */ today) => { const s = Report.standing(r, copies, today); return [s.status, s.now]; };
+    assert.deepEqual(at(q1, '2026-08-10'), ['published', false]);
+    assert.deepEqual(at(q2, '2026-06-30'), ['changed', true], 'published early, and still running');
+    assert.deepEqual(at(q3, '2026-09-30'), ['running', true], 'its last day is still in it');
+    assert.deepEqual(at(q3, '2026-10-01'), ['ready', false]);
+    assert.deepEqual(at(q4, '2026-08-10'), ['ahead', false]);
+});

@@ -145,6 +145,43 @@
             : `${shortDay(r.start)}, ${r.start.slice(0, 4)} – ${shortDay(r.end)}, ${y2}`;
     }
 
+    /**
+     * A financial year's periods: the whole year, its quarters, and the
+     * months in each.
+     * @param {number} year @param {number} startMonth
+     * @return {{range: Range, quarters: Array<{quarter: number, range: Range, months: Range[]}>}}
+     */
+    function yearPeriods(year, startMonth) {
+        return {
+            range: Budget.fyRange(year, startMonth),
+            quarters: [1, 2, 3, 4].map((quarter) => {
+                const range = Budget.quarterRange(year, quarter, startMonth);
+                const [y, m] = range.start.split('-').map(Number);
+                return {
+                    quarter,
+                    range,
+                    months: [0, 1, 2].map((i) => monthOf(y + Math.floor((m - 1 + i) / 12), ((m - 1 + i) % 12) + 1)),
+                };
+            }),
+        };
+    }
+
+    /**
+     * Where a period's report stands: published, published but the figures
+     * have moved since, or not published, and then whether the period is
+     * over, running or still to come. `now`: today falls in it.
+     * @param {Range} range
+     * @param {Array<{range: Range, publishedAt: string, changed: boolean}>} reports the published copies in force
+     * @param {string} today
+     * @return {{status: 'published'|'changed'|'ready'|'running'|'ahead', now: boolean, publishedAt: ?string}}
+     */
+    function standing(range, reports, today) {
+        const now = range.start <= today && today <= range.end;
+        const copy = reports.find((p) => p.range.start === range.start && p.range.end === range.end);
+        if (copy) return { status: copy.changed ? 'changed' : 'published', now, publishedAt: copy.publishedAt };
+        return { status: now ? 'running' : range.end < today ? 'ready' : 'ahead', now, publishedAt: null };
+    }
+
     // ── Planned ──────────────────────────────────────────────────────────────
 
     /**
@@ -437,7 +474,7 @@
     }
 
     const ReportCore = {
-        isRange, monthOf, lastQuarter, rangeKind, label,
+        isRange, monthOf, lastQuarter, rangeKind, label, yearPeriods, standing,
         planned, build, memberView, changed,
     };
 
