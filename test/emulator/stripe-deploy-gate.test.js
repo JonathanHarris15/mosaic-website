@@ -18,6 +18,16 @@ const INDEX = fs.readFileSync(path.join(FUNCTIONS, 'index.js'), 'utf8');
 const TABLE = /const STRIPE_PUBLISHABLE_KEYS = \/\*\* @type \{Record<string, string>\} \*\/ \((\{[^}]*\})\);/.exec(INDEX);
 
 /**
+ * The table as data: a JSON object once its line comments and trailing
+ * commas (the functions lint asks for both) are taken out.
+ * @param {string} src
+ * @returns {Record<string, string>}
+ */
+function parseTable(src) {
+    return JSON.parse(src.replace(/^\s*\/\/.*$/gm, '').replace(/,(\s*\})/g, '$1'));
+}
+
+/**
  * The Stripe secrets functions/index.js declares for this project.
  * @param {string} project
  * @return {string[]}
@@ -42,7 +52,7 @@ function stripeSecrets(project) {
 
 test('Stripe secrets are declared only on the projects with a publishable key, by project id alone',
     {skip: INSTALLED ? false : 'functions/ is not installed'}, () => {
-    const on = Object.keys(JSON.parse(TABLE ? TABLE[1] : '{}'));
+    const on = Object.keys((TABLE ? parseTable(TABLE[1]) : {}));
     for (const project of ['mosaic-hymn-database', 'mosaic-manager-ghost', 'some-other-project']) {
         assert.deepEqual(stripeSecrets(project),
             on.includes(project) ? ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'] : [], project);

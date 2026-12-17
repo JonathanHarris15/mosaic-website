@@ -16,11 +16,21 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const INDEX = fs.readFileSync(path.join(ROOT, 'functions/index.js'), 'utf8');
 const TABLE = /const STRIPE_PUBLISHABLE_KEYS = \/\*\* @type \{Record<string, string>\} \*\/ \((\{[^}]*\})\);/.exec(INDEX);
+
+/**
+ * The table as data: a JSON object once its line comments and trailing
+ * commas (the functions lint asks for both) are taken out.
+ * @param {string} src
+ * @returns {Record<string, string>}
+ */
+function parseTable(src) {
+    return JSON.parse(src.replace(/^\s*\/\/.*$/gm, '').replace(/,(\s*\})/g, '$1'));
+}
 const STRIPE_FUNCTIONS = ['stripeConnectStart', 'stripeConnectCheck', 'stripeDisconnect', 'givePortal', 'stripeWebhook'];
 
 test('the projects with Stripe on are a plain table of publishable keys', () => {
     assert.ok(TABLE, 'functions/index.js no longer lists STRIPE_PUBLISHABLE_KEYS');
-    const keys = JSON.parse(TABLE[1]);
+    const keys = parseTable(TABLE[1]);
     for (const [project, key] of Object.entries(keys)) {
         assert.match(key, /^pk_(test|live)_[A-Za-z0-9]+$/, `${project}: only a publishable key belongs here`);
         // The church may run Stripe's test mode before it takes real gifts
@@ -36,7 +46,7 @@ for (const [wf, project] of Object.entries(JOBS)) {
     test(`${wf}: Stripe is turned on only together with its functions`, () => {
         const src = fs.readFileSync(path.join(ROOT, '.github/workflows', wf), 'utf8');
         assert.doesNotMatch(src, /STRIPE=/, 'a dotenv switch does nothing: the deploy never shows the dotenv when it attaches secrets');
-        const on = Object.keys(JSON.parse(TABLE ? TABLE[1] : '{}')).includes(project);
+        const on = Object.keys((TABLE ? parseTable(TABLE[1]) : {})).includes(project);
         const m = /echo "targets=([^"]+)"/.exec(src);
         assert.ok(m, 'the workflow no longer echoes its targets');
         // The ghost ships every function; off, they load and refuse in plain
