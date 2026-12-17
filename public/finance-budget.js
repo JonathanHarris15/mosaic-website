@@ -29,8 +29,11 @@
     // BudgetCore's shapes, restated (its typedefs live in its own scope).
     /** @typedef {{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}} BudgetLine */
     /** @typedef {{year?: ?number, amounts: Record<string, number>, quarters: Record<string, number[]>, membersSee?: Record<string, boolean>, publishedAt?: ?string}} YearBudget */
+    /** @typedef {YearBudget & {id: string, year: number, name: string, edits: boolean}} Draft */
+    /** @typedef {'published'|'draft'|'unpublished'|'obsolete'} Status */
+    /** @typedef {{year: number, draftId: ?string, name?: string, status: Status, changing?: boolean}} Choice a budget to pick */
     /** @typedef {{line: BudgetLine, children: TreeNode[], depth: number}} TreeNode */
-    /** @typedef {{startMonth: number, lines: BudgetLine[], budgets: Record<number, YearBudget>, drafts: Record<number, YearBudget>, loadedYear?: ?number}} BudgetData */
+    /** @typedef {{startMonth: number, lines: BudgetLine[], budgets: Record<number, YearBudget>, drafts: Record<string, Draft>, loadedYear?: ?number}} BudgetData */
     /** @typedef {{thisYear: number, lastYearActual: ?number, projectedFullYear: ?number, method: ?string, basis: *}} LineProjection */
     /** @typedef {{thisYear: number, lastYear: number, historyStart: ?string, lines: Record<string, LineProjection>}} Projections */
 
@@ -64,14 +67,12 @@
     }
 
     /**
-     * The years to pick from.
-     * @param {number[]} years @param {?number} current
-     * @param {(year: number) => 'published'|'draft'|'unpublished'} statusOf
-     * @param {(year: number) => boolean} [changing] a year in use with a draft of changes
+     * The budgets to pick from.
+     * @param {Choice[]} choices @param {(choice: Choice) => boolean} current
      */
-    function yearPicker(years, current, statusOf, changing) {
-        return `<div class="budget-years" role="group" aria-label="Budgets">${years.map((y) => `<button type="button" class="budget-year" data-act="year" data-year="${y}" aria-pressed="${y === current}">
-            <b>FY${y}</b>${chip(statusOf(y))}${changing && changing(y) ? '<small>Changes waiting</small>' : ''}</button>`).join('')}</div>`;
+    function picker(choices, current) {
+        return `<div class="budget-years" role="group" aria-label="Budgets">${choices.map((c) => `<button type="button" class="budget-year budget-year--${c.status}" data-act="year" data-year="${c.year}" data-draft="${c.draftId || ''}" aria-pressed="${current(c)}">
+            <b>FY${c.year}</b>${chip(c.status)}${c.name ? `<small>${esc(c.name)}</small>` : ''}${c.changing ? '<small>Changes waiting</small>' : ''}</button>`).join('')}</div>`;
     }
 
     /**
@@ -85,7 +86,7 @@
             try {
                 const { data } = await opts.functions.httpsCallable('publishedBudgets')(year != null ? { year } : {});
                 root.innerHTML = !data.budget ? '<div class="m-empty"><p>No budget has been published yet.</p></div>'
-                    : `<div class="budget-bar">${yearPicker(data.years, data.year, () => 'published')}
+                    : `<div class="budget-bar">${picker(data.years.map((/** @type {number} */ year) => ({ year, draftId: null, status: 'published' })), (c) => c.year === data.year)}
                         <span class="budget-bar__span">${shortDate(data.range.start)} – ${shortDate(data.range.end)} · published ${stampDate(data.publishedAt)}</span></div>
                         ${totals(data.budget.totals)}<div class="budget-list">${memberTable(data.budget)}</div>`;
             } catch (err) {
@@ -101,7 +102,7 @@
     }
 
     /**
-     * @typedef {{loading: boolean, error: ?Error, data: BudgetData, year: ?number, sel: ?string,
+     * @typedef {{loading: boolean, error: ?Error, data: BudgetData, year: ?number, draftId: ?string, confirmDrop: boolean, sel: ?string,
      *   creating: boolean, createError: ?string, collapsed: Set<string>, notice: ?{text: string, bad?: boolean}, proj: ?Projections}} TabState
      */
 
@@ -119,7 +120,7 @@
         /** @type {TabState} */
         const s = {
             // data is set by load() before draw() reads it (draw shows the spinner until then).
-            loading: true, error: null, data: /** @type {*} */ (null), year: null, sel: null,
+            loading: true, error: null, data: /** @type {*} */ (null), year: null, draftId: null, confirmDrop: false, sel: null,
             creating: false, createError: null, collapsed: new Set(), notice: null, proj: null,
         };
         /** @type {?{year: number, lines: Record<string, number>}} what each line has spent or taken in so far */
@@ -143,8 +144,8 @@
             } catch (err) { console.warn(err); }
         }
 
-        /** @param {?number} year */
-        async function load(year) {
+        /** @param {?number} year @param {?string} [draftId] one of the year's drafts, not the budget in use */
+        async function load(year, draftId) {
             s.loading = true;
             draw();
             try {
@@ -167,7 +168,10 @@
                     keepSoFar(res.data);
                 }
                 const asked = year != null ? year : s.data.loadedYear;
-                s.year = Core.openingYear(yearsOf(), today(), s.data.startMonth, asked);
+                const years = Object.keys(s.data.budgets).map(Number);
+                const draft = s.data.drafts[draftId || ''] || (years.length ? null : choices().map((c) => s.data.drafts[c.draftId || ''])[0]);
+                s.draftId = draft ? draft.id : null;
+                s.year = draft ? draft.year : Core.openingYear(years, today(), s.data.startMonth, asked);
                 s.error = null;
             } catch (err) {
                 s.error = /** @type {Error} */ (err);
@@ -176,15 +180,24 @@
             draw();
         }
 
-        const yearsOf = () => [...new Set(Object.keys(s.data.budgets).concat(Object.keys(s.data.drafts)).map(Number))].sort((a, b) => a - b);
-        /** @param {number} y @return {'published'|'draft'|'unpublished'} */
-        const statusOf = (y) => {
-            const b = s.data.budgets[y];
-            return !b ? 'draft' : b.publishedAt ? 'published' : 'unpublished';
-        };
-        const budget = () => (s.year != null && (s.data.budgets[s.year] || s.data.drafts[s.year])) || { year: s.year, amounts: {}, quarters: {} };
+        /** The draft of changes to a year's budget in use, when there is one. @param {number} year */
+        const edits = (year) => Object.values(s.data.drafts).find((d) => d.edits && d.year === year);
+        /** Every budget and draft, by year, the one in use first. @return {Choice[]} */
+        function choices() {
+            const inUse = Object.keys(s.data.budgets).map(Number).map((year) => /** @type {Choice} */ ({
+                year, draftId: null, changing: !!edits(year), status: s.data.budgets[year].publishedAt ? 'published' : 'unpublished',
+            }));
+            const drafts = Object.values(s.data.drafts).filter((d) => !d.edits).map((d) => /** @type {Choice} */ ({
+                year: d.year, draftId: d.id, name: d.name, status: Store.obsolete(d, s.data.budgets) ? 'obsolete' : 'draft',
+            })).sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+            return inUse.concat(drafts).sort((a, b) => a.year - b.year);
+        }
+        /** The draft on screen; null for the budget in use. */
+        const draftShown = () => (s.draftId && s.data.drafts[s.draftId]) || null;
+        /** @return {YearBudget} */
+        const budget = () => draftShown() || (s.year != null && s.data.budgets[s.year]) || { year: s.year, amounts: {}, quarters: {} };
         /** The lines as the budget on screen has them: a draft may add and move some. @return {BudgetLine[]} */
-        const lines = () => (s.year != null && !s.data.budgets[s.year] && s.data.drafts[s.year] ? Core.draftLines(s.data.lines, s.data.drafts[s.year]) : s.data.lines);
+        const lines = () => (draftShown() ? Core.draftLines(s.data.lines, draftShown()) : s.data.lines);
         const lineById = (/** @type {string} */ id) => lines().find((l) => l.id === id);
 
         // ── Drawing ──────────────────────────────────────────────────────────
@@ -195,7 +208,7 @@
             if (s.creating) { root.innerHTML = createScreen(); return; }
             const notice = s.notice ? `<div class="m-notice m-notice--${s.notice.bad ? 'error' : 'info'}" role="status">${icon(s.notice.bad ? 'error' : 'check_circle')}<span>${esc(s.notice.text)}</span></div>` : '';
             if (s.year == null) { root.innerHTML = notice + emptyState(); return; }
-            root.innerHTML = `${notice}<div class="budget-bar">${yearPicker(yearsOf(), s.year, statusOf, (y) => !!(s.data.budgets[y] && s.data.drafts[y]))}
+            root.innerHTML = `${notice}<div class="budget-bar">${picker(choices(), (c) => c.year === s.year && c.draftId === s.draftId)}
                 <span class="budget-bar__fill"></span>${canEdit ? `<button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="create">${icon('add')}Create a budget</button>` : ''}</div>
                 ${statusStrip()}${overview()}<div class="budget-layout">
                 <div class="budget-list">${Core.KINDS.map(section).join('')}${closingBalance()}</div>
@@ -211,30 +224,36 @@
         /** Which budget this is, whether it is published, who can see it, and what can be done with it. */
         function statusStrip() {
             const year = /** @type {number} */ (s.year);
-            const status = statusOf(year);
             const b = budget();
-            const changes = s.data.budgets[year] && s.data.drafts[year];
+            const draft = draftShown();
+            const status = draft ? (Store.obsolete(draft, s.data.budgets) ? 'obsolete' : 'draft') : b.publishedAt ? 'published' : 'unpublished';
+            const changes = !draft && edits(year);
             const range = Core.fyRange(year, s.data.startMonth);
             const words = {
                 published: `Published${b.publishedAt ? ` ${stampDate(b.publishedAt)}` : ''}. Members can read it.`,
                 draft: 'Only people who keep the books can see this. Nothing uses it until it is published.',
+                obsolete: `FY${year} was published from another draft, so this one can't be. To change FY${year}, edit the published budget.`,
                 unpublished: 'In use for reports, but never published: members can\'t see it.',
             }[status];
             const act = (/** @type {string} */ name, /** @type {string} */ ic, /** @type {string} */ label, primary = false) => `<button type="button" class="m-btn m-btn--${primary ? 'primary' : 'secondary'} m-btn--sm" data-act="${name}">${icon(ic)}${label}</button>`;
-            const acts = !canEdit ? '' : act('edit', 'edit', changes || status === 'draft' ? 'Continue editing' : 'Edit budget')
+            const acts = !canEdit ? '' : status === 'obsolete' ? act('published', 'arrow_back', 'Published budget')
+                + (s.confirmDrop ? `<button type="button" class="m-btn m-btn--danger-outline m-btn--sm" data-act="drop-yes">Delete for good</button><button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="drop-no">Keep it</button>` : act('drop', 'delete', 'Delete draft'))
+                : act('edit', 'edit', changes || status === 'draft' ? 'Continue editing' : 'Edit budget')
                 + (changes ? act('publish', 'publish', 'Publish changes', true) : status === 'published' ? '' : act('publish', 'publish', 'Publish', true));
-            return `<div class="budget-status budget-status--${status}"><div class="budget-status__what"><h2>FY${year}</h2>${chip(status)}
+            return `<div class="budget-status budget-status--${status}"><div class="budget-status__what"><h2>FY${year}${draft ? ` · ${esc(draft.name)}` : ''}</h2>${chip(status)}
                 <span class="budget-bar__span">${shortDate(range.start)} – ${shortDate(range.end)}</span></div>
                 <p>${words}${changes ? ' <b>Changes to it are waiting to be published.</b>' : ''}</p>
                 <div class="budget-status__acts">${acts}</div></div>`;
         }
 
         function createScreen() {
-            const taken = yearsOf();
+            // A published year can only be edited; one with drafts can have more.
+            const taken = Object.keys(s.data.budgets).map(Number);
+            const drafted = Object.values(s.data.drafts).map((d) => d.year);
             const now = Core.periodOf(today(), s.data.startMonth).year;
             /** @type {number[]} */
             const open = [];
-            for (let y = now - 2; y <= Math.max(now, ...taken) + 1; y++) if (!taken.includes(y)) open.push(y);
+            for (let y = now - 2; y <= Math.max(now, ...taken, ...drafted) + 1; y++) if (!taken.includes(y)) open.push(y);
             const pick = open.find((y) => y > now) || open[open.length - 1];
             const copies = Object.keys(s.data.budgets).map(Number).sort((a, b) => b - a);
             return `<form class="m-card budget-create" data-form="create"><h2>Create a budget</h2>
@@ -243,6 +262,8 @@
                     const r = Core.fyRange(y, s.data.startMonth);
                     return `<option value="${y}"${y === pick ? ' selected' : ''}>FY${y} · ${shortDate(r.start)} – ${shortDate(r.end)}</option>`;
                 }).join('')}</select></label>
+                <label class="m-field"><span class="m-label">Name</span><input class="m-input" name="name" maxlength="40" value="Draft ${Object.values(s.data.drafts).filter((d) => !d.edits).length + 1}" required/></label>
+                <p class="budget-hint">A year can have several drafts. Once one is published, the rest are obsolete.</p>
                 <fieldset class="budget-create__from"><legend class="m-label">Start from</legend>
                     ${copies.map((y, i) => `<label class="budget-create__choice"><input type="radio" name="from" value="${y}"${i ? '' : ' checked'}/><span><b>A copy of FY${y}</b>
                         <small>Its amounts, quarter splits and what members see. Changing the copy leaves FY${y} alone.</small></span></label>`).join('')}
@@ -439,16 +460,17 @@
         // ── Doing ────────────────────────────────────────────────────────────
 
         /**
-         * Open the editing mode on a year's draft, starting one when there is
-         * none: a copy of `fresh.from`, or of the year's own budget.
-         * @param {number} year @param {'edit'|'publish'} screen @param {{from: ?number}} [fresh] when creating a budget
+         * Open the editing mode: on a new draft, on the draft on screen, or on
+         * the changes to the budget in use, started when there are none.
+         * @param {number} year @param {'edit'|'publish'} screen @param {{from: ?number, name: string}} [fresh] when creating a budget
          */
         async function edit(year, screen, fresh) {
             const books = await Store.loadAll(opts.db);
-            if (fresh || !books.drafts[year]) {
-                const from = fresh ? fresh.from : year;
-                books.drafts[year] = await Store.createDraft(opts.db, books.lines, year, from == null ? null : books.budgets[from]);
-            }
+            let draft = s.draftId ? books.drafts[s.draftId] : Object.values(books.drafts).find((/** @type {Draft} */ d) => d.edits && d.year === year);
+            if (fresh) draft = await Store.createDraft(opts.db, books.lines, year, fresh.from == null ? null : books.budgets[fresh.from], fresh.name);
+            else if (s.draftId && !draft) throw new Error('Someone deleted or published this draft.');
+            else if (!draft) draft = await Store.startEdits(opts.db, books.lines, books.budgets[year]);
+            books.drafts[draft.id] = draft;
             await loadSoFar(year);
             /** @type {Record<string, number>} */
             const spent = {};
@@ -457,23 +479,63 @@
             const box = document.createElement('div');
             host.replaceChildren(box);
             /** @type {*} */ (global).FinanceBudgetEditor.open(box, {
-                db: opts.db, uid: opts.uid || null, books, year, screen, projections: s.proj,
+                db: opts.db, uid: opts.uid || null, books, id: draft.id, screen, projections: s.proj,
                 actuals: hasSoFar(year) ? spent : null,
-                onClose: (/** @type {{year: number, notice?: string}} */ done) => {
+                onClose: (/** @type {{year: number, draftId?: string, notice?: string, published?: boolean}} */ done) => {
                     s.notice = done.notice ? { text: done.notice } : null;
                     soFar = null;
                     host.replaceChildren(root);
-                    load(done.year);
+                    const shown = load(done.year, done.draftId);
                     global.scrollTo(0, 0);
+                    if (done.published) shown.then(() => offerCleanup(done.year));
                 },
             });
             global.scrollTo(0, 0);
+        }
+        /**
+         * Right after a year is published: a popup to delete the drafts it made
+         * obsolete. Closing it any other way keeps them all.
+         * @param {number} year
+         */
+        function offerCleanup(year) {
+            const left = Object.values(s.data.drafts).filter((d) => d.year === year && Store.obsolete(d, s.data.budgets));
+            if (s.error || !left.length) return;
+            const one = left.length === 1;
+            const box = document.createElement('dialog');
+            box.className = 'm-card budget-popup';
+            box.setAttribute('aria-labelledby', 'budget-popup-title');
+            box.innerHTML = `<form method="dialog"><h2 class="m-section__title" id="budget-popup-title">FY${year} is published</h2>
+                <p>${one ? 'Another draft' : `${left.length} other drafts`} for FY${year} can't be published any more. Delete ${one ? 'it' : 'them'}?</p>
+                <div class="budget-popup__list">${left.map((d) => `<label class="budget-create__choice"><input type="checkbox" name="draft" value="${esc(d.id)}" checked/><span><b>${esc(d.name)}</b></span></label>`).join('')}</div>
+                <p class="budget-hint">Deleting can't be undone.</p>
+                <div class="budget-create__acts"><button type="submit" value="keep" class="m-btn m-btn--secondary" autofocus>Keep ${one ? 'it' : 'all'}</button>
+                    <button type="submit" value="delete" class="m-btn m-btn--danger-outline"></button></div></form>`;
+            const ticked = () => [.../** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll('input:checked'))].map((i) => i.value);
+            const button = /** @type {HTMLButtonElement} */ (box.querySelector('[value="delete"]'));
+            const count = () => {
+                const n = ticked().length;
+                button.disabled = !n;
+                button.textContent = n ? `Delete ${n} draft${n === 1 ? '' : 's'}` : 'Delete';
+            };
+            count();
+            box.addEventListener('change', count);
+            box.addEventListener('close', () => {
+                const ids = box.returnValue === 'delete' ? ticked() : [];
+                box.remove();
+                if (!ids.length) return;
+                orSay(Promise.all(ids.map((id) => Store.deleteDraft(opts.db, id))).then(() => {
+                    s.notice = { text: `FY${year} is published, and ${ids.length} other draft${ids.length === 1 ? ' is' : 's are'} deleted.` };
+                    return load(year);
+                }));
+            });
+            document.body.append(box);
+            box.showModal();
         }
         /** @param {Promise<void>} opening */
         const orSay = (opening) => opening.catch((err) => {
             console.warn(err);
             if (s.creating) s.createError = err.message;
-            else s.notice = { bad: true, text: `The budget couldn't be opened for editing. ${err.message}` };
+            else s.notice = { bad: true, text: `That didn't work. ${err.message}` };
             draw();
         });
 
@@ -483,16 +545,25 @@
             const id = el.dataset.id;
             s.notice = null;
             switch (el.dataset.act) {
-                case 'retry': load(s.year); return;
+                case 'retry': load(s.year, s.draftId); return;
                 case 'year':
                     s.sel = null;
                     s.year = Number(el.dataset.year);
+                    s.draftId = el.dataset.draft || null;
+                    s.confirmDrop = false;
                     if (!canEdit) { load(s.year); return; }
                     loadSoFar(s.year);
                     break;
                 case 'fold': if (s.collapsed.has(id)) s.collapsed.delete(id); else s.collapsed.add(id); break;
                 case 'pick': s.sel = id; break;
                 case 'close': s.sel = null; break;
+                case 'published': s.draftId = null; s.sel = null; loadSoFar(/** @type {number} */ (s.year)); break;
+                case 'drop': s.confirmDrop = true; break;
+                case 'drop-no': s.confirmDrop = false; break;
+                case 'drop-yes':
+                    s.confirmDrop = false;
+                    orSay(Store.deleteDraft(opts.db, s.draftId).then(() => load(s.year)));
+                    return;
                 case 'create': s.creating = true; s.createError = null; break;
                 case 'create-cancel': s.creating = false; break;
                 case 'edit':
@@ -512,7 +583,7 @@
         root.addEventListener('submit', (/** @type {*} */ e) => {
             e.preventDefault();
             const form = new FormData(e.target);
-            orSay(edit(Number(form.get('year')), 'edit', { from: form.get('from') ? Number(form.get('from')) : null }));
+            orSay(edit(Number(form.get('year')), 'edit', { from: form.get('from') ? Number(form.get('from')) : null, name: String(form.get('name')) }));
         });
 
         load(null);

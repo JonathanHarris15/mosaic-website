@@ -47,13 +47,15 @@
         return shortDate(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`);
     }
 
-    /** @typedef {'published'|'draft'|'unpublished'} Status */
+    /** @typedef {'published'|'draft'|'unpublished'|'obsolete'} Status */
     /** @type {Record<Status, {label: string, symbol: string}>} */
     const STATUS = {
         published: { label: 'Published', symbol: 'verified' },
         draft: { label: 'Draft', symbol: 'edit_note' },
         // In use from before budgets were published: members can't see it.
         unpublished: { label: 'Not published', symbol: 'visibility_off' },
+        // A draft whose year was published from another one.
+        obsolete: { label: 'Obsolete', symbol: 'block' },
     };
     /** @param {Status} status */
     const chip = (status) => `<span class="budget-chip budget-chip--${status}">${icon(STATUS[status].symbol)}${STATUS[status].label}</span>`;

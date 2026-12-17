@@ -1,7 +1,7 @@
 // The Budget tab's editing mode (ADR 0089): the one place a budget is changed.
 //
-// It always works on a draft. A year nobody has published yet has a draft of
-// its own; editing a published year opens a draft of the changes, and the
+// It always works on a draft. A year nobody has published yet can have several;
+// once it is published, editing it opens a draft of the changes, and the
 // published budget stays in use until they are published. Two screens:
 //   - edit: every line with its amount to type, whether members see the lines
 //     under it, and a panel that renames, moves, splits or takes out a line;
@@ -11,7 +11,7 @@
 // be taken out, for one); this file draws, dispatches, and shows the refusal.
 // Each change is saved as it is made.
 //
-// Usage: FinanceBudgetEditor.open(element, { db, uid, books, year, screen,
+// Usage: FinanceBudgetEditor.open(element, { db, uid, books, id, screen,
 //   actuals, projections, onClose }). `actuals` is what each bottom line has
 //   spent or taken in this year, when known.
 
@@ -24,7 +24,7 @@
 
     /** @typedef {{id: string, number: number, name: string, parentId: ?string, kind: string, retired: boolean}} BudgetLine */
     /** @typedef {{line: BudgetLine, children: TreeNode[], depth: number}} TreeNode */
-    /** @typedef {{db: *, uid: ?string, books: *, year: number, screen?: 'edit'|'publish', actuals?: ?Record<string, number>, projections?: *, onClose: (result: {year: number, notice?: string}) => void}} Opts */
+    /** @typedef {{db: *, uid: ?string, books: *, id: string, screen?: 'edit'|'publish', actuals?: ?Record<string, number>, projections?: *, onClose: (result: {year: number, draftId?: string, notice?: string, published?: boolean}) => void}} Opts */
 
     const plain = (/** @type {number} */ cents) => (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100));
     const dollars = (/** @type {number} */ cents) => Core.formatMoney(Math.round(cents / 100) * 100);
@@ -32,12 +32,14 @@
 
     /** @param {HTMLElement} host @param {Opts} opts */
     function open(host, opts) {
-        const { db, year } = opts;
+        const { db, id: draftId } = opts;
         // A fresh element each time, so the last editor's listeners go with it.
         const root = document.createElement('div');
         host.replaceChildren(root);
         const books = opts.books;
-        const published = books.budgets[year] || null;
+        const year = books.drafts[draftId].year;
+        /** The budget in use that this draft changes; null for a budget of its own. */
+        const published = books.drafts[draftId].edits ? books.budgets[year] : null;
         const s = {
             screen: opts.screen || 'edit',
             /** @type {?string} the line whose panel is open */ sel: null,
@@ -52,10 +54,12 @@
         /** @type {Promise<*>} changes save one after another */
         let queue = Promise.resolve();
 
-        const draft = () => books.drafts[year];
+        const draft = () => books.drafts[draftId];
         /** @return {BudgetLine[]} */
         const lines = () => Core.draftLines(books.lines, draft());
         const lineById = (/** @type {string} */ id) => lines().find((l) => l.id === id);
+        /** The year's other drafts, obsolete once this one is published. @return {Array<{name: string}>} */
+        const siblings = () => (published ? [] : Object.values(books.drafts).filter((o) => o.year === year && !o.edits && o.id !== draftId));
         const isNew = (/** @type {string} */ id) => draft().added.some((/** @type {BudgetLine} */ l) => l.id === id);
         /** Taken out in this draft (a line retired long ago isn't). */
         const takenOut = () => books.lines.filter((/** @type {BudgetLine} */ l) => !l.retired && (draft().changes[l.id] || {}).retired);
@@ -120,7 +124,7 @@
             const t = Core.budgetTotals(lines(), d.amounts);
             return `<div class="budget-edit">
                 <header class="budget-edit__bar">
-                    <div class="budget-edit__title"><h2>${published ? `Editing FY${year}` : `FY${year} budget`}</h2>${chip('draft')}
+                    <div class="budget-edit__title"><h2>${published ? `Editing FY${year}` : `FY${year} · ${esc(draft().name)}`}</h2>${chip('draft')}
                         <span class="budget-edit__saved" role="status" data-saved>${savedWords()}</span></div>
                     <div class="budget-edit__acts">
                         <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="drop">${icon('delete')}${published ? 'Discard changes' : 'Delete draft'}</button>
@@ -141,7 +145,7 @@
 
         function dropBox() {
             return `<div class="m-notice m-notice--warning" role="alertdialog" aria-label="${published ? 'Discard changes' : 'Delete draft'}">${icon('delete')}
-                <span><b>${published ? `Discard these changes to FY${year}?` : `Delete the FY${year} draft?`}</b> ${published ? 'The budget in use stays as it is.' : 'Everything typed into it is lost.'} This can't be undone.</span>
+                <span><b>${published ? `Discard these changes to FY${year}?` : `Delete this FY${year} draft?`}</b> ${published ? 'The budget in use stays as it is.' : 'Everything typed into it is lost.'} This can't be undone.</span>
                 <button type="button" class="m-btn m-btn--danger-outline m-btn--sm" data-act="drop-yes">${published ? 'Discard' : 'Delete'}</button>
                 <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="drop-no">Keep it</button></div>`;
         }
@@ -286,6 +290,8 @@
             const out = takenOut().length;
             const does = [
                 published ? `It replaces the FY${year} budget in use now.` : `It becomes the church's FY${year} budget: reports and elders use it.`,
+                siblings().length ? `${siblings().length === 1 ? `The other FY${year} draft (${siblings().map((o) => esc(o.name)).join(', ')}) becomes` : `The ${siblings().length} other FY${year} drafts (${siblings().map((o) => esc(o.name)).join(', ')}) become`} obsolete. You can delete ${siblings().length === 1 ? 'it' : 'them'} next.` : '',
+                published ? '' : `From then on, FY${year} can only be edited, not started over.`,
                 d.added.length ? `${count(d.added.length, 'new line')} can be used from then on.` : '',
                 changed ? `${count(changed, 'line')} renamed, renumbered or moved, in every year.` : '',
                 back ? `${count(back, 'retired line')} brought back.` : '',
@@ -293,7 +299,7 @@
             ].filter(Boolean);
             const view = Core.memberBudget(lines(), d);
             return `<div class="budget-edit">
-                <header class="budget-edit__bar"><div class="budget-edit__title"><h2>Publish ${published ? `changes to ` : ''}FY${year}</h2>${chip('draft')}</div>
+                <header class="budget-edit__bar"><div class="budget-edit__title"><h2>Publish ${published ? `changes to ` : ''}FY${year}${published ? '' : ` · ${esc(draft().name)}`}</h2>${chip('draft')}</div>
                     <div class="budget-edit__acts"><button type="button" class="m-btn m-btn--secondary m-btn--sm" data-act="back">${icon('arrow_back')}Back to editing</button>
                         <button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="publish"${s.busy ? ' disabled' : ''}>${icon('publish')}${s.busy ? 'Publishing…' : `Publish FY${year}`}</button></div></header>
                 ${errorBox()}
@@ -316,7 +322,7 @@
             if (box) box.innerHTML = savedWords();
             queue = queue.then(async () => {
                 try {
-                    books.drafts[year] = await work();
+                    books.drafts[draftId] = await work();
                     s.error = null;
                     if (then) then();
                 } catch (err) {
@@ -332,15 +338,15 @@
         async function leave() {
             await queue;
             // Opened to look and left alone: no draft to leave behind.
-            if (published && !Store.draftChanged(draft(), published, books.lines)) await Store.deleteDraft(db, year);
-            opts.onClose({ year });
+            if (published && !Store.draftChanged(draft(), published, books.lines)) await Store.deleteDraft(db, draftId);
+            opts.onClose({ year, draftId: published ? undefined : draftId });
         }
 
         async function drop() {
             await queue;
             try {
-                await Store.deleteDraft(db, year);
-                opts.onClose({ year, notice: published ? `Changes discarded. FY${year} is as it was.` : `The FY${year} draft is deleted.` });
+                await Store.deleteDraft(db, draftId);
+                opts.onClose({ year, notice: published ? `Changes discarded. FY${year} is as it was.` : `The FY${year} draft “${draft().name}” is deleted.` });
             } catch (err) {
                 s.error = /** @type {Error} */ (err).message;
                 draw();
@@ -352,8 +358,8 @@
             draw();
             try {
                 await queue;
-                await Store.publishDraft(db, await Store.loadAll(db), year, opts.uid);
-                opts.onClose({ year, notice: `FY${year} is published. Members can read it on their Budget tab.` });
+                await Store.publishDraft(db, await Store.loadAll(db), draftId, opts.uid);
+                opts.onClose({ year, published: !published, notice: `FY${year} is published. Members can read it on their Budget tab.` });
             } catch (err) {
                 s.busy = false;
                 s.error = /** @type {Error} */ (err).message;
@@ -376,7 +382,7 @@
                 case 'publish': publish(); return;
                 case 'fold': if (s.folded.has(id)) s.folded.delete(id); else s.folded.add(id); break;
                 case 'pick': { const same = s.sel === id; tidy(); s.sel = same ? null : id; break; }
-                case 'see': save(() => Store.setMembersSee(db, year, id, el.getAttribute('aria-checked') !== 'true')); return;
+                case 'see': save(() => Store.setMembersSee(db, draftId, id, el.getAttribute('aria-checked') !== 'true')); return;
                 case 'add':
                     tidy();
                     s.adding = { parentId: id || null, kind: el.dataset.kind || null };
@@ -385,15 +391,15 @@
                     /** @type {*} */ (root.querySelector('[name="number"]')).focus();
                     return;
                 case 'add-cancel': tidy(); break;
-                case 'remove': save(() => Store.removeLine(db, books, year, id), tidy); return;
-                case 'restore': save(() => Store.restoreLine(db, books, year, id), tidy); return;
+                case 'remove': save(() => Store.removeLine(db, books, draftId, id), tidy); return;
+                case 'restore': save(() => Store.restoreLine(db, books, draftId, id), tidy); return;
                 case 'split': s.split = [1, 2, 3, 4].map((quarter) => Core.lineBudget(draft(), s.sel, { quarter })); break;
                 case 'split-cancel': s.split = null; break;
                 case 'split-even':
                 case 'split-save': {
                     const at = /** @type {string} */ (s.sel);
                     const parts = el.dataset.act === 'split-save' ? s.split : null;
-                    save(() => Store.setAmount(db, books.lines, year, at, draft().amounts[at] || 0, parts), () => { s.split = null; });
+                    save(() => Store.setAmount(db, books.lines, draftId, at, draft().amounts[at] || 0, parts), () => { s.split = null; });
                     return;
                 }
                 default: return;
@@ -436,7 +442,7 @@
             const had = draft().quarters[id];
             const keep = Array.isArray(had) && cents === (draft().amounts[id] || 0) ? had : null;
             if (s.sel === id) s.split = null;
-            save(() => Store.setAmount(db, books.lines, year, id, cents, keep));
+            save(() => Store.setAmount(db, books.lines, draftId, id, cents, keep));
         });
 
         root.addEventListener('submit', (/** @type {*} */ e) => {
@@ -445,7 +451,7 @@
             const number = Number(form.get('number'));
             const name = form.get('name');
             /** @param {*} edit */
-            const write = (edit) => Store.saveLine(db, books, year, edit).then((/** @type {*} */ r) => r.draft);
+            const write = (edit) => Store.saveLine(db, books, draftId, edit).then((/** @type {*} */ r) => r.draft);
             if (e.target.dataset.form === 'line') {
                 save(() => write({ id: s.sel, number, name, parentId: form.get('parentId') || null }), tidy);
                 return;

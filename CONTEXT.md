@@ -1482,11 +1482,11 @@ Money the church sends or is charged on a schedule (a missionary each month, an 
 _Avoid_: bill, subscription, recurring expense
 
 **Draft budget**:
-A [[Budget]] being worked on. Only holders of `finance.full` see it, and nothing uses it: not reports, totals or pickers. Every change to a budget is made in one, in the Budget tab's **editing mode**; a year has at most one. Changing a [[Published budget]] makes a draft of that same year, and the published one stays in use meanwhile ([ADR 0089](docs/adr/0089-a-budget-is-a-draft-until-it-is-published.md)).
+A [[Budget]] being worked on. Only holders of `finance.full` see it, and nothing uses it: not reports, totals or pickers. Every change to a budget is made in one, in the Budget tab's **editing mode**; a year can have several, each with a name, until one is published. The rest are then **obsolete**: there to read or delete, never to edit or publish. Changing a [[Published budget]] makes a draft of the changes, one at a time, and the published one stays in use meanwhile ([ADR 0089](docs/adr/0089-a-budget-is-a-draft-until-it-is-published.md)).
 _Avoid_: pending budget, proposed budget
 
 **Published budget**:
-A [[Budget]] put into use by someone holding `finance.full`. Reports and [[Live totals]] read it, and members can read it on their Budget tab. Whoever publishes decides, for each line with others under it, whether **members see those lines** or only their sum. A budget in use from before publishing existed is **Not published**: staff use it, members can't see it.
+A [[Budget]] put into use by someone holding `finance.full`. A year has one, and from then on that year can only be edited. Reports and [[Live totals]] read it, and members can read it on their Budget tab. Whoever publishes decides, for each line with others under it, whether **members see those lines** or only their sum. A budget in use from before publishing existed is **Not published**: staff use it, members can't see it.
 _Avoid_: approved budget, live budget, final budget
 
 **Budget report**:

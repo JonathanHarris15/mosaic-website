@@ -276,7 +276,8 @@ if (require.main === module) {
         if (result.problems.length || !existingLines.empty || existingYear.exists) {
             throw new Error('Not writing: fix the problems above first.');
         }
-        await db.collection('finance_budget_drafts').doc(String(year)).create(Object.assign({}, result.budget, {
+        await db.collection('finance_budget_drafts').doc(`import-${year}`).create(Object.assign({}, result.budget, {
+            name: 'Imported', edits: false,
             membersSee: {}, added: result.lines, changes: {}, from: null, startedAt: new Date().toISOString(),
         }));
         console.log(`Wrote a draft of FY${year} with ${result.lines.length} lines. Publish it on the Budget tab.`);

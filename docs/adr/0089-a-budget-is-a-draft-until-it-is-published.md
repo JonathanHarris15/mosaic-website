@@ -18,14 +18,18 @@ lines shown only as a sum (staff, for one).
 **Every change to a budget is made in a draft. Nothing uses a draft until
 someone with `finance.full` publishes it.**
 
-- **A draft is its own collection**, `finance_budget_drafts/{year}`, one per
-  year. Reports, elders' totals and projections read `finance_budgets`, so no
+- **A draft is its own collection**, `finance_budget_drafts/{id}`. Reports, elders' totals and projections read `finance_budgets`, so no
   reader can count a draft by forgetting to check a flag.
 - **Publishing is one write.** The draft becomes `finance_budgets/{year}` with
   `publishedAt` and `publishedBy`, its line work is done, and the draft is
   deleted. Everything is checked again first: money may have landed since.
-- **Changing a published budget is a draft of the same year.** The published
-  one stays in use until then. A draft opened and left unchanged is deleted.
+- **One published budget a year.** Before that, a year can have several named
+  drafts. Publishing one makes the others **obsolete**: still there to read or
+  delete, never to edit or publish, and no new draft can be started for that
+  year. A popup offers to delete them right then; closing it keeps them.
+- **A published year can only be edited.** Its changes are a draft marked
+  `edits`, one at a time, under the year as its id. The published budget stays
+  in use until they are published. Edits opened and left unchanged are deleted.
 - **A draft carries its line work** (`added`, `changes`): new lines, names,
   numbers, places and lines taken out. `finance_lines` is the church's one
   list, so a line being thought about must not appear in a picker.

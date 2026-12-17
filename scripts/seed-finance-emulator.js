@@ -304,13 +304,18 @@ async function seedBooks(db) {
     for (const [id, number, name, parentId, kind] of lines) {
         await db.collection('finance_lines').doc(id).set({number, name, parentId, kind, retired: false});
     }
-    await db.collection('finance_budget_drafts').doc('2027').set({
-        year: 2027, from: 2026, startedAt: '2026-12-01T15:00:00.000Z',
+    await db.collection('finance_budget_drafts').doc('seed-2027').set({
+        year: 2027, name: 'Draft 1', edits: false, from: 2026, startedAt: '2026-12-01T15:00:00.000Z',
         membersSee: {l2000: true, l3000: true},
         added: [{id: 'l3300', number: 3300, name: 'Youth', parentId: 'l3000', kind: 'spending', retired: false}],
         changes: {l3100: {name: 'Meals and Hospitality'}},
         amounts: {l1100: 5400000, l2110: 1440000, l2120: 120000, l3100: 300000, l3300: 150000, l5000: 600000, l6100: 7800000, l6210: 400000, l6290: 200000},
         quarters: {},
+    });
+    await db.collection('finance_budget_drafts').doc('seed-2027-lean').set({
+        year: 2027, name: 'Leaner year', edits: false, from: 2026, startedAt: '2026-12-02T15:00:00.000Z',
+        amounts: {l1100: 5200000, l2110: 1440000, l2120: 60000, l3100: 200000, l6100: 7800000},
+        quarters: {}, membersSee: {l2000: true}, added: [], changes: {},
     });
     const funds = {
         'fund-benevolence': {name: 'Member Benevolence', startingBalanceCents: 325000, startDate: '2026-09-01', closed: false},

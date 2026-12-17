@@ -84,6 +84,8 @@
 .budget-chip .material-symbols-outlined { font-size: 16px; }
 .budget-chip--published { background: var(--success-container); color: var(--on-success-container); }
 .budget-chip--draft { background: var(--surface-container-lowest); color: var(--on-surface); border: 1px dashed var(--outline); }
+.budget-chip--obsolete { background: var(--surface-container-high); color: var(--on-surface-variant); }
+.budget-year--obsolete b { color: var(--on-surface-variant); font-weight: 400; }
 .budget-chip--unpublished { background: var(--warning-container); color: var(--on-warning-container); }
 .budget-year { cursor: pointer; display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 8px; padding: 8px 14px; border-radius: var(--radius-lg); border: 1px solid var(--outline-variant); background: var(--surface-container-lowest); color: var(--on-surface); text-align: left; }
 .budget-year b { font: 600 16px var(--font-sans); }
@@ -252,3 +254,11 @@
 .funds .budget-list > * { min-width: 0; }
 .funds .m-row__sub { white-space: normal; }
 
+/* The popup after publishing: what to do with the year's other drafts. */
+.budget-popup { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; margin: auto; color: var(--on-surface); }
+.budget-popup::backdrop { background: rgb(0 0 0 / 45%); }
+.budget-popup form { display: grid; gap: 14px; }
+.budget-popup h2, .budget-popup p { margin: 0; }
+.budget-popup__list { display: grid; gap: 8px; }
+.m-notice + .budget-bar { margin-top: 14px; }
+.budget-closed.m-row__sub { white-space: normal; overflow: visible; }
