@@ -513,11 +513,17 @@
             if (giftLine) saveGiftLine(giftLine, input.value);
         });
 
+        // Back from Intuit's sign-in (quickbooksReturn redirects here). The
+        // address is cleaned so a reload doesn't say it again.
         const params = new URLSearchParams(location.search);
         const back = params.get('quickbooks');
-        if (back === 'connected') s.notice = {text: `Connected${params.get('company') ? ' to ' + params.get('company') : ''}. Spending is coming in.`};
+        if (back && typeof history !== 'undefined') history.replaceState(null, '', location.pathname + location.hash);
+        if (back === 'cancelled') s.notice = {text: 'QuickBooks was not connected: sign-in was cancelled. Nothing changed.'};
+        if (back === 'failed') s.notice = {text: `QuickBooks was not connected. ${params.get('why') || 'Try Connect again.'}`, bad: true};
         draw();
-        load();
+        // Just connected: the first read is the same as pressing Refresh.
+        if (back === 'connected') refresh();
+        else load();
     }
 
     const FinanceSettingsTab = {mount};

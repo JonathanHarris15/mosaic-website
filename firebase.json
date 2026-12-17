@@ -20,9 +20,9 @@
           "destination": "/prayer-answer.html"
         },
         {
-          "//": "MOS-28. Intuit's sign-in comes back here: the redirect URI registered on Mosaic Manager's Intuit app. Root-absolute assets only on the page it serves.",
+          "//": "MOS-28. Intuit's sign-in comes back here: the redirect URI registered on Mosaic Manager's Intuit app. A function, not a page: Intuit requires an address that receives a sign-in code to answer with a 302 redirect, never HTML.",
           "source": "/finance/connect/quickbooks",
-          "destination": "/finance-quickbooks.html"
+          "function": {"functionId": "quickbooksReturn", "region": "us-central1"}
         },
         {
           "//": "MOS-28. Intuit's Disconnect URL: where someone lands after removing Mosaic Manager from QuickBooks' side. The same page says so.",

@@ -49,6 +49,7 @@ suite('MOS-32: spending categorizer', () => {
             db, fetch, now: () => clock, wait: async () => {}, jevKey: 'test-key',
             app: {clientId: 'test-client', clientSecret: 'test-secret'},
             apiBase: Intuit.API_SANDBOX, allowedOrigins: [ORIGIN],
+            tokenKey: Buffer.alloc(32, 7).toString('base64'),
         };
         await db.doc('users/treasurer').set({accountLevelId: 'level_custom_t', permissions: {'finance.full': true}});
         await db.doc('finance_settings/main').set({fyStartMonth: 1});
@@ -64,7 +65,7 @@ suite('MOS-32: spending categorizer', () => {
     async function connect() {
         const {url} = await QB.start(deps, TREASURER, {origin: ORIGIN});
         const state = String(new URL(url).searchParams.get('state'));
-        await QB.finish(deps, TREASURER, {code: 'good-code', state, realmId: qb.realmId});
+        await QB.finish(deps, {code: 'good-code', state, realmId: qb.realmId});
     }
     const row = async (/** @type {string} */ id) => (await db.doc(`finance_ledger/${id}`).get()).data();
     const history = async (/** @type {string} */ key) => (await db.doc(`finance_vendor_history/${key}`).get()).data();

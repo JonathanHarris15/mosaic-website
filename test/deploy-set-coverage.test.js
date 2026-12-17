@@ -37,7 +37,7 @@ const NOT_SHIPPED_BY_THE_JOB = [
     // set together with QUICKBOOKS=on in the deploy's dotenv, once
     // INTUIT_CLIENT_ID and INTUIT_CLIENT_SECRET are set
     // (test/quickbooks-deploy-gate.test.js).
-    'quickbooksStart', 'quickbooksFinish', 'quickbooksDisconnect',
+    'quickbooksStart', 'quickbooksReturn', 'quickbooksDisconnect',
     'quickbooksSync', 'quickbooksRetry', 'quickbooksNightly',
     'quickbooksWriteBack',
 ];
