@@ -30,13 +30,13 @@
  * Where things live:
  *   finance_private/stripe            the church's account id. No client
  *                                      reads it, finance.full included.
- *   finance_settings/stripe           what Settings shows: state, account
+ *   finance_stripe_connection/status  what Settings shows: state, account
  *                                      name, can take payments, the
  *                                      "Manage my monthly gift" address.
  *   finance_portals/{id}              Payment portals (finance.full writes
  *                                      them through the rules).
  *   finance_ledger/stripe_{charge}    a gift; stripe_{refund} a refund;
- *                                      stripe_return_{charge} a failed bank
+ *                                      stripe_failed_{charge} a failed bank
  *                                      payment. Keyed, so an event read
  *                                      twice writes once.
  *   finance_stripe_payouts/{payout}   what a payout carried, and its deposit.
@@ -90,7 +90,7 @@ const privateRef = (deps) =>
  * @return {*}
  */
 const statusRef = (deps) =>
-  deps.db.collection("finance_settings").doc("stripe");
+  deps.db.collection("finance_stripe_connection").doc("status");
 
 /**
  * @param {StripeDeps} deps
@@ -181,7 +181,7 @@ async function connectStart(deps, authCtx, data) {
  * payments, its "Manage my monthly gift" page is made, once.
  * @param {StripeDeps} deps
  * @param {*} [authCtx] when a person asked
- * @return {Promise<*>} finance_settings/stripe as written
+ * @return {Promise<*>} finance_stripe_connection/status as written
  */
 async function connectCheck(deps, authCtx) {
   if (authCtx !== undefined) await mustHoldFull(deps, authCtx);
@@ -244,8 +244,11 @@ async function portalBySlug(deps, slug) {
   if (!/^[a-z0-9-]{1,50}$/.test(slug)) return null;
   const snap = await deps.db.collection("finance_portals")
       .where("slug", "==", slug).get();
+  // Two portals on one link (Settings refuses it, a stray write could
+  // not): serve neither rather than guess which the giver meant.
+  if (snap.docs.length !== 1) return null;
   const doc = snap.docs[0];
-  return doc ? Object.assign({id: doc.id}, doc.data()) : null;
+  return Object.assign({id: doc.id}, doc.data());
 }
 
 /**
@@ -473,6 +476,11 @@ async function giverFor(deps, meta) {
   }, givers, people);
   if (match.giverId) {
     const g = givers.find((/** @type {*} */ x) => x.id === match.giverId);
+    // Two people fit the email: the giver is flagged where a person sees it.
+    if (match.ambiguous && !g.needsLook) {
+      await deps.db.collection("finance_givers").doc(g.id)
+          .update({needsLook: true});
+    }
     return Object.assign({}, g, match.ambiguous ? {needsLook: true} : {});
   }
   const made = Object.assign({}, match.create, {
@@ -545,18 +553,18 @@ async function bankPaymentFailed(deps, account, chargeId) {
   const gift = await giftRef.get();
   if (!gift.exists) return "never counted";
   const backRef = deps.db.collection(LEDGER)
-      .doc(Giving.returnRowId(chargeId));
-  if ((await backRef.get()).exists) return "already returned";
+      .doc(Giving.failedPaymentRowId(chargeId));
+  if ((await backRef.get()).exists) return "already counted as failed";
   const g = gift.data();
   await backRef.set(Object.assign(Giving.reversalRow(g, {
     id: giftRef.id, day: Funds.churchToday(deps.now()),
-    amountCents: g.grossCents, why: "return",
+    amountCents: g.grossCents, why: "failed",
   }), {createdAt: deps.now()}));
   await giftRef.update({
     stripe: Object.assign({}, g.stripe, {status: "failed"}),
     updatedAt: deps.now(),
   });
-  return "returned";
+  return "bank payment failed";
 }
 
 /**
@@ -569,7 +577,12 @@ async function bankPaymentFailed(deps, account, chargeId) {
 async function refunds(deps, account, chargeId) {
   const giftRef = deps.db.collection(LEDGER)
       .doc(Giving.giftRowId(chargeId));
-  const gift = await giftRef.get();
+  let gift = await giftRef.get();
+  // Stripe doesn't promise order: the refund can come before the gift.
+  if (!gift.exists &&
+      await upsertGift(deps, account, chargeId) === "gift added") {
+    gift = await giftRef.get();
+  }
   if (!gift.exists) return "never counted";
   const charge = await api(deps).charge(account, chargeId);
   const list = (charge.refunds && charge.refunds.data) || [];

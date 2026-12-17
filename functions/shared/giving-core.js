@@ -250,10 +250,10 @@
         if (monthly) params.subscription_data = { metadata };
         else {
             params.submit_type = 'donate';
-            params.payment_intent_data = { metadata };
-            // A one-time giver gets a customer too, so "Manage" and the
-            // receipt find them the same way as a monthly one.
-            params.customer_creation = 'always';
+            // Stripe emails a receipt to this address. A one-time giver is
+            // not made a Stripe customer, so "Manage my monthly gift" never
+            // emails someone with nothing to manage.
+            params.payment_intent_data = { metadata, receipt_email: metadata.email };
         }
         return params;
     }
@@ -293,7 +293,7 @@
     /** @param {string} refundId */
     const refundRowId = (refundId) => `stripe_${refundId}`;
     /** @param {string} chargeId */
-    const returnRowId = (chargeId) => `stripe_return_${chargeId}`;
+    const failedPaymentRowId = (chargeId) => `stripe_failed_${chargeId}`;
 
     /**
      * A charge's gift row. The fee is pending until Stripe has a balance
@@ -361,7 +361,7 @@
      * failed after it was counted. Same giver, line and fund as the gift, so
      * every total that counted the gift takes it away again.
      * @param {Record<string, *>} gift the gift's row
-     * @param {{id: string, day: string, amountCents: number, why: 'refund'|'return', refundId?: string}} back
+     * @param {{id: string, day: string, amountCents: number, why: 'refund'|'failed', refundId?: string}} back
      * @return {Record<string, *>}
      */
     function reversalRow(gift, back) {
@@ -395,6 +395,23 @@
         };
     }
 
+    /**
+     * What each Payment portal has taken so far: its gifts less their
+     * refunds and failed bank payments, by portal id.
+     * @param {Array<Record<string, *>>} rows Ledger rows from Stripe
+     * @return {Record<string, number>} cents
+     */
+    function portalTotals(rows) {
+        /** @type {Record<string, number>} */
+        const out = {};
+        for (const r of rows || []) {
+            const id = r.source === 'stripe' && r.kind === 'gift' && r.stripe && r.stripe.portalId;
+            if (!id) continue;
+            out[id] = (out[id] || 0) + (r.direction === 'out' ? -1 : 1) * (r.grossCents || 0);
+        }
+        return out;
+    }
+
     // ── Payouts ──────────────────────────────────────────────────────────────
 
     /**
@@ -413,7 +430,7 @@
             if ((t.type === 'charge' || t.type === 'payment') && src) rowIds.push(giftRowId(src));
             else if (t.type === 'refund' && src) rowIds.push(refundRowId(src));
             else if (t.type === 'payment_failure_refund' && t.source && typeof t.source === 'object' && t.source.charge) {
-                rowIds.push(returnRowId(t.source.charge));
+                rowIds.push(failedPaymentRowId(t.source.charge));
             } else if (t.type !== 'payout') otherCents += t.net || 0;
         }
         return { rowIds, otherCents };
@@ -493,7 +510,7 @@
         feeFor, coverFee,
         portalErrors, slugFrom, portalState, publicPortal,
         giftErrors, giftFund, checkoutParams,
-        giftMeta, giftRowId, refundRowId, returnRowId, giftRow, stripeFacts, reversalRow,
+        giftMeta, giftRowId, refundRowId, failedPaymentRowId, giftRow, stripeFacts, reversalRow, portalTotals,
         payoutRows, payoutDeposit,
         accountStatus,
         errorWords,

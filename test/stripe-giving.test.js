@@ -92,7 +92,7 @@ function church(extra) {
 
 const connected = {
     'finance_private/stripe': {accountId: ACCT},
-    'finance_settings/stripe': {state: 'connected', canTakePayments: true, manageUrl: 'https://billing.stripe.com/p/login/grace'},
+    'finance_stripe_connection/status': {state: 'connected', canTakePayments: true, manageUrl: 'https://billing.stripe.com/p/login/grace'},
 };
 
 /** @param {*} db @param {*} s @param {*} [over] */
@@ -126,7 +126,7 @@ describe('connecting the church\'s Stripe', () => {
         assert.equal(made.body['controller[fees][payer]'], 'account');
         assert.equal(made.account, null);
         assert.equal(db.store.get('finance_private/stripe').accountId, ACCT);
-        assert.equal(db.store.get('finance_settings/stripe').state, 'onboarding');
+        assert.equal(db.store.get('finance_stripe_connection/status').state, 'onboarding');
         const link = s.calls.find((c) => c.path === '/v1/account_links');
         assert.equal(link.body.return_url, ORIGIN + '/finance.html?stripe=back#settings');
     });
@@ -146,7 +146,7 @@ describe('connecting the church\'s Stripe', () => {
     });
 
     test('back from Stripe, Settings shows the account and that it can take payments, with its manage page', async () => {
-        const db = church({'finance_private/stripe': {accountId: ACCT}, 'finance_settings/stripe': {state: 'onboarding'}});
+        const db = church({'finance_private/stripe': {accountId: ACCT}, 'finance_stripe_connection/status': {state: 'onboarding'}});
         const out = await G.connectCheck(deps(db, fakeStripe()), {uid: 'u1'});
         assert.equal(out.state, 'connected');
         assert.equal(out.accountName, 'Grace Church');
@@ -165,7 +165,7 @@ describe('connecting the church\'s Stripe', () => {
         const db = church(Object.assign({'finance_ledger/stripe_ch_card': {kind: 'gift', source: 'stripe'}}, connected));
         await G.disconnect(deps(db, fakeStripe()), {uid: 'u1'});
         assert.equal(db.store.has('finance_private/stripe'), false);
-        assert.equal(db.store.get('finance_settings/stripe').state, 'disconnected');
+        assert.equal(db.store.get('finance_stripe_connection/status').state, 'disconnected');
         assert.ok(db.store.has('finance_ledger/stripe_ch_card'));
     });
 });
@@ -286,19 +286,29 @@ describe('the webhook', () => {
         assert.equal(settled.giverId, row.giverId);
     });
 
+    test('a gift whose email is on two givers goes to one and flags it Needs a look', async () => {
+        const db = church(Object.assign({}, connected, {
+            'finance_givers/gAda2': {kind: 'person', name: 'Ada L.', email: 'ada@example.org', personIds: [],
+                outsideLineId: null, needsLook: false, mergedInto: null},
+        }));
+        await send(deps(db, fakeStripe()), 'charge.succeeded', {id: 'ch_card'});
+        const row = db.store.get('finance_ledger/stripe_ch_card');
+        assert.equal(db.store.get('finance_givers/' + row.giverId).needsLook, true);
+    });
+
     test('a bank payment that fails after it was counted is money back out, tied to the gift', async () => {
         const db = church(connected);
         const s = fakeStripe();
         await send(deps(db, s), 'charge.pending', {id: 'ch_bank'});
-        assert.equal((await send(deps(db, s), 'charge.failed', {id: 'ch_bank'})).result, 'returned');
-        const back = db.store.get('finance_ledger/stripe_return_ch_bank');
+        assert.equal((await send(deps(db, s), 'charge.failed', {id: 'ch_bank'})).result, 'bank payment failed');
+        const back = db.store.get('finance_ledger/stripe_failed_ch_bank');
         assert.equal(back.direction, 'out');
         assert.equal(back.grossCents, 5000);
         assert.equal(back.reversalOf, 'stripe_ch_bank');
         assert.equal(db.store.get('finance_ledger/stripe_ch_bank').stripe.status, 'failed');
     });
 
-    test('a refund adds a negative row tied to the gift, once', async () => {
+    test('a refund adds a money-out row tied to the gift, once', async () => {
         const db = church(connected);
         const s = fakeStripe();
         await send(deps(db, s), 'charge.succeeded', {id: 'ch_card'});
@@ -313,10 +323,20 @@ describe('the webhook', () => {
         assert.equal(db.writes.filter(([k, p]) => p === 'finance_ledger/stripe_re_1').length, 1);
     });
 
+    test('a refund heard before its gift brings the gift in first, so neither is lost', async () => {
+        const db = church(connected);
+        const s = fakeStripe();
+        s.state.charges.ch_card = Object.assign({}, s.state.charges.ch_card,
+            {refunds: {data: [{id: 're_1', amount: 2500, status: 'succeeded', created: Date.parse('2027-03-08T12:00:00Z') / 1000}]}});
+        await send(deps(db, s), 'charge.refunded', {id: 'ch_card'});
+        assert.equal(db.store.get('finance_ledger/stripe_ch_card').grossCents, 10330);
+        assert.equal(db.store.get('finance_ledger/stripe_re_1').reversalOf, 'stripe_ch_card');
+    });
+
     test('Stripe ending the connection shows Not connected', async () => {
         const db = church(connected);
         await send(deps(db, fakeStripe()), 'account.application.deauthorized', {id: 'ca_1'});
-        assert.equal(db.store.get('finance_settings/stripe').state, 'disconnected');
+        assert.equal(db.store.get('finance_stripe_connection/status').state, 'disconnected');
         assert.equal(db.store.has('finance_private/stripe'), false);
     });
 });

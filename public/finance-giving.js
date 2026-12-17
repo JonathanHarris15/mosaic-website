@@ -4,10 +4,13 @@
 //   - the Stripe card: Connect Stripe, finish Stripe's setup, what account is
 //     connected and whether it takes gifts yet, and Disconnect;
 //   - Giving pages (Payment portals, CONTEXT.md): each a public page at
-//     /give/<link>, set to one fund or several, open or closed.
+//     /give/<link>, set to one fund or several, open or closed, with what
+//     it has taken so far;
+//   - any Stripe payout still waiting for its QuickBooks bank deposit, so
+//     one that never meets a deposit doesn't go unseen.
 //
 // The church's Stripe account id lives where no client reads it
-// (finance_private). This reads finance_settings/stripe, which says what the
+// (finance_private). This reads finance_stripe_connection/status, which says what the
 // server knows, and acts through the stripe* callables. Portals are
 // finance.full's to write straight to finance_portals; a giver reads them
 // only through givePortal (ADR 0051). What makes a portal valid is
@@ -27,6 +30,10 @@
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
         })[c]);
     }
+    /** @param {string} iso YYYY-MM-DD @return {string} like Dec 2, 2026 */
+    const day = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+    /** @param {number} cents */
+    const money = (cents) => '$' + (cents / 100).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const icon = (/** @type {string} */ name) => `<span class="material-symbols-outlined" aria-hidden="true">${name}</span>`;
 
     /**
@@ -50,10 +57,11 @@
     function mount(root, opts) {
         /** @type {{loading: boolean, status: *, portals: Array<*>, funds: Array<*>, busy: string,
          *   notice: ?{text: string, bad?: boolean}, confirming: boolean,
+         *   totals: Record<string, number>, waiting: Array<*>,
          *   editing: ?{id?: string, title: string, slug: string, text: string, fundIds: string[], active: boolean,
          *     slugTouched: boolean}, editError: string, copied: string}} */
         const s = {
-            loading: true, status: null, portals: [], funds: [], busy: '', notice: null,
+            loading: true, status: null, portals: [], funds: [], totals: {}, waiting: [], busy: '', notice: null,
             confirming: false, editing: null, editError: '', copied: '',
         };
         const call = (/** @type {string} */ name, /** @type {*} */ data) =>
@@ -61,11 +69,16 @@
 
         async function load() {
             try {
-                const [status, portals, funds] = await Promise.all([
-                    opts.db.collection('finance_settings').doc('stripe').get(),
+                const [status, portals, funds, rows, waiting] = await Promise.all([
+                    opts.db.collection('finance_stripe_connection').doc('status').get(),
                     opts.db.collection('finance_portals').get(),
                     opts.db.collection('finance_funds').get(),
+                    opts.db.collection('finance_ledger').where('source', '==', 'stripe').get(),
+                    opts.db.collection('finance_stripe_payouts').where('depositId', '==', null).get(),
                 ]);
+                s.totals = Giving.portalTotals(rows.docs.map((/** @type {*} */ d) => d.data()));
+                s.waiting = waiting.docs.map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()))
+                    .sort((/** @type {*} */ a, /** @type {*} */ b) => (a.arrivalDay < b.arrivalDay ? -1 : 1));
                 s.status = status.exists ? status.data() : null;
                 s.portals = portals.docs.map((/** @type {*} */ d) => Object.assign({id: d.id}, d.data()))
                     .sort((/** @type {*} */ a, /** @type {*} */ b) => a.title.localeCompare(b.title));
@@ -295,7 +308,7 @@
                     <div class="m-row gp-row">
                         <div class="m-row__main">
                             <div class="m-row__title">${esc(p.title)} ${open ? (live ? '<span class="m-status m-status--good">Open</span>' : '<span class="m-status">Waiting for Stripe</span>') : '<span class="m-status">Closed</span>'}</div>
-                            <div class="m-row__sub">/give/${esc(p.slug)} · ${esc(fundNames(p.fundIds))}</div>
+                            <div class="m-row__sub">/give/${esc(p.slug)} · ${esc(fundNames(p.fundIds))} · ${esc(money(s.totals[p.id] || 0))} given so far</div>
                         </div>
                         <div class="gp-acts">
                             <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-give="copy" data-slug="${esc(p.slug)}" aria-label="Copy the link to ${esc(p.title)}">${s.copied === p.slug ? icon('check') + ' Copied' : icon('link') + ' Copy link'}</button>
@@ -318,6 +331,28 @@
                 </section>`;
         }
 
+        // A payout older than this with no deposit is worth a person's look.
+        const LATE_DAYS = 7;
+
+        function drawWaiting() {
+            if (!s.waiting.length) return '';
+            const today = new Date().toISOString().slice(0, 10);
+            const late = (/** @type {string} */ day) => (Date.parse(today) - Date.parse(day)) / 86400000 > LATE_DAYS;
+            return `
+                <section class="m-section qb-section qb-section--wide">
+                    <h2 class="m-section__title">Payouts waiting for their deposit</h2>
+                    <p class="qb-hint gp-intro">Stripe paid these into the bank. Each links to its gifts by itself once the same amount comes in from QuickBooks as a bank deposit. One still here a week later needs a look: link its deposit by hand in the Ledger.</p>
+                    <div class="m-card m-card-list">${s.waiting.map((p) => `
+                        <div class="m-row gp-row">
+                            <div class="m-row__main">
+                                <div class="m-row__title">${esc(money(p.amountCents))} ${late(p.arrivalDay) ? '<span class="m-status m-status--warn">Needs a look</span>' : '<span class="m-status">Waiting</span>'}</div>
+                                <div class="m-row__sub">Paid out ${esc(day(p.arrivalDay))} · ${p.rowIds.length} gift${p.rowIds.length === 1 ? '' : 's'}</div>
+                            </div>
+                        </div>`).join('')}
+                    </div>
+                </section>`;
+        }
+
         function draw() {
             if (s.loading) {
                 root.innerHTML = '<div class="m-loading"><span class="m-spinner"></span></div>';
@@ -334,6 +369,7 @@
                         <div class="m-card qb-card">${drawStripe()}</div>
                     </section>
                     ${drawPortals()}
+                    ${drawWaiting()}
                 </div>`;
             const back = focused && /** @type {?HTMLInputElement} */ (root.querySelector(`[data-edit="${focused}"]`));
             if (back) {

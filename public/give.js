@@ -86,7 +86,7 @@
     /** @type {{view: *, amount: string, fundId: string, frequency: string, method: string, coverFee: boolean,
      *   name: string, email: string, address: string, error: string, busy: boolean, stage: string}} */
     const s = {
-        view: null, amount: '', fundId: '', frequency: 'once', method: 'card', coverFee: true,
+        view: null, amount: '', fundId: '', frequency: 'once', method: 'card', coverFee: false,
         name: '', email: '', address: '', error: '', busy: false, stage: 'loading',
     };
 
@@ -181,7 +181,7 @@
         } else if (s.stage === 'closed') main.innerHTML = said('info', v.title || 'Giving', esc(v.why));
         else if (s.stage === 'thanks') {
             main.innerHTML = said('favorite', 'Thank you for your gift.',
-                'Your gift is on its way to the church, and it will be on your year-end giving statement. A bank payment takes a few days to go through.');
+                'Stripe emails your receipt. A bank payment takes a few days to go through.');
         } else if (s.stage === 'form') main.innerHTML = drawForm();
         else if (s.stage === 'paying') {
             main.innerHTML = `<section class="give-card give-card--pay">
@@ -273,7 +273,7 @@
         const el = /** @type {HTMLInputElement} */ (ev.target);
         if (el.name === 'amount') {
             s.amount = el.value;
-            // Only the parts that depend on the amount change; the box keeps its cursor.
+            // The total and the fee follow the amount; the box keeps its cursor.
             const caret = el.selectionStart;
             draw();
             const again = /** @type {?HTMLInputElement} */ (main.querySelector('[name="amount"]'));

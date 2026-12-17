@@ -77,3 +77,25 @@ by a developer.**
   can do far more than Mosaic needs, and treasurers would be asked to copy
   secrets between tabs. Sign-in buttons grant only what Mosaic asks for, and can
   be revoked from either side.
+
+## How Stripe does it (MOS-30, Dec 2026)
+
+Stripe now treats linking an existing account by OAuth as legacy for new
+platforms, so Stripe differs from the decision above in two places:
+
+- **Connect makes a new account.** Connect Stripe creates the church's
+  account once (Stripe's full dashboard, the church pays its own fees, Stripe
+  carries losses) and sends the treasurer to Stripe's hosted onboarding. A
+  church that already uses Stripe signs in there and its details are reused,
+  but Stripe still makes a new account under that login: monthly gifts on a
+  church's old account stay there until givers move (MOS-39).
+- **Disconnect is local.** A platform can't revoke an account it doesn't hold
+  tokens for. Disconnect forgets the account id, closes every Payment portal
+  and keeps past gifts; the church can also remove Mosaic Manager in its own
+  Stripe dashboard, which the webhook hears as
+  `account.application.deauthorized`. There is no Reconnect: Connect again
+  makes the next account.
+
+The account id is at `finance_private/stripe`; what Settings shows is at
+`finance_stripe_connection/status`, which only the functions write, because
+its "Manage my monthly gift" address is shown to every giver.

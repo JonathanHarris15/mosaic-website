@@ -22,6 +22,7 @@ const PORTAL = 'finance_portals/pt1';
 const PAYOUT = 'finance_stripe_payouts/po_1';
 const EVENT = 'finance_stripe_events/evt_1';
 const ACCOUNT = 'finance_private/stripe';
+const STATUS = 'finance_stripe_connection/status';
 
 suite('Online giving: what a browser may touch', () => {
     /** @type {typeof import('@firebase/rules-unit-testing')} */
@@ -51,6 +52,7 @@ suite('Online giving: what a browser may touch', () => {
             await db.doc(PAYOUT).set({ amountCents: 10000, arrivalDay: '2026-12-01', rowIds: ['stripe_ch_1'], depositId: null });
             await db.doc(EVENT).set({ type: 'charge.succeeded' });
             await db.doc(ACCOUNT).set({ accountId: 'acct_1' });
+            await db.doc(STATUS).set({ state: 'connected', manageUrl: 'https://billing.stripe.com/p/login/x' });
         });
     });
 
@@ -82,6 +84,12 @@ suite('Online giving: what a browser may touch', () => {
         await RT.assertSucceeds(db.doc(PAYOUT).get());
         await RT.assertFails(db.doc(PAYOUT).update({ depositId: 'dep_x' }));
         await RT.assertFails(db.doc('finance_stripe_events/evt_2').set({ type: 'charge.succeeded' }));
+    });
+
+    test('the treasurer reads the connection\'s status but can\'t point givers somewhere else', async () => {
+        const db = as('treasurer');
+        await RT.assertSucceeds(db.doc(STATUS).get());
+        await RT.assertFails(db.doc(STATUS).update({ manageUrl: 'https://example.test/not-stripe' }));
     });
 
     test('nobody reads the church\'s Stripe account id, the treasurer included', async () => {

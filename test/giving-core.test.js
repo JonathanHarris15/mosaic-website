@@ -126,6 +126,8 @@ describe('a gift before Checkout', () => {
         assert.strictEqual(p.line_items[0].price_data.recurring, undefined);
         assert.strictEqual(p.customer_email, 'ada@example.org');
         assert.deepStrictEqual(p.payment_intent_data.metadata, p.metadata);
+        assert.strictEqual(p.payment_intent_data.receipt_email, 'ada@example.org', 'Stripe emails the receipt');
+        assert.strictEqual(p.customer_creation, undefined, 'a one-time giver is not a Stripe customer with nothing to manage');
         assert.deepStrictEqual(p.metadata, {
             mosaic: 'gift', portalId: 'p1', fundId: 'general', amountCents: '5000', coverFee: 'yes',
             name: 'Ada Lindqvist', email: 'ada@example.org', address: '1 Elm St, Bryan TX', personId: 'per1',
@@ -142,6 +144,21 @@ describe('a gift before Checkout', () => {
         assert.strictEqual(p.subscription_data.metadata.fundId, 'f-bldg');
         assert.strictEqual(p.payment_intent_data, undefined);
         assert.strictEqual(p.line_items[0].price_data.product_data.name, 'Gift to Building');
+    });
+});
+
+describe('what a portal has taken', () => {
+    test('a portal\'s total is its gifts less their refunds and failed bank payments', () => {
+        const row = (/** @type {*} */ r) => Object.assign({ source: 'stripe', kind: 'gift', direction: 'in' }, r);
+        const totals = Core.portalTotals([
+            row({ grossCents: 10330, stripe: { portalId: 'p1' } }),
+            row({ grossCents: 5000, stripe: { portalId: 'p1' } }),
+            row({ grossCents: 5000, direction: 'out', stripe: { portalId: 'p1' } }),
+            row({ grossCents: 2500, stripe: { portalId: 'p2' } }),
+            row({ grossCents: 999, source: 'quickbooks' }),
+            row({ grossCents: 700, kind: 'registration', stripe: { portalId: 'p2' } }),
+        ]);
+        assert.deepStrictEqual(totals, { p1: 10330, p2: 2500 });
     });
 });
 
@@ -228,7 +245,7 @@ describe('payouts', () => {
             { type: 'adjustment', source: 'adj_1', net: -1500 },
             { type: 'payout', source: 'po_1', net: -7920 },
         ]), {
-            rowIds: ['stripe_ch_1', 'stripe_py_2', 'stripe_re_1', 'stripe_return_py_3'],
+            rowIds: ['stripe_ch_1', 'stripe_py_2', 'stripe_re_1', 'stripe_failed_py_3'],
             otherCents: -1500,
         });
     });

@@ -4741,6 +4741,13 @@ exports.quickbooksWriteBack = onDocumentUpdated(
 //   firebase functions:secrets:set STRIPE_WEBHOOK_SECRET  (whsec_ of the
 //     endpoint /api/stripe-webhook, listening to connected accounts)
 // and STRIPE_PUBLISHABLE_KEY (pk_, not a secret) in the deploy's dotenv.
+// The endpoint listens to events from connected accounts, and needs exactly:
+//   account.updated, account.application.deauthorized, charge.pending,
+//   charge.succeeded, charge.updated, charge.failed, charge.refunded,
+//   payout.paid
+// A gift is read from its charge, never from the Checkout session or the
+// invoice, so a monthly gift's every charge is one row (charge.invoice needs
+// API version 2024-06-20 or earlier: stripe-client.js pins it).
 //
 // Stripe is OFF until a deployment's functions dotenv says STRIPE=on, for
 // the same reason as QuickBooks above: firebase deploy loads every function
