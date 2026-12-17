@@ -33,13 +33,6 @@ const NOT_SHIPPED_BY_THE_JOB = [
     'syncMemberTagToRole', 'syncElderRoleToTag', 'smsCheckQuota', 'smsSendTest',
     'notificationReachability', 'deleteFormTemplate',
     'shepherdingTask',
-    // MOS-28: QuickBooks is off until the Intuit app exists. They join the
-    // set together with QUICKBOOKS=on in the deploy's dotenv, once
-    // INTUIT_CLIENT_ID and INTUIT_CLIENT_SECRET are set
-    // (test/quickbooks-deploy-gate.test.js).
-    'quickbooksStart', 'quickbooksFinish', 'quickbooksDisconnect',
-    'quickbooksSync', 'quickbooksRetry', 'quickbooksNightly',
-    'quickbooksWriteBack',
 ];
 
 /** @return {Set<string>} the functions the deploy job ships */

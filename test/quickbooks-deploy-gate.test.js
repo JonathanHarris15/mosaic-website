@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const QB_FUNCTIONS = ['quickbooksStart', 'quickbooksFinish', 'quickbooksDisconnect',
+const QB_FUNCTIONS = ['quickbooksStart', 'quickbooksReturn', 'quickbooksDisconnect',
     'quickbooksSync', 'quickbooksRetry', 'quickbooksNightly', 'quickbooksWriteBack'];
 
 for (const wf of ['firebase-deploy.yml', 'firebase-deploy-ghost.yml']) {

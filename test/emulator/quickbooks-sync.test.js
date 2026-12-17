@@ -12,12 +12,14 @@ const Intuit = require('../../functions/quickbooks-client.js');
 const {fakeQuickBooks} = require('../fixtures/fake-quickbooks.js');
 const F = require('../fixtures/quickbooks-company.js');
 const {financeLinkDeposit} = require('../../functions/finance-deposits.js');
+const Seal = require('../../functions/quickbooks-seal.js');
 
 const suite = H.skipReason
     ? (/** @type {string} */ name, /** @type {Function} */ _fn) => test(name, {skip: H.skipReason}, () => {})
     : describe;
 
 const ORIGIN = 'https://church.example';
+const TOKEN_KEY = Buffer.alloc(32, 7).toString('base64');
 const TREASURER = {uid: 'treasurer'};
 
 suite('MOS-28: QuickBooks connection', () => {
@@ -35,7 +37,7 @@ suite('MOS-28: QuickBooks connection', () => {
         deps = {
             db, fetch: qb.fetch, now: () => clock, wait: async () => {},
             app: {clientId: 'test-client', clientSecret: 'test-secret'},
-            apiBase: Intuit.API_SANDBOX, allowedOrigins: [ORIGIN],
+            apiBase: Intuit.API_SANDBOX, allowedOrigins: [ORIGIN], tokenKey: TOKEN_KEY,
         };
         await db.doc('users/treasurer').set({accountLevelId: 'level_custom_t', permissions: {'finance.full': true}});
         await db.doc('users/elder').set({accountLevelId: 'level_custom_e', permissions: {'finance.reports': true}});
@@ -57,7 +59,7 @@ suite('MOS-28: QuickBooks connection', () => {
     async function connect() {
         const {url} = await QB.start(deps, TREASURER, {origin: ORIGIN});
         const state = String(new URL(url).searchParams.get('state'));
-        return QB.finish(deps, TREASURER, {code: 'good-code', state, realmId: qb.realmId});
+        return QB.finish(deps, {code: 'good-code', state, realmId: qb.realmId});
     }
     async function rows() {
         const snap = await db.collection('finance_ledger').get();
@@ -73,17 +75,21 @@ suite('MOS-28: QuickBooks connection', () => {
         assert.equal(u.searchParams.get('redirect_uri'), ORIGIN + '/finance/connect/quickbooks');
         const state = String(u.searchParams.get('state'));
 
-        const done = await QB.finish(deps, TREASURER, {code: 'good-code', state, realmId: qb.realmId});
+        const done = await QB.finish(deps, {code: 'good-code', state, realmId: qb.realmId});
         assert.equal(done.companyName, 'Grace Fellowship (sample)');
         const s = await status();
         assert.equal(s.state, 'connected');
         assert.equal(s.companyName, 'Grace Fellowship (sample)');
         assert.equal(s.since, '2027-01-01', 'from the start of the financial year');
         const priv = (await db.doc('finance_private/quickbooks').get()).data();
-        assert.equal(priv.realmId, qb.realmId);
-        assert.equal(priv.refreshToken, qb.auth.refreshToken);
+        // Intuit's security requirements: stored locked, never in the clear.
+        assert.equal(Seal.open(TOKEN_KEY, priv.realmId), qb.realmId);
+        assert.equal(Seal.open(TOKEN_KEY, priv.refreshToken), qb.auth.refreshToken);
+        assert.ok(!JSON.stringify(priv).includes(qb.auth.refreshToken), 'the refresh token is not stored in the clear');
+        assert.ok(!JSON.stringify(priv).includes(qb.realmId), 'the company id is not stored in the clear');
+        assert.ok(!JSON.stringify(s).includes(qb.realmId), 'Settings never holds the company id');
 
-        await assert.rejects(QB.finish(deps, TREASURER, {code: 'good-code', state, realmId: qb.realmId}),
+        await assert.rejects(QB.finish(deps, {code: 'good-code', state, realmId: qb.realmId}),
             /run out/, 'a sign-in is used once');
     });
 
@@ -98,9 +104,9 @@ suite('MOS-28: QuickBooks connection', () => {
         await assert.rejects(QB.start(deps, TREASURER, {origin: 'https://evil.example'}), {code: 'invalid-argument'});
         const {url} = await QB.start(deps, TREASURER, {origin: ORIGIN});
         const state = String(new URL(url).searchParams.get('state'));
-        await db.doc('users/other').set({accountLevelId: 'level_custom_t', permissions: {'finance.full': true}});
-        await assert.rejects(QB.finish(deps, {uid: 'other'}, {code: 'good-code', state, realmId: qb.realmId}),
-            /run out/, 'the answer only counts for whoever pressed Connect');
+        await db.doc('users/treasurer').set({accountLevelId: 'level_custom_t', permissions: {'finance.reports': true}});
+        await assert.rejects(QB.finish(deps, {code: 'good-code', state, realmId: qb.realmId}),
+            {code: 'permission-denied'}, 'whoever pressed Connect must still hold finance.full when Intuit answers');
     });
 
     test('a sync brings every posted charge and deposit in, one row per line', async () => {
@@ -209,7 +215,15 @@ suite('MOS-28: QuickBooks connection', () => {
         await QB.sync(deps, {});
         assert.equal(qb.auth.refreshes, 1);
         const priv = (await db.doc('finance_private/quickbooks').get()).data();
-        assert.equal(priv.refreshToken, qb.auth.refreshToken);
+        assert.equal(Seal.open(TOKEN_KEY, priv.refreshToken), qb.auth.refreshToken);
+    });
+
+    test('a token that will not unlock (another key, or stored in the clear) shows Reconnect', async () => {
+        await connect();
+        await db.doc('finance_private/quickbooks').update({refreshToken: 'stored-in-the-clear', accessToken: null});
+        await QB.sync(deps, {});
+        assert.equal((await status()).state, 'expired');
+        assert.equal(qb.auth.refreshes, 0, 'nothing unreadable is sent to Intuit');
     });
 
     test('removing Mosaic from QuickBooks shows Reconnect, and the nightly run stops quietly', async () => {
@@ -283,7 +297,7 @@ suite('MOS-28: QuickBooks connection', () => {
         qb.auth.codes.add('good-code');
         const {url} = await QB.start(deps, TREASURER, {origin: ORIGIN});
         const state = String(new URL(url).searchParams.get('state'));
-        await assert.rejects(QB.finish(deps, TREASURER, {code: 'good-code', state, realmId: '42'}),
+        await assert.rejects(QB.finish(deps, {code: 'good-code', state, realmId: '42'}),
             /different QuickBooks company/);
     });
 

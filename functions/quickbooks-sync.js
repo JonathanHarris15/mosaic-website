@@ -6,8 +6,12 @@
  *   start      the Connect button: a one-time state, and Intuit's sign-in
  *              address to send the treasurer to.
  *   finish     Intuit sends the treasurer back to /finance/connect/quickbooks
- *              with a code; that page hands it here while they are still
- *              signed in, so the server checks `finance.full` itself.
+ *              with a code. That address is a function, not a page
+ *              (quickbooksReturn): it answers with a redirect, never HTML,
+ *              so the code can't leak in a Referer header (Intuit's
+ *              security requirements). The one-time state ties the answer
+ *              to whoever pressed Connect, and `finance.full` is checked
+ *              for them again.
  *   sync       Refresh and the nightly run: QuickBooks' posted spending and
  *              bank deposits become Ledger rows, one per QuickBooks line,
  *              keyed so a re-run never duplicates.
@@ -18,12 +22,15 @@
  *   disconnect revoke at Intuit, forget the tokens, keep the rows.
  *
  * Where things live:
- *   finance_private/quickbooks          the company id and tokens. No client
+ *   finance_private/quickbooks          the company id and tokens, each
+ *                                        locked with QUICKBOOKS_TOKEN_KEY
+ *                                        (quickbooks-seal.js). No client
  *                                        reads it, finance.full included.
  *   finance_private/qbstate_{state}     a sign-in in flight, 15 minutes.
  *   finance_settings/quickbooks         what Settings shows: connected or
  *                                        not, company name, last sync,
- *                                        posted through.
+ *                                        posted through. The company is a
+ *                                        one-way mark, never its id.
  *   finance_ledger/qb_{Entity}_{Id}_{Line}  the rows.
  *
  * Intuit's refresh tokens roll and must be used one at a time (a second
@@ -51,6 +58,7 @@ const {CHURCH_TIMEZONE} = require("./notification-core");
 const {
   authorizeUrl, exchangeCode, refresh, revoke, api,
 } = require("./quickbooks-client.js");
+const {seal, open, companyMark} = require("./quickbooks-seal.js");
 
 const STATE_MINUTES = 15;
 const SYNC_LEASE_MS = 9 * 60 * 1000;
@@ -61,7 +69,8 @@ const BATCH = 400;
 /**
  * @typedef {{db: *, fetch: *, now: () => Date, app: ?{clientId: string,
  *   clientSecret: string}, apiBase: string, allowedOrigins: string[],
- *   wait: (ms: number) => Promise<void>, jevKey?: string}} QbDeps
+ *   tokenKey: string, wait: (ms: number) => Promise<void>,
+ *   jevKey?: string}} QbDeps
  */
 
 /**
@@ -153,7 +162,7 @@ async function yearStart(deps) {
  */
 async function start(deps, authCtx, data) {
   const uid = await mustHoldFull(deps, authCtx);
-  if (!deps.app) {
+  if (!deps.app || !deps.tokenKey) {
     // This deployment has no Intuit app yet (QUICKBOOKS isn't on).
     throw refuse("not-found", "QuickBooks isn't set up for this site yet.");
   }
@@ -180,14 +189,13 @@ async function start(deps, authCtx, data) {
 
 /**
  * Intuit sent the treasurer back: trade the code for tokens and save the
- * connection.
+ * connection. Called by quickbooksReturn with what Intuit put on the
+ * address; the person is whoever pressed Connect, found by the state.
  * @param {QbDeps} deps
- * @param {*} authCtx
  * @param {*} data `code`, `state` and `realmId` as Intuit sent them
  * @return {Promise<{companyName: string}>}
  */
-async function finish(deps, authCtx, data) {
-  const uid = await mustHoldFull(deps, authCtx);
+async function finish(deps, data) {
   const code = String((data && data.code) || "");
   const state = String((data && data.state) || "");
   const realmId = String((data && data.realmId) || "");
@@ -195,12 +203,15 @@ async function finish(deps, authCtx, data) {
     throw refuse("invalid-argument",
         "QuickBooks didn't send everything back. Try Connect again.");
   }
+  if (!deps.app || !deps.tokenKey) {
+    throw refuse("not-found", "QuickBooks isn't set up for this site yet.");
+  }
   const stateRef = deps.db.collection("finance_private")
       .doc("qbstate_" + state.replace(/[^A-Za-z0-9_-]/g, ""));
-  // One use only, and only by the person who pressed Connect.
+  // One use only.
   const pending = await deps.db.runTransaction(async (/** @type {*} */ tx) => {
     const snap = await tx.get(stateRef);
-    if (!snap.exists || snap.data().uid !== uid) return null;
+    if (!snap.exists) return null;
     tx.delete(stateRef);
     return snap.data();
   });
@@ -208,10 +219,13 @@ async function finish(deps, authCtx, data) {
     throw refuse("failed-precondition",
         "That sign-in has run out. Press Connect again.");
   }
+  // Still the treasurer: access can be taken away mid sign-in.
+  const uid = await mustHoldFull(deps, {uid: pending.uid});
 
   const before = await statusRef(deps).get();
   const was = before.exists ? before.data() : {};
-  if (was.realmId && was.realmId !== realmId) {
+  const mark = companyMark(realmId);
+  if (was.companyMark && was.companyMark !== mark) {
     const any = await ledger(deps).where("source", "==", "quickbooks")
         .limit(1).get();
     if (!any.empty) {
@@ -227,20 +241,20 @@ async function finish(deps, authCtx, data) {
       tokens.accessToken);
   const companyName = await client.companyName().catch(() => "");
   const now = deps.now();
-  const sameCompany = was.realmId === realmId;
+  const sameCompany = was.companyMark === mark;
   const prior = await privateRef(deps).get();
   await privateRef(deps).set({
-    realmId,
-    accessToken: tokens.accessToken,
+    realmId: seal(deps.tokenKey, realmId),
+    accessToken: seal(deps.tokenKey, tokens.accessToken),
     accessExpiresAt: now.getTime() + tokens.expiresIn * 1000,
-    refreshToken: tokens.refreshToken,
+    refreshToken: seal(deps.tokenKey, tokens.refreshToken),
     refreshLeaseUntil: 0,
     syncLeaseUntil: 0,
     cursor: sameCompany && prior.exists ? prior.data().cursor || null : null,
   });
   await statusRef(deps).set({
     state: "connected",
-    realmId,
+    companyMark: mark,
     companyName,
     since: pending.since,
     connectedAt: now,
@@ -265,7 +279,9 @@ async function disconnect(deps, authCtx) {
   if (conn && conn.refreshToken) {
     // A connection QuickBooks already ended can't be revoked twice; going
     // ahead is right either way, so a failed revoke doesn't stop it.
-    await revoke(deps.fetch, deps.app, conn.refreshToken)
+    await Promise.resolve()
+        .then(() => revoke(deps.fetch, deps.app,
+            String(open(deps.tokenKey, conn.refreshToken))))
         .catch(() => {});
   }
   await privateRef(deps).delete();
@@ -308,6 +324,28 @@ async function markExpired(deps) {
 }
 
 /**
+ * The private document's tokens, unlocked. One that won't open (another
+ * key, or stored before tokens were locked) ends the connection: the
+ * treasurer sees Reconnect.
+ * @param {QbDeps} deps
+ * @param {*} c finance_private/quickbooks
+ * @return {Promise<*>} c with realmId and both tokens in the clear
+ */
+async function unlocked(deps, c) {
+  try {
+    return Object.assign({}, c, {
+      realmId: open(deps.tokenKey, c.realmId),
+      accessToken: open(deps.tokenKey, c.accessToken),
+      refreshToken: open(deps.tokenKey, c.refreshToken),
+    });
+  } catch (err) {
+    await markExpired(deps);
+    throw refuse("failed-precondition",
+        "QuickBooks needs connecting again. Reconnect in Finance settings.");
+  }
+}
+
+/**
  * A live access token, refreshing it when it is old or `force` says so.
  * Only one refresh runs at a time.
  * @param {QbDeps} deps
@@ -335,15 +373,15 @@ async function accessToken(deps, force) {
       throw refuse("failed-precondition", "QuickBooks is not connected.");
     }
     if (claim.ready) {
-      return {realmId: claim.ready.realmId,
-        accessToken: claim.ready.accessToken};
+      const ready = await unlocked(deps, claim.ready);
+      return {realmId: ready.realmId, accessToken: ready.accessToken};
     }
     if (claim.busy) {
       force = false;
       await wait(1500);
       continue;
     }
-    const c = claim.mine;
+    const c = await unlocked(deps, claim.mine);
     let tokens;
     try {
       tokens = await refresh(deps.fetch, deps.app, c.refreshToken);
@@ -358,9 +396,9 @@ async function accessToken(deps, force) {
     }
     const at = deps.now().getTime();
     await privateRef(deps).update({
-      accessToken: tokens.accessToken,
+      accessToken: seal(deps.tokenKey, tokens.accessToken),
       accessExpiresAt: at + tokens.expiresIn * 1000,
-      refreshToken: tokens.refreshToken,
+      refreshToken: seal(deps.tokenKey, tokens.refreshToken),
       refreshLeaseUntil: 0,
     });
     return {realmId: c.realmId, accessToken: tokens.accessToken};

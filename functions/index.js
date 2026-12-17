@@ -4538,6 +4538,8 @@ exports.financeScheduled = onCall(
 // is set by a developer, once per deployment:
 //   firebase functions:secrets:set INTUIT_CLIENT_ID
 //   firebase functions:secrets:set INTUIT_CLIENT_SECRET
+//   firebase functions:secrets:set QUICKBOOKS_TOKEN_KEY  (32 random bytes,
+//     base64: what stored tokens are locked with, quickbooks-seal.js)
 // The ghost project holds the app's sandbox keys and talks to Intuit's
 // sandbox; every other deployment talks to production QuickBooks.
 //
@@ -4551,6 +4553,8 @@ const INTUIT_CLIENT_ID = QUICKBOOKS_ON ?
   defineSecret("INTUIT_CLIENT_ID") : null;
 const INTUIT_CLIENT_SECRET = QUICKBOOKS_ON ?
   defineSecret("INTUIT_CLIENT_SECRET") : null;
+const QUICKBOOKS_TOKEN_KEY = QUICKBOOKS_ON ?
+  defineSecret("QUICKBOOKS_TOKEN_KEY") : null;
 const {
   start: quickbooksStartCore,
   finish: quickbooksFinishCore,
@@ -4562,8 +4566,9 @@ const {
 const {API_PRODUCTION, API_SANDBOX} = require("./quickbooks-client");
 // TYPESAFE_API_KEY: the spending categorizer asks Jev after each sync
 // (MOS-32). Without it, charges simply wait in Needs a look.
-const QB_SECRETS = INTUIT_CLIENT_ID && INTUIT_CLIENT_SECRET ?
-  [INTUIT_CLIENT_ID, INTUIT_CLIENT_SECRET, TYPESAFE_API_KEY] : [];
+const QB_SECRETS = INTUIT_CLIENT_ID && INTUIT_CLIENT_SECRET &&
+  QUICKBOOKS_TOKEN_KEY ? [INTUIT_CLIENT_ID, INTUIT_CLIENT_SECRET,
+    QUICKBOOKS_TOKEN_KEY, TYPESAFE_API_KEY] : [];
 // A first full read can take minutes. The sync's lease is as long as this, so
 // a run that is cut off holds Refresh up for nine minutes at most.
 const QB_TIMEOUT_SECONDS = 540;
@@ -4591,6 +4596,7 @@ function quickbooksDeps() {
     } : null,
     apiBase: sandbox ? API_SANDBOX : API_PRODUCTION,
     allowedOrigins: origins,
+    tokenKey: QUICKBOOKS_TOKEN_KEY ? QUICKBOOKS_TOKEN_KEY.value() : "",
     jevKey: TYPESAFE_API_KEY.value() || "",
   };
 }
@@ -4628,8 +4634,46 @@ function quickbooksCallable(body) {
 exports.quickbooksStart = quickbooksCallable((/** @type {*} */ request) =>
   quickbooksStartCore(quickbooksDeps(), request.auth, request.data || {}));
 
-exports.quickbooksFinish = quickbooksCallable((/** @type {*} */ request) =>
-  quickbooksFinishCore(quickbooksDeps(), request.auth, request.data || {}));
+// Intuit's sign-in comes back here (firebase.json rewrites
+// /finance/connect/quickbooks to it). Intuit's security requirements: an
+// address that receives a code must answer with a 302, never HTML, so the
+// code can't leak in a Referer header. Every outcome goes back to
+// Finance → Settings, which says what happened.
+exports.quickbooksReturn = onRequest(
+    {region: "us-central1", secrets: QB_SECRETS, timeoutSeconds: 60},
+    async (req, res) => {
+      res.set("Cache-Control", "no-store, no-cache");
+      // Relative, so it lands on the site the treasurer came from.
+      const back = (/** @type {string} */ query) => {
+        res.redirect(302, "/finance.html" + (query ? "?" + query : "") +
+          "#settings");
+      };
+      if (req.method !== "GET") {
+        res.status(405).set("Allow", "GET").end();
+        return;
+      }
+      const q = /** @type {*} */ (req.query || {});
+      if (q.error) return back("quickbooks=cancelled");
+      // Opened from QuickBooks' own app list: nothing to finish.
+      if (!q.code) return back("");
+      try {
+        await quickbooksFinishCore(quickbooksDeps(), {
+          code: q.code, state: q.state, realmId: q.realmId,
+        });
+        return back("quickbooks=connected");
+      } catch (e) {
+        const err = /** @type {*} */ (e);
+        const ours = err && ["unauthenticated", "permission-denied",
+          "invalid-argument", "failed-precondition", "unavailable",
+          "not-found"].includes(err.code);
+        // Anything else may be Firestore's or Intuit's words: logged, and
+        // the treasurer gets plain ones.
+        if (!ours) log("quickbooks return: " + ((err && err.message) || err));
+        return back("quickbooks=failed&why=" + encodeURIComponent(ours ?
+          err.message : "QuickBooks did not answer. Try Connect again."));
+      }
+    },
+);
 
 exports.quickbooksDisconnect = quickbooksCallable((/** @type {*} */ request) =>
   quickbooksDisconnectCore(quickbooksDeps(), request.auth));

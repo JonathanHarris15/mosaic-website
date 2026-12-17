@@ -36,6 +36,14 @@ by a developer.**
 - **QuickBooks** uses Intuit's OAuth 2.0 sign-in. The sync function refreshes
   the hour-long access token and saves the new refresh token every time it gets
   one (Intuit's refresh tokens roll; an unused one lapses after about 100 days).
+  Intuit's security requirements shape two details. The company id and both
+  tokens are stored AES-256-GCM encrypted with a per-deployment
+  `QUICKBOOKS_TOKEN_KEY` secret (`functions/quickbooks-seal.js`), and
+  Settings keeps only a one-way mark of the company, never its id. The
+  sign-in return address `/finance/connect/quickbooks` is a function
+  (`quickbooksReturn`), not a page: an address that receives a sign-in code
+  must answer with a 302, never HTML. The one-time state names whoever
+  pressed Connect, and `finance.full` is checked for them again there.
 - **Stripe** uses Stripe Connect. Mosaic Manager is the platform; the church's
   own Stripe account is the connected account, with its own Stripe dashboard,
   payouts and bank. An existing account is linked through Stripe's sign-in; a
