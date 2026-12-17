@@ -53,3 +53,26 @@
 @media (max-width: 640px) {
     .cat-fields { grid-template-columns: 1fr; }
 }
+
+/* Online giving: the Stripe card and Giving pages (MOS-30). */
+.gp-page { display: grid; gap: var(--space-md) var(--space-lg); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.gp-page > .m-notice, .gp-page > .qb-section--wide { grid-column: 1 / -1; }
+@media (max-width: 960px) { .gp-page { grid-template-columns: minmax(0, 1fr); } }
+.gp-intro { margin-bottom: 8px; }
+.gp-row { gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
+.gp-row .m-row__title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; white-space: normal; }
+.gp-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.gp-acts .material-symbols-outlined { font-size: 18px; }
+.gp-empty { padding: 18px 16px; color: var(--on-surface-variant); font-size: 14.5px; }
+.gp-add { margin-top: 10px; }
+.gp-row--editing { display: block; padding: 16px; background: var(--surface-container-lowest); }
+.gp-editor { display: grid; gap: 14px; max-width: 560px; }
+.gp-link { display: flex; align-items: center; gap: 4px; }
+.gp-link__base { color: var(--on-surface-variant); font-size: 14px; white-space: nowrap; }
+.gp-link .m-input { min-width: 0; flex: 1 1 auto; }
+.gp-optional { font-weight: 400; color: var(--on-surface-variant); }
+.gp-funds { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.gp-fund { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
+.gp-fund input { width: 18px; height: 18px; accent-color: var(--primary); }
+.gp-error { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--error); font-size: 14px; }
+.gp-error .material-symbols-outlined { font-size: 18px; }

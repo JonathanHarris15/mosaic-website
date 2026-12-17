@@ -53,6 +53,7 @@ const Q = require("./shared/quickbooks-core.js");
 const {afterSync, recordPick} = require("./categorize.js");
 const Funds = require("./shared/funds-core.js");
 const {matchScheduled} = require("./scheduled-match.js");
+const {linkPayouts} = require("./stripe-giving.js");
 const {readLinked, settlePatch} = require("./finance-deposits.js");
 const {CHURCH_TIMEZONE} = require("./notification-core");
 const {
@@ -520,7 +521,17 @@ async function sync(deps, opts) {
       console.error("scheduled payments: " +
         ((/** @type {*} */ (err)).message || err));
     }
-    return Object.assign({state: "connected", scheduledPaid}, result);
+    // MOS-30: a Stripe payout's deposit may have just arrived. Same rule: a
+    // hiccup waits for the next sync.
+    let payoutsLinked = null;
+    try {
+      payoutsLinked = await linkPayouts(deps.db);
+    } catch (err) {
+      console.error("stripe payouts: " +
+        ((/** @type {*} */ (err)).message || err));
+    }
+    return Object.assign({state: "connected", scheduledPaid, payoutsLinked},
+        result);
   } catch (err) {
     const after = await statusRef(deps).get();
     const now = after.exists ? after.data().state : "none";

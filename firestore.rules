@@ -1647,6 +1647,13 @@ service cloud.firestore {
     // QuickBooks and Stripe rows come from their syncs.
     // finance_published_reports is written only by financeReport (MOS-33):
     // a copy published to members must never change after it is published.
+    // finance_stripe_* (the connection's status, payouts, events) is written
+    // only by the Stripe functions (MOS-30): a hand-set "Manage my monthly
+    // gift" address would be shown to every giver, a changed payout would
+    // link a deposit to the wrong gifts, and a made-up event id would make a
+    // real one look done.
+    // finance_portals is the treasurer's to write; a giver reads a portal
+    // only through givePortal (ADR 0051), never here.
     match /{financeCollection}/{financePath=**} {
       allow read: if financeCollection.matches('finance_.*')
         && financeCollection != 'finance_private'
@@ -1655,6 +1662,7 @@ service cloud.firestore {
         && financeCollection != 'finance_private'
         && financeCollection != 'finance_ledger'
         && financeCollection != 'finance_published_reports'
+        && !financeCollection.matches('finance_stripe_.*')
         && financeFull();
     }
   }

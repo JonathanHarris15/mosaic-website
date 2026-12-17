@@ -141,6 +141,11 @@ const NO_BAR_ON_PURPOSE = {
         'that earns its place — somebody deciding whether to type a phone ' +
         'number in needs to know whose form this is. It also loads no ' +
         'Firestore client at all (ADR-0051), and the shared bar brings one',
+    'give.html':
+        'MOS-30. A Payment portal: a signed-out giver, often on a phone, ' +
+        'following a link from the bulletin. Like form-answer.html it has ' +
+        'no Home, account or log out to offer them, loads no Firestore ' +
+        'client (ADR-0051), and wears the church name instead',
     'kiosk.html':
         'MS-321. A desk in a foyer rather than a page of the app. The one ' +
         'thing it should say to somebody walking up to it is that they are ' +

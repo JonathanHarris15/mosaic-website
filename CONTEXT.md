@@ -1471,8 +1471,17 @@ The latest charge date the [[QuickBooks connection]] has brought in (never a fut
 A person or the [[Spending categorizer]] moving a QuickBooks charge to another [[Budget line]] here, sent back to QuickBooks as that line's account, so the two books agree. One that QuickBooks refuses is listed as **Not saved to QuickBooks** with Retry. A line the sync placed by account number is never written back. A code and planning word; the screen says "Not saved to QuickBooks".
 
 **Payment portal**:
-A public page people give through, with its own link, title and short text, set to one [[Fund]] (no picker) or several (the giver picks). The church's main Give link is a portal set to General. Served to signed-out visitors through one closed door, like a public form ([ADR 0051](docs/adr/0051-a-public-form-is-served-and-answered-through-one-closed-door.md)).
+A public page people give through, with its own link, title and short text, set to one [[Fund]] (no picker) or several (the giver picks). The church's main Give link is a portal set to General. Served to signed-out visitors through one closed door, like a public form ([ADR 0051](docs/adr/0051-a-public-form-is-served-and-answered-through-one-closed-door.md)), at `/give/<link>`. A portal is **open** or **closed**; a closed one, or any portal while the church's Stripe can't take payments, tells the giver so and takes nothing. The giver picks card or bank account before paying, so ticking **cover the fee** adds exactly Stripe's fee for that method. A code and planning word; the screen says "Giving page".
 _Avoid_: donation page, giving form, givable fund
+
+**Monthly gift**:
+A gift a giver sets to repeat through a [[Payment portal]]: Stripe charges it every month until the giver stops it, and each month's charge is a gift row of its own. The giver changes or stops it themselves through **Manage my monthly gift**, which emails them a one-time link to Stripe's own page.
+
+**Stripe payout**:
+Stripe paying a church's gifts, less its fees, into the bank. It lands as a [[Bank deposit]] from QuickBooks and links itself to exactly the gifts it carried when one deposit of the same amount is dated within four days of it. One that fits no deposit, or two, waits on Finance → Settings and is linked by hand.
+
+**Refund** / **Failed bank payment**:
+Money going back out for a Stripe gift: a Ledger row of its own, money out, on the gift's giver, line and fund, tied to the gift. A bank payment counts as a gift when it starts and is taken back if the bank refuses it days later.
 
 **Registration payment**:
 Money paid through a form's Stripe payment question. It can go to any [[Budget line]] and [[Fund]] but is always marked registration, so it is never a gift: never on a statement, in My giving or in giving totals.

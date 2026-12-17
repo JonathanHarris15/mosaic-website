@@ -4580,6 +4580,23 @@ const QB_SECRETS = INTUIT_CLIENT_ID && INTUIT_CLIENT_SECRET &&
 const QB_TIMEOUT_SECONDS = 540;
 
 /**
+ * The addresses this deployment's site is served from. A sign-in or payment
+ * page elsewhere sends the person back to one of these, and only these.
+ * @return {string[]}
+ */
+function siteOrigins() {
+  const project = process.env.GCLOUD_PROJECT || firebaseProject.projectId;
+  const origins = [
+    `https://${project}.web.app`,
+    `https://${project}.firebaseapp.com`,
+  ];
+  if (process.env.FUNCTIONS_EMULATOR === "true") {
+    origins.push("http://localhost:5005", "http://127.0.0.1:5005");
+  }
+  return origins;
+}
+
+/**
  * The QuickBooks sync's world: this project's Firestore, Intuit, the clock.
  * @return {*} QbDeps (functions/quickbooks-sync.js)
  */
@@ -4587,11 +4604,6 @@ function quickbooksDeps() {
   const project = process.env.GCLOUD_PROJECT || firebaseProject.projectId;
   const emulated = process.env.FUNCTIONS_EMULATOR === "true";
   const sandbox = emulated || project === "mosaic-manager-ghost";
-  const origins = [
-    `https://${project}.web.app`,
-    `https://${project}.firebaseapp.com`,
-  ];
-  if (emulated) origins.push("http://localhost:5005", "http://127.0.0.1:5005");
   return {
     db: admin.firestore(),
     fetch: (/** @type {*} */ url, /** @type {*} */ init) => fetch(url, init),
@@ -4601,7 +4613,7 @@ function quickbooksDeps() {
       clientSecret: INTUIT_CLIENT_SECRET.value(),
     } : null,
     apiBase: sandbox ? API_SANDBOX : API_PRODUCTION,
-    allowedOrigins: origins,
+    allowedOrigins: siteOrigins(),
     tokenKey: QUICKBOOKS_TOKEN_KEY ? QUICKBOOKS_TOKEN_KEY.value() : "",
     jevKey: TYPESAFE_API_KEY.value() || "",
   };
@@ -4723,6 +4735,153 @@ exports.quickbooksWriteBack = onDocumentUpdated(
       const after = event.data && event.data.after.data();
       await quickbooksOnLedgerChange(quickbooksDeps(), event.params.rowId,
           before || null, after || null);
+    },
+);
+
+// MOS-30, ADR 0087, ADR 0088. Online giving through Stripe Connect. Mosaic
+// Manager is the platform; each church connects its own Stripe account from
+// Finance → Settings, and every gift is charged on the church's account.
+// To turn it on for a project:
+//   firebase functions:secrets:set STRIPE_SECRET_KEY      (the platform's
+//     secret key: sk_test_ on the ghost, sk_live_ on the church project)
+//   firebase functions:secrets:set STRIPE_WEBHOOK_SECRET  (whsec_ of the
+//     endpoint /api/stripe-webhook, listening to connected accounts)
+// then add the project and its publishable key (pk_, not a secret: every
+// giver's browser sees it) to STRIPE_PUBLISHABLE_KEYS below.
+// The endpoint listens to events from connected accounts, and needs exactly:
+//   account.updated, account.application.deauthorized, charge.pending,
+//   charge.succeeded, charge.updated, charge.failed, charge.refunded,
+//   payout.paid
+// A gift is read from its charge, never from the Checkout session or the
+// invoice, so a monthly gift's every charge is one row (charge.invoice needs
+// API version 2024-06-20 or earlier: stripe-client.js pins it).
+//
+// Stripe is OFF except on the projects named here, gated on the project id
+// for the same reason as QuickBooks above: the deploy shows this file only
+// GCLOUD_PROJECT when it reads which secrets to attach, and stops on a
+// secret with no value. Off, the functions still load and say "Online
+// giving isn't set up for this site yet."
+const STRIPE_PUBLISHABLE_KEYS = /** @type {Record<string, string>} */ ({
+  // eslint-disable-next-line max-len
+  "mosaic-hymn-database": "pk_test_51UnmRnCYOueKPj1Tavd8KYzMdIP4NnX6iDTzyFRgbP4OfRuijjeNw45Dfvj3LZnDxpuS1V5qXq0oD97As726itt200JVVm9UtZ",
+});
+const STRIPE_PUBLISHABLE_KEY =
+  STRIPE_PUBLISHABLE_KEYS[process.env.GCLOUD_PROJECT || ""] || "";
+const STRIPE_SECRET_KEY = STRIPE_PUBLISHABLE_KEY ?
+  defineSecret("STRIPE_SECRET_KEY") : null;
+const STRIPE_WEBHOOK_SECRET = STRIPE_PUBLISHABLE_KEY ?
+  defineSecret("STRIPE_WEBHOOK_SECRET") : null;
+const STRIPE_SECRETS = STRIPE_SECRET_KEY && STRIPE_WEBHOOK_SECRET ?
+  [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET] : [];
+const {
+  connectStart: stripeConnectStartCore,
+  connectCheck: stripeConnectCheckCore,
+  disconnect: stripeDisconnectCore,
+  givePortal: givePortalCore,
+  handleWebhook: stripeWebhookCore,
+} = require("./stripe-giving");
+
+/**
+ * Online giving's world: this project's Firestore, Stripe, the clock.
+ * @return {*} StripeDeps (functions/stripe-giving.js)
+ */
+function stripeDeps() {
+  return {
+    db: admin.firestore(),
+    fetch: (/** @type {*} */ url, /** @type {*} */ init) => fetch(url, init),
+    now: () => new Date(),
+    secretKey: STRIPE_SECRET_KEY ? STRIPE_SECRET_KEY.value() : "",
+    publishableKey: STRIPE_PUBLISHABLE_KEY,
+    webhookSecret: STRIPE_WEBHOOK_SECRET ? STRIPE_WEBHOOK_SECRET.value() : "",
+    allowedOrigins: siteOrigins(),
+  };
+}
+
+/**
+ * A Stripe callable: refusals pass through in plain words.
+ * @param {*} options onCall options besides the shared ones
+ * @param {Function} body given the request
+ * @return {*} the callable
+ */
+function stripeCallable(options, body) {
+  return onCall(
+      Object.assign({cors: true, region: "us-central1",
+        secrets: STRIPE_SECRETS}, options),
+      async (request) => {
+        try {
+          return await body(request);
+        } catch (e) {
+          const err = /** @type {*} */ (e);
+          const codes = ["unauthenticated", "permission-denied",
+            "invalid-argument", "failed-precondition", "unavailable",
+            "not-found"];
+          if (err && codes.includes(err.code)) {
+            throw new HttpsError(err.code, err.message);
+          }
+          // Anything else may be Firestore's or Stripe's words: logged, and
+          // the person gets plain ones.
+          log("stripe: " + ((err && err.message) || err));
+          throw new HttpsError("internal",
+              "Stripe did not answer. Try again in a minute.");
+        }
+      },
+  );
+}
+
+// The Connect Stripe button: Stripe's onboarding address to open.
+exports.stripeConnectStart = stripeCallable({}, (/** @type {*} */ r) =>
+  stripeConnectStartCore(stripeDeps(), r.auth || null, r.data || {}));
+
+// Back from Stripe, and whenever Settings opens.
+exports.stripeConnectCheck = stripeCallable({}, (/** @type {*} */ r) =>
+  stripeConnectCheckCore(stripeDeps(), r.auth || null));
+
+exports.stripeDisconnect = stripeCallable({}, (/** @type {*} */ r) =>
+  stripeDisconnectCore(stripeDeps(), r.auth || null));
+
+// The give page's one door (ADR 0051). Signed out is the ordinary caller.
+// App Check is checked the way publicForm checks it, and for the same
+// reason the platform option stays false.
+exports.givePortal = stripeCallable(
+    {enforceAppCheck: false, invoker: "public"},
+    async (/** @type {*} */ request) => {
+      const appCheck = /** @type {*} */ (appCheckDoor.verdict(
+          PUBLIC_FORM_APP_CHECK_MODE.value(), request.app));
+      if (appCheck.log) {
+        const d = request.data || {};
+        log("givePortal app-check", Object.assign(
+            appCheckDoor.metricPayload(appCheck, {
+              op: typeof d.action === "string" ? d.action : null,
+            }), {door: "givePortal"}));
+      }
+      if (appCheck.reject) {
+        throw new HttpsError("unauthenticated",
+            "This request did not come from Mosaic's site or app.");
+      }
+      return givePortalCore(stripeDeps(), request.auth || null,
+          request.data || {});
+    });
+
+// Stripe's events for every connected church (firebase.json rewrites
+// /api/stripe-webhook here). The signature is checked over the body exactly
+// as it arrived, so it is read from rawBody, never the parsed JSON.
+exports.stripeWebhook = onRequest(
+    {region: "us-central1", secrets: STRIPE_SECRETS, timeoutSeconds: 120},
+    async (req, res) => {
+      if (req.method !== "POST") {
+        res.status(405).set("Allow", "POST").end();
+        return;
+      }
+      try {
+        const out = await stripeWebhookCore(stripeDeps(), req.rawBody,
+            req.get("stripe-signature") || "");
+        if (out.status !== 200) log("stripeWebhook: " + out.result);
+        res.status(out.status).json({result: out.result});
+      } catch (e) {
+        // Stripe sends it again, with backoff, for up to three days.
+        log("stripeWebhook failed: " + (/** @type {*} */ (e).message || e));
+        res.status(500).json({result: "try again"});
+      }
     },
 );
 

@@ -19,7 +19,10 @@
 // and acts through the quickbooks* callables. Wording about the connection
 // comes from QuickBooksCore.connectionView, so the server and screen agree.
 //
-// Usage: FinanceSettingsTab.mount(element, { db, functions }).
+// Online giving (the Stripe card and Giving pages) is FinanceGiving's, drawn
+// into its own slot under Connected accounts and kept across redraws.
+//
+// Usage: FinanceSettingsTab.mount(element, { db, functions, uid }).
 
 (function (global) {
     'use strict';
@@ -76,9 +79,14 @@
 
     /**
      * @param {HTMLElement} root
-     * @param {{db: *, functions: *}} opts
+     * @param {{db: *, functions: *, uid?: ?string}} opts
      */
     function mount(root, opts) {
+        // Mounted once; each draw below puts the same element back.
+        const giving = document.createElement('div');
+        giving.className = 'qb-section--wide';
+        const FinanceGiving = /** @type {*} */ (global).FinanceGiving;
+        if (FinanceGiving) FinanceGiving.mount(giving, opts);
         /** @type {{loading: boolean, status: *, startMonth: number, failed: Array<*>, lines: Record<string, *>,
          *   busy: string, notice: ?{text: string, bad?: boolean}, confirming: boolean, since: string,
          *   church: {churchName: string, churchAddress: string}, saved: Record<string, string>,
@@ -473,12 +481,15 @@
                         <h2 class="m-section__title">Connected accounts</h2>
                         <div class="m-card qb-card">${connected ? drawConnected() : drawNotConnected()}</div>
                     </section>
+                    <div data-giving-slot></div>
                     ${drawChurch()}
                     ${drawFailed()}
                     ${drawYear()}
                     ${drawGiftLines()}
                     ${drawAuto()}
                 </div>`;
+            const slot = root.querySelector('[data-giving-slot]');
+            if (slot) slot.replaceWith(giving);
             // A save redraws the card; the field being typed in keeps the cursor.
             const back = focused && /** @type {?HTMLInputElement} */ (root.querySelector(`[data-auto="${focused}"]`));
             if (back) back.focus();

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Give</title>
+    <!-- ⚠ EVERY PATH HERE IS ROOT-ABSOLUTE. This page is served at
+         /give/<link> by a hosting rewrite, so a relative "mosaic.css" would
+         ask for /give/mosaic.css and get this page back (form-answer.html
+         says more). -->
+    <link rel="stylesheet" href="/mosaic.css" />
+    <link rel="stylesheet" href="/fonts.css" />
+    <link rel="stylesheet" href="/give.css" />
+    <link rel="icon" href="/assets/mosaic-logo.png" />
+    <style>[hidden] { display: none !important; }</style>
+
+    <!-- A signed-out giver's page (MOS-30, ADR 0051). Like the form page it
+         loads no Firestore client: everything comes through givePortal.
+         Stripe's own script draws the payment form, inside Stripe's frame, so
+         card and bank numbers never touch this site. -->
+    <script src="/vendor/firebase/firebase-app-compat.js"></script>
+    <script src="/vendor/firebase/firebase-auth-compat.js"></script>
+    <script src="/vendor/firebase/firebase-app-check-compat.js"></script>
+    <script src="/vendor/firebase/firebase-functions-compat.js"></script>
+    <script src="https://js.stripe.com/v3/"></script>
+</head>
+<body class="m-page give-page">
+    <header class="give-brand">
+        <span class="material-symbols-outlined" aria-hidden="true">volunteer_activism</span>
+        <span id="give-church">Give</span>
+    </header>
+
+    <!-- Plain HTML, so a script that never starts can still say so. -->
+    <div id="fatal" class="give-said" hidden>
+        <span class="material-symbols-outlined give-said__icon">error</span>
+        <h1 class="m-headline-lg">This page did not start.</h1>
+        <p class="m-body-md" id="fatal-why"></p>
+        <button type="button" class="m-btn m-btn--primary m-btn--lg" onclick="location.reload()">Reload</button>
+    </div>
+
+    <main id="give-main" class="give-main" aria-live="polite">
+        <div class="give-said"><span class="m-spinner m-spinner--lg"></span></div>
+    </main>
+
+    <footer class="give-foot">
+        <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+        Payments are handled by Stripe. Your card and bank details go straight to Stripe and are never stored here.
+    </footer>
+
+    <script src="/app-check-config.js"></script>
+    <script src="/app-check-client.js"></script>
+    <script src="/giving-core.js"></script>
+    <script src="/firebase-config.js"></script>
+    <script src="/give.js"></script>
+</body>
+</html>

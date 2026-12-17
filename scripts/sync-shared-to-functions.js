@@ -133,6 +133,10 @@ const MODULES = [
     // and what an Adjustment is: the link callable, the QuickBooks write-back
     // and the Ledger tab must agree to the cent.
     'deposit-core.js',
+    // MOS-30. Online giving: what a Stripe charge becomes in the Ledger, a
+    // portal's rules, the fee a giver covers. The webhook, the public give
+    // door and the give page must agree to the cent.
+    'giving-core.js',
     // MOS-34. Who gets a Year-end statement, what is on it, when it needs
     // correcting, and the letter: the PDF the function draws and the preview
     // and list on the Statements tab must agree.
