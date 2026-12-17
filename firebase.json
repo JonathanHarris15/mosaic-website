@@ -20,6 +20,16 @@
           "destination": "/prayer-answer.html"
         },
         {
+          "//": "MOS-30. A Payment portal's link: /give/<slug>, the address a church prints in its bulletin. Unlike a form's token, a slug is meant to be read and guessed; a portal shows nothing a giver couldn't see on the church's own website. ?p=<slug> still works.",
+          "source": "/give/**",
+          "destination": "/give.html"
+        },
+        {
+          "//": "MOS-30. Stripe's events for every connected church. Registered in the platform's Stripe dashboard as the endpoint for events from connected accounts.",
+          "source": "/api/stripe-webhook",
+          "function": {"functionId": "stripeWebhook", "region": "us-central1"}
+        },
+        {
           "//": "MOS-28. Intuit's sign-in comes back here: the redirect URI registered on Mosaic Manager's Intuit app. A function, not a page: Intuit requires an address that receives a sign-in code to answer with a 302 redirect, never HTML.",
           "source": "/finance/connect/quickbooks",
           "function": {"functionId": "quickbooksReturn", "region": "us-central1"}

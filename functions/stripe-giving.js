@@ -339,8 +339,8 @@ async function givePortal(deps, authCtx, data) {
   const you = await signedInGiver(deps, authCtx);
   const params = Giving.checkoutParams(gift,
       {id: portal.id, fundIds}, {
-        returnUrl: origin + "/give.html?p=" + encodeURIComponent(slug) +
-          "&session={CHECKOUT_SESSION_ID}",
+        returnUrl: origin + "/give/" + encodeURIComponent(slug) +
+          "?session={CHECKOUT_SESSION_ID}",
         fundName: fund ? fund.name : Funds.GENERAL_NAME,
         personId: you ? you.personId : null,
       });

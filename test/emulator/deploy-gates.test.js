@@ -1,6 +1,6 @@
 'use strict';
 
-// MOS-28. firebase deploy loads every function in functions/index.js, even
+// MOS-28, MOS-30. firebase deploy loads every function in functions/index.js, even
 // with --only, and stops on any secret that has no value. Loading index.js
 // the way the deploy does shows which secrets a deploy needs. Here rather
 // than in test/ because it needs functions/ installed; no emulator is used.
@@ -30,7 +30,8 @@ function declaredSecrets(env) {
         process.exit(0);`;
     const out = execFileSync(process.execPath, ['-e', script], {
         cwd: FUNCTIONS,
-        env: Object.assign({}, process.env, {MCP_ISSUER_URL: 'https://example.test', QUICKBOOKS: ''}, env),
+        env: Object.assign({}, process.env, {MCP_ISSUER_URL: 'https://example.test', QUICKBOOKS: '', STRIPE: '',
+            STRIPE_PUBLISHABLE_KEY: 'pk_test_x'}, env),
         encoding: 'utf8',
     });
     return JSON.parse(out.slice(out.lastIndexOf('[')));
@@ -45,3 +46,12 @@ test('without QUICKBOOKS=on no Intuit secret is declared, so a deploy needs none
         ['INTUIT_CLIENT_ID', 'INTUIT_CLIENT_SECRET']);
 });
 
+
+test('without STRIPE=on no Stripe secret is declared, so a deploy needs none',
+    {skip: INSTALLED ? false : 'functions/ is not installed'}, () => {
+    const off = declaredSecrets({});
+    assert.deepEqual(off.filter((n) => n.startsWith('STRIPE_')), []);
+    const on = declaredSecrets({STRIPE: 'on'});
+    assert.deepEqual(on.filter((n) => n.startsWith('STRIPE_')).sort(),
+        ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']);
+});

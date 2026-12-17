@@ -136,7 +136,7 @@ key first. To turn it on for a project:
 2. Add `'QUICKBOOKS=on'` to that workflow's "Write functions dotenv" step.
 3. For the church job, add the seven `functions:quickbooks*` targets to the
    list and take them out of `NOT_SHIPPED_BY_THE_JOB`.
-   `test/quickbooks-deploy-gate.test.js` fails if steps 2 and 3 disagree.
+   `test/deploy-gates.test.js` fails if steps 2 and 3 disagree.
 
 A new `defineSecret` anywhere else needs its value set on **both**
 projects before it merges, or the same gate.
