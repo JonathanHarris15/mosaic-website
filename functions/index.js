@@ -4543,12 +4543,18 @@ exports.financeScheduled = onCall(
 // The ghost project holds the app's sandbox keys and talks to Intuit's
 // sandbox; every other deployment talks to production QuickBooks.
 //
-// QuickBooks is OFF until a deployment's functions dotenv says QUICKBOOKS=on
-// (the deploy workflows write it). firebase deploy loads every function in
-// this file, even with --only, and stops on any defineSecret that has no
-// value; so the secrets are only declared once they exist. Off, the
-// functions still load and say "QuickBooks isn't set up for this site yet".
-const QUICKBOOKS_ON = process.env.QUICKBOOKS === "on";
+// QuickBooks is OFF except on the projects named here, the ones whose Intuit
+// secrets are set. firebase deploy loads every function in this file, even
+// with --only, and stops on any defineSecret that has no value; so the
+// secrets are only declared where they exist. The gate is the project id
+// because that is all the deploy shows this file when it reads which
+// secrets to attach: it passes GCLOUD_PROJECT and FIREBASE_CONFIG, never
+// the functions dotenv (firebase-tools prepare.js). A dotenv switch
+// (QUICKBOOKS=on, Dec 2026) attached no secrets at all. Off, the functions
+// still load and say "QuickBooks isn't set up for this site yet".
+const QUICKBOOKS_PROJECTS = ["mosaic-hymn-database"];
+const QUICKBOOKS_ON =
+  QUICKBOOKS_PROJECTS.includes(process.env.GCLOUD_PROJECT || "");
 const INTUIT_CLIENT_ID = QUICKBOOKS_ON ?
   defineSecret("INTUIT_CLIENT_ID") : null;
 const INTUIT_CLIENT_SECRET = QUICKBOOKS_ON ?
@@ -4735,12 +4741,13 @@ exports.quickbooksWriteBack = onDocumentUpdated(
 // MOS-30, ADR 0087, ADR 0088. Online giving through Stripe Connect. Mosaic
 // Manager is the platform; each church connects its own Stripe account from
 // Finance → Settings, and every gift is charged on the church's account.
-// Before the first deploy that turns it on:
+// To turn it on for a project:
 //   firebase functions:secrets:set STRIPE_SECRET_KEY      (the platform's
 //     secret key: sk_test_ on the ghost, sk_live_ on the church project)
 //   firebase functions:secrets:set STRIPE_WEBHOOK_SECRET  (whsec_ of the
 //     endpoint /api/stripe-webhook, listening to connected accounts)
-// and STRIPE_PUBLISHABLE_KEY (pk_, not a secret) in the deploy's dotenv.
+// then add the project and its publishable key (pk_, not a secret: every
+// giver's browser sees it) to STRIPE_PUBLISHABLE_KEYS below.
 // The endpoint listens to events from connected accounts, and needs exactly:
 //   account.updated, account.application.deauthorized, charge.pending,
 //   charge.succeeded, charge.updated, charge.failed, charge.refunded,
@@ -4749,16 +4756,18 @@ exports.quickbooksWriteBack = onDocumentUpdated(
 // invoice, so a monthly gift's every charge is one row (charge.invoice needs
 // API version 2024-06-20 or earlier: stripe-client.js pins it).
 //
-// Stripe is OFF until a deployment's functions dotenv says STRIPE=on, for
-// the same reason as QuickBooks above: firebase deploy loads every function
-// and stops on a secret with no value. Off, the functions still load and say
-// "Online giving isn't set up for this site yet."
-const STRIPE_ON = process.env.STRIPE === "on";
-const STRIPE_SECRET_KEY = STRIPE_ON ? defineSecret("STRIPE_SECRET_KEY") : null;
-const STRIPE_WEBHOOK_SECRET = STRIPE_ON ?
+// Stripe is OFF except on the projects named here, gated on the project id
+// for the same reason as QuickBooks above: the deploy shows this file only
+// GCLOUD_PROJECT when it reads which secrets to attach, and stops on a
+// secret with no value. Off, the functions still load and say "Online
+// giving isn't set up for this site yet."
+const STRIPE_PUBLISHABLE_KEYS = /** @type {Record<string, string>} */ ({});
+const STRIPE_PUBLISHABLE_KEY =
+  STRIPE_PUBLISHABLE_KEYS[process.env.GCLOUD_PROJECT || ""] || "";
+const STRIPE_SECRET_KEY = STRIPE_PUBLISHABLE_KEY ?
+  defineSecret("STRIPE_SECRET_KEY") : null;
+const STRIPE_WEBHOOK_SECRET = STRIPE_PUBLISHABLE_KEY ?
   defineSecret("STRIPE_WEBHOOK_SECRET") : null;
-const STRIPE_PUBLISHABLE_KEY = STRIPE_ON ?
-  defineString("STRIPE_PUBLISHABLE_KEY") : null;
 const STRIPE_SECRETS = STRIPE_SECRET_KEY && STRIPE_WEBHOOK_SECRET ?
   [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET] : [];
 const {
@@ -4779,8 +4788,7 @@ function stripeDeps() {
     fetch: (/** @type {*} */ url, /** @type {*} */ init) => fetch(url, init),
     now: () => new Date(),
     secretKey: STRIPE_SECRET_KEY ? STRIPE_SECRET_KEY.value() : "",
-    publishableKey: STRIPE_PUBLISHABLE_KEY ?
-      STRIPE_PUBLISHABLE_KEY.value() : "",
+    publishableKey: STRIPE_PUBLISHABLE_KEY,
     webhookSecret: STRIPE_WEBHOOK_SECRET ? STRIPE_WEBHOOK_SECRET.value() : "",
     allowedOrigins: siteOrigins(),
   };

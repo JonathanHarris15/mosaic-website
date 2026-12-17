@@ -1,6 +1,6 @@
 'use strict';
 
-// MOS-28, MOS-30. firebase deploy loads every function in functions/index.js, even
+// MOS-28. firebase deploy loads every function in functions/index.js, even
 // with --only, and stops on any secret that has no value. Loading index.js
 // the way the deploy does shows which secrets a deploy needs. Here rather
 // than in test/ because it needs functions/ installed; no emulator is used.
@@ -30,28 +30,20 @@ function declaredSecrets(env) {
         process.exit(0);`;
     const out = execFileSync(process.execPath, ['-e', script], {
         cwd: FUNCTIONS,
-        env: Object.assign({}, process.env, {MCP_ISSUER_URL: 'https://example.test', QUICKBOOKS: '', STRIPE: '',
-            STRIPE_PUBLISHABLE_KEY: 'pk_test_x'}, env),
+        // Only what firebase deploy passes when it reads the secrets to
+        // attach: GCLOUD_PROJECT and FIREBASE_CONFIG, never the dotenv.
+        env: Object.assign({}, process.env, {MCP_ISSUER_URL: 'https://example.test', QUICKBOOKS: 'on'}, env),
         encoding: 'utf8',
     });
     return JSON.parse(out.slice(out.lastIndexOf('[')));
 }
 
-test('without QUICKBOOKS=on no Intuit secret is declared, so a deploy needs none',
+test('Intuit secrets are declared only on the projects that have them, by project id alone',
     {skip: INSTALLED ? false : 'functions/ is not installed'}, () => {
-    const off = declaredSecrets({});
-    assert.deepEqual(off.filter((n) => n.startsWith('INTUIT_')), []);
-    const on = declaredSecrets({QUICKBOOKS: 'on'});
-    assert.deepEqual(on.filter((n) => n.startsWith('INTUIT_')).sort(),
-        ['INTUIT_CLIENT_ID', 'INTUIT_CLIENT_SECRET']);
-});
-
-
-test('without STRIPE=on no Stripe secret is declared, so a deploy needs none',
-    {skip: INSTALLED ? false : 'functions/ is not installed'}, () => {
-    const off = declaredSecrets({});
-    assert.deepEqual(off.filter((n) => n.startsWith('STRIPE_')), []);
-    const on = declaredSecrets({STRIPE: 'on'});
-    assert.deepEqual(on.filter((n) => n.startsWith('STRIPE_')).sort(),
-        ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']);
+    const ghost = declaredSecrets({GCLOUD_PROJECT: 'mosaic-manager-ghost'});
+    assert.deepEqual(ghost.filter((n) => n.startsWith('INTUIT_') || n === 'QUICKBOOKS_TOKEN_KEY'), [],
+        'a dotenv QUICKBOOKS=on must not turn it on: the deploy never shows the dotenv');
+    const church = declaredSecrets({GCLOUD_PROJECT: 'mosaic-hymn-database'});
+    assert.deepEqual(church.filter((n) => n.startsWith('INTUIT_') || n === 'QUICKBOOKS_TOKEN_KEY').sort(),
+        ['INTUIT_CLIENT_ID', 'INTUIT_CLIENT_SECRET', 'QUICKBOOKS_TOKEN_KEY']);
 });

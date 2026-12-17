@@ -122,21 +122,40 @@ no `TYPESAFE_API_KEY` yet, the same way it does for `GEMINI_KEY`.
 `firebase deploy` loads every function in `functions/index.js`, even with
 `--only`, and stops on any `defineSecret` with no value. PR 408 declared
 `INTUIT_CLIENT_ID` / `INTUIT_CLIENT_SECRET` unconditionally and broke every
-prod deploy until the fix. Now they are declared only when the deploy's
-dotenv has `QUICKBOOKS=on`. Off, the `quickbooks*` functions still load, and
-Connect says "QuickBooks isn't set up for this site yet".
+prod deploy until the fix. Now they are declared only on the projects listed
+in `QUICKBOOKS_PROJECTS` in `functions/index.js`. Off, the `quickbooks*`
+functions still load, and Connect says "QuickBooks isn't set up for this
+site yet".
+
+⚠ The gate is the project id, not the functions dotenv. When the deploy
+reads which secrets to attach, it gives `functions/index.js` only
+`GCLOUD_PROJECT` and `FIREBASE_CONFIG`. A dotenv `QUICKBOOKS=on` switch
+(Dec 2026) deployed every QuickBooks function with no secrets attached.
 
 The church project has it on (Dec 2026, after Intuit approved the app). The
 ghost does not yet: it needs the app's Development keys and its own token
 key first. To turn it on for a project:
 
 1. Set `INTUIT_CLIENT_ID`, `INTUIT_CLIENT_SECRET` and `QUICKBOOKS_TOKEN_KEY`
-   (32 random bytes, base64: `openssl rand -base64 32`) on that project.
-   Changing the token key later makes every church reconnect.
-2. Add `'QUICKBOOKS=on'` to that workflow's "Write functions dotenv" step.
-3. For the church job, add the seven `functions:quickbooks*` targets to the
-   list and take them out of `NOT_SHIPPED_BY_THE_JOB`.
-   `test/deploy-gates.test.js` fails if steps 2 and 3 disagree.
+   (32 random bytes, base64) on that project. Changing the token key later
+   makes every church reconnect.
+2. Add the project id to `QUICKBOOKS_PROJECTS`.
+3. For the church job, the seven `functions:quickbooks*` targets are in the
+   list. `test/quickbooks-deploy-gate.test.js` fails if steps 2 and 3
+   disagree.
+
+## Stripe (MOS-30) is on only where its secrets exist
+
+The same gate, by project id: the Stripe secrets are declared only on the
+projects listed in `STRIPE_PUBLISHABLE_KEYS` in `functions/index.js`. To turn
+it on for a project:
+
+1. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` on that project.
+2. Add the project and its publishable key (`pk_test_` on the ghost,
+   `pk_live_` on the church) to `STRIPE_PUBLISHABLE_KEYS`.
+3. For the church job, add the five Stripe functions to the targets and take
+   them out of `NOT_SHIPPED_BY_THE_JOB`. `test/stripe-deploy-gate.test.js`
+   fails if steps 2 and 3 disagree.
 
 A new `defineSecret` anywhere else needs its value set on **both**
 projects before it merges, or the same gate.

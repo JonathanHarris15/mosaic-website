@@ -33,8 +33,8 @@ const NOT_SHIPPED_BY_THE_JOB = [
     'syncMemberTagToRole', 'syncElderRoleToTag', 'smsCheckQuota', 'smsSendTest',
     'notificationReachability', 'deleteFormTemplate',
     'shepherdingTask',
-    // MOS-30: online giving ships with STRIPE=on, once the Stripe secrets
-    // are set on the church project (test/deploy-gates.test.js).
+    // MOS-30: online giving ships once the church project has its Stripe
+    // secrets and publishable key (test/stripe-deploy-gate.test.js).
     'stripeConnectStart', 'stripeConnectCheck', 'stripeDisconnect',
     'givePortal', 'stripeWebhook',
 ];
