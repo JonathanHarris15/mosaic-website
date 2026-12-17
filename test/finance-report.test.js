@@ -131,6 +131,20 @@ test('later changes never alter the published copy, and staff are told it change
     assert.equal(live.published.changed, true);
 });
 
+test('staff are told where every published period stands, whichever one they look at', async () => {
+    const db = church();
+    const Q2 = {start: '2026-04-01', end: '2026-06-30'};
+    await report(db, 'treasurer', {action: 'publish', range: Q2});
+    await report(db, 'treasurer', {action: 'publish', range: Q3});
+    db.store.set('finance_ledger/late', {date: '2026-09-15', direction: 'out', source: 'quickbooks', kind: 'spending',
+        lineId: 'l2120', fundId: 'general', grossCents: 5000, feeCents: 0, netCents: 5000});
+    const live = await report(db, 'elder', {range: {start: '2026-01-01', end: '2026-03-31'}});
+    assert.equal(live.today, TODAY);
+    assert.equal(live.published, null);
+    assert.deepEqual(live.reports.map((/** @type {*} */ r) => [r.label, r.changed]), [['FY2026 Q3', true], ['FY2026 Q2', false]]);
+    assert.ok(!('model' in live.reports[0]));
+});
+
 test('republishing replaces what members read and keeps the old copy for staff', async () => {
     const db = church();
     const first = await report(db, 'treasurer', {action: 'publish', range: Q3});

@@ -8,7 +8,9 @@
 // Two audiences, two doors (ADR 0087):
 //   - staff (`finance.reports` and up) build it live for any quarter, month,
 //     year or two days, through the financeReport function, and switch
-//     between Member view and Full detail. Whoever keeps the books
+//     between Member view and Full detail. They pick the period on a board of
+//     the year, which says where each one stands: published or not, and
+//     which quarter and month it is now. Whoever keeps the books
 //     (`finance.full`) publishes it; a note says when the live figures no
 //     longer match what was published.
 //   - a member (`finance.member_report` only) reads published reports,
@@ -87,20 +89,29 @@
             /** @type {'quarter'|'month'|'year'|'custom'} */ pick: 'quarter',
             customOpen: false,
             confirmPublish: false,
+            /** @type {?number} the financial year on the board */ year: null,
+            /** @type {?{start: string, end: string}} the range asked for, on its way */ asked: null,
         };
+        let asks = 0;
         const call = (/** @type {string} */ name, /** @type {*} */ data) =>
             opts.functions.httpsCallable(name)(data).then((/** @type {*} */ r) => r.data);
 
         /** @param {?{start: string, end: string}} range */
         async function loadLive(range) {
             s.loading = true;
+            s.asked = range;
+            const ask = ++asks;
             draw();
             try {
-                s.reply = await call('financeReport', range ? { range } : {});
+                const reply = await call('financeReport', range ? { range } : {});
+                if (ask !== asks) return; // another period was picked meanwhile
+                s.reply = reply;
                 s.shown = s.reply.model;
+                s.year = shownYear();
                 s.pick = s.shown.kind;
                 s.error = null;
             } catch (err) {
+                if (ask !== asks) return;
                 s.error = /** @type {*} */ (err).message || 'The report couldn\'t be loaded.';
             }
             s.loading = false;
@@ -132,6 +143,19 @@
         // ── Drawing ──────────────────────────────────────────────────────────
 
         function draw() {
+            // A redraw keeps the keyboard where it was.
+            const at = document.activeElement && root.contains(document.activeElement) ? document.activeElement.getAttribute('data-key') : null;
+            paint();
+            const el = at && /** @type {?HTMLElement} */ (root.querySelector(`[data-key="${at}"]`));
+            if (el) el.focus({ preventScroll: true });
+        }
+
+        function paint() {
+            if (s.loading && live && s.reply && !s.error) {
+                // The board stays put while the next report is on its way.
+                root.innerHTML = `<section class="report">${board()}<div class="m-loading"><span class="m-spinner"></span></div></section>`;
+                return;
+            }
             if (s.loading) {
                 root.innerHTML = '<div class="m-loading"><span class="m-spinner"></span></div>';
                 return;
@@ -148,40 +172,85 @@
             }
             const model = s.detail || !live ? s.shown : Report.memberView(s.shown);
             root.innerHTML = `<section class="report">
-                ${live ? liveBar() : memberBar()}
+                ${live ? board() + liveBar() : memberBar()}
                 ${s.notice ? `<div class="m-notice" role="status">${esc(s.notice)}</div>` : ''}
                 ${paper(model)}
             </section>`;
         }
 
-        /** Every period of the years on hand, in one picker: quarters, the whole year, months. */
-        function periodOptions() {
-            const year = shownYear();
+        const monthName = (/** @type {{start: string}} */ r) => SHORT[Number(r.start.slice(5, 7)) - 1];
+        const span = (/** @type {{start: string, end: string}} */ r) => `${monthName(r)}–${SHORT[Number(r.end.slice(5, 7)) - 1]}`;
+
+        /**
+         * A button that shows a period's report.
+         * @param {{start: string, end: string}} r @param {string} cls @param {string} inner @param {string} [say] for a screen reader
+         * @param {string} [key] apart from the same period's other button
+         */
+        function periodButton(r, cls, inner, say, key) {
+            const at = (s.loading && s.asked) || s.shown.range;
+            return `<button type="button" class="${cls}" data-act="show" data-range="${r.start}|${r.end}" data-key="${key || 'p'}-${r.start}-${r.end}"
+                aria-pressed="${r.start === at.start && r.end === at.end}"${say ? ` aria-label="${esc(say)}" title="${esc(say)}"` : ''}>${inner}</button>`;
+        }
+
+        /** Where a period stands, in words and a mark. @param {{start: string, end: string}} r */
+        function standing(r) {
+            const st = Report.standing(r, s.reply.reports, s.reply.today);
+            const on = st.publishedAt ? shortDay(churchDay(st.publishedAt)) : '';
+            const [label, symbol, more] = /** @type {Record<string, string[]>} */ ({
+                published: ['Published', 'check_circle', on],
+                changed: ['Figures changed', 'update', `Published ${on}`],
+                ready: ['Not published', 'visibility_off', 'Ended ' + shortDay(r.end)],
+                running: ['In progress', 'hourglass_top', 'Ends ' + shortDay(r.end)],
+                ahead: ['Not started', 'schedule', 'Starts ' + shortDay(r.start)],
+            })[st.status];
+            return Object.assign(st, { label, symbol, more });
+        }
+
+        /** The year at a glance: what today falls in, and where every quarter, month and the year itself stands. */
+        function board() {
             const sm = startMonth();
-            const years = Array.from(new Set((s.reply.years || []).concat([year]))).sort((a, b) => b - a);
-            const at = s.shown.range;
-            const opt = (/** @type {string} */ value, /** @type {string} */ label, /** @type {{start: string, end: string}} */ r) =>
-                `<option value="${value}"${s.pick !== 'custom' && r.start === at.start && r.end === at.end ? ' selected' : ''}>${esc(label)}</option>`;
-            const short = (/** @type {string} */ iso) => SHORT[Number(iso.slice(5, 7)) - 1];
-            return years.map((y) => {
-                const fy = Budget.fyRange(y, sm);
-                const quarters = [1, 2, 3, 4].map((q) => {
-                    const r = Budget.quarterRange(y, q, sm);
-                    return opt(`q:${y}:${q}`, `FY${y} Q${q} · ${short(r.start)}–${short(r.end)}`, r);
-                }).join('');
-                const months = [];
-                for (let i = 0; i < 12; i++) {
-                    const my = Number(fy.start.slice(0, 4)) + Math.floor((sm - 1 + i) / 12);
-                    const m = ((sm - 1 + i) % 12) + 1;
-                    const r = Report.monthOf(my, m);
-                    months.push(opt(`m:${r.start}`, `${Budget.MONTH_NAMES[m - 1]} ${my}`, r));
-                }
-                return `<optgroup label="FY${y}">${quarters}${opt(`y:${y}`, `FY${y} whole year`, fy)}${months.join('')}</optgroup>`;
-            }).join('') + `<option value="custom"${s.pick === 'custom' ? ' selected' : ''}>Pick dates…</option>`;
+            const today = s.reply.today;
+            const p = Budget.periodOf(today, sm);
+            const year = s.year || p.year;
+            const all = Report.yearPeriods(year, sm);
+            const years = Array.from(new Set([p.year, year].concat(s.reply.years || [],
+                s.reply.reports.map((/** @type {*} */ r) => Budget.periodOf(r.range.start, sm).year)))).sort((a, b) => a - b);
+            const thisMonth = Report.monthOf(Number(today.slice(0, 4)), Number(today.slice(5, 7)));
+            const thisQuarter = Budget.quarterRange(p.year, p.quarter, sm);
+            const go = (/** @type {{start: string, end: string}} */ r, /** @type {string} */ what, /** @type {string} */ name) =>
+                periodButton(r, 'report-go', `<small>${what}</small><b>${name}</b>`, '', 'go');
+            const quarters = all.quarters.map((/** @type {*} */ q) => card(q.range, `Q${q.quarter}`, span(q.range),
+                `<div class="report-months" role="group" aria-label="Months in Q${q.quarter}">${q.months.map(month).join('')}</div>`)).join('');
+            const others = s.reply.reports.filter((/** @type {*} */ r) => Report.rangeKind(r.range, sm) === 'custom' && Budget.periodOf(r.range.start, sm).year === year);
+            return `<section class="report-board" aria-label="Choose a report">
+                <div class="report-today"><p>Today is <b>${day(today)}</b></p>
+                    <div class="report-gos">${go(thisMonth, 'This month', Budget.MONTH_NAMES[Number(today.slice(5, 7)) - 1])}${go(thisQuarter, 'This quarter', `Q${p.quarter} · <span class="report-nowrap">${span(thisQuarter)}</span>`)}${go(Budget.fyRange(p.year, sm), 'This year', `FY${p.year}`)}</div></div>
+                <div class="report-years"><div class="m-seg" role="group" aria-label="Financial year">${years.map((y) => `<button type="button" class="m-seg__opt" data-act="year" data-year="${y}" data-key="y-${y}" aria-pressed="${y === year}">FY${y}</button>`).join('')}</div>
+                    <span class="report-fill"></span>
+                    <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="custom" data-key="custom" aria-expanded="${s.pick === 'custom' || s.customOpen}">${icon('date_range')}Pick dates</button></div>
+                <div class="report-cards-row">${quarters}${card(all.range, `FY${year}`, 'Whole year', '')}</div>
+                ${others.length ? `<div class="report-others"><span>Other dates published</span>${others.map((/** @type {*} */ r) => periodButton(r.range, 'report-month', `${icon(r.changed ? 'update' : 'check_circle')}${esc(r.label)}`)).join('')}</div>` : ''}
+                ${customForm()}
+            </section>`;
+        }
+
+        /** @param {{start: string, end: string}} r @param {string} name @param {string} when @param {string} inner */
+        function card(r, name, when, inner) {
+            const st = standing(r);
+            return `<div class="report-tile report-tile--${st.status}${st.now ? ' report-tile--now' : ''}">
+                ${periodButton(r, 'report-tile__main', `<span class="report-tile__name"><b>${name}</b>${st.now ? '<em>Now</em>' : ''}</span><span class="report-tile__when">${when}</span>
+                    <span class="report-chip report-chip--${st.status}">${icon(st.symbol)}${st.label}</span><small>${st.more}</small>`)}${inner}</div>`;
+        }
+
+        /** A month: marked only when it is published or running, as reports are usually by quarter. @param {{start: string, end: string}} r */
+        function month(r) {
+            const st = standing(r);
+            const mark = st.status === 'published' || st.status === 'changed' ? icon(st.symbol) : '';
+            return periodButton(r, `report-month report-month--${st.status}${st.now ? ' report-month--now' : ''}`, mark + monthName(r),
+                `${Budget.MONTH_NAMES[Number(r.start.slice(5, 7)) - 1]} ${r.start.slice(0, 4)}${st.now ? ', this month' : ''}: ${st.label}`);
         }
 
         function liveBar() {
-            const custom = s.pick === 'custom' || s.customOpen;
             const detail = `<div class="m-seg" role="group" aria-label="How much detail">
                 <button type="button" class="m-seg__opt" aria-pressed="${!s.detail}" data-act="detail" data-on="0">Member view</button>
                 <button type="button" class="m-seg__opt" aria-pressed="${s.detail}" data-act="detail" data-on="1">Full detail</button></div>`;
@@ -192,18 +261,18 @@
             const menu = `<details class="report-menu"><summary class="m-btn m-btn--secondary" aria-label="More">${icon('more_horiz')}</summary>
                 <div class="report-menu__list">${print}${publish}</div></details>`;
             return `<div class="report-bar">
-                <label class="report-period"><span class="sr-only">Period</span>
-                    <select class="m-select" data-act="period">${periodOptions()}</select></label>
-                ${detail}
+                <div class="report-now"><h2>${esc(s.shown.label)}</h2>${statusLine()}</div>
                 <span class="report-fill"></span>
-                <span class="report-acts">${print}${publish}</span>${menu}
+                ${detail}<span class="report-acts">${print}${publish}</span>${menu}
             </div>
-            ${custom ? `<form class="report-custom" data-act="range">
+            ${s.confirmPublish ? confirmBox() : ''}`;
+        }
+        /** Any two days, for a period the board doesn't have. */
+        function customForm() {
+            return s.pick === 'custom' || s.customOpen ? `<form class="report-custom" data-act="range">
                 <label class="m-field"><span class="m-field__label">From</span><input class="m-input" type="date" name="start" value="${s.shown.range.start}" required></label>
                 <label class="m-field"><span class="m-field__label">To</span><input class="m-input" type="date" name="end" value="${s.shown.range.end}" required></label>
-                <button type="submit" class="m-btn m-btn--secondary">Show</button></form>` : ''}
-            ${statusLine()}
-            ${s.confirmPublish ? confirmBox() : ''}`;
+                <button type="submit" class="m-btn m-btn--secondary">Show</button></form>` : '';
         }
         function confirmBox() {
             const r = s.reply;
@@ -213,6 +282,7 @@
             return `<div class="m-notice report-confirm" role="alertdialog" aria-label="Publish to members">
                 ${icon('publish')}<div><p><b>Publish ${esc(s.shown.label)} to members?</b> They will see these figures, frozen as they are now, in Member view.${esc(again)}</p>
                 ${opts.quickBooksOn && !opts.quickBooksOn() ? `<p class="report-warn">${icon('cloud_off')}QuickBooks isn't connected, so no spending is in these figures.</p>` : ''}
+                ${s.shown.range.end >= s.reply.today ? `<p class="report-warn">${icon('hourglass_top')}This ${s.shown.kind === 'custom' ? 'period' : s.shown.kind} isn't over until ${shortDay(s.shown.range.end)}.</p>` : ''}
                 ${behind ? `<p class="report-warn">${icon('warning')}Spending is only posted through ${shortDay(posted)}, before this range ends. Charges after that aren't in yet.</p>` : ''}
                 <div class="report-confirm__btns"><button type="button" class="m-btn m-btn--primary m-btn--sm" data-act="publish-yes">Publish</button>
                 <button type="button" class="m-btn m-btn--quiet m-btn--sm" data-act="publish-no">Cancel</button></div></div></div>`;
@@ -224,9 +294,9 @@
             // How far spending goes is said once, on the paper itself.
             if (r.published) {
                 bits.push(r.published.changed
-                    ? `<span class="report-changed">${icon('update')}Published ${shortDay(churchDay(r.published.publishedAt))}. The figures have changed since; publish again to update what members see.</span>`
+                    ? `<span class="report-changed">${icon('update')}Published ${shortDay(churchDay(r.published.publishedAt))}. The figures have changed since.</span>`
                     : `${icon('check_circle')}<span>Published to members ${shortDay(churchDay(r.published.publishedAt))}</span>`);
-            } else if (canPublish) {
+            } else {
                 bits.push(`${icon('visibility_off')}<span>Not published to members</span>`);
             }
             return bits.length ? `<p class="report-status">${bits.join('<span class="report-dot">·</span>')}</p>` : '';
@@ -314,8 +384,14 @@
             const el = /** @type {HTMLElement} */ (e.target).closest('[data-act]');
             if (!el || el.tagName === 'SELECT' || el.tagName === 'FORM') return;
             const act = el.getAttribute('data-act');
-            if (act === 'retry') return live ? loadLive(null) : loadPublished(null);
+            if (act === 'retry') return live ? loadLive(s.asked) : loadPublished(null);
             if (act === 'print') { const menu = el.closest('details'); if (menu) menu.open = false; return win.print(); }  // beforeprint marks the page
+            if (act === 'show') {
+                const [start, end] = String(el.getAttribute('data-range')).split('|');
+                return show({ start, end });
+            }
+            if (act === 'year') { s.year = Number(el.getAttribute('data-year')); return draw(); }
+            if (act === 'custom') { s.customOpen = !s.customOpen; return draw(); }
             if (act === 'detail') { s.detail = el.getAttribute('data-on') === '1'; return draw(); }
             if (act === 'publish') { s.confirmPublish = true; return draw(); }
             if (act === 'publish-no') { s.confirmPublish = false; return draw(); }
@@ -326,16 +402,7 @@
         root.addEventListener('change', (e) => {
             const el = /** @type {HTMLSelectElement} */ (e.target);
             const act = el.getAttribute('data-act');
-            if (act === 'period') {
-                const [kind, a, b] = el.value.split(':');
-                const sm = startMonth();
-                if (kind === 'custom') { s.customOpen = true; draw(); return; }
-                if (kind === 'q') show(Budget.quarterRange(Number(a), Number(b), sm));
-                else if (kind === 'y') show(Budget.fyRange(Number(a), sm));
-                else if (kind === 'm') { const [y, m] = a.split('-').map(Number); show(Report.monthOf(y, m)); }
-            } else if (act === 'pick') {
-                loadPublished(el.value);
-            }
+            if (act === 'pick') loadPublished(el.value);
         });
 
         root.addEventListener('submit', (e) => {
