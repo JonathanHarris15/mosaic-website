@@ -4762,7 +4762,7 @@ exports.quickbooksWriteBack = onDocumentUpdated(
 // secret with no value. Off, the functions still load and say "Online
 // giving isn't set up for this site yet."
 const STRIPE_PUBLISHABLE_KEYS = /** @type {Record<string, string>} */ ({
-    "mosaic-manager-ghost": "pk_test_51UnmRnCYOueKPj1Tavd8KYzMdIP4NnX6iDTzyFRgbP4OfRuijjeNw45Dfvj3LZnDxpuS1V5qXq0oD97As726itt200JVVm9UtZ"
+    "mosaic-hymn-database": "pk_test_51UnmRnCYOueKPj1Tavd8KYzMdIP4NnX6iDTzyFRgbP4OfRuijjeNw45Dfvj3LZnDxpuS1V5qXq0oD97As726itt200JVVm9UtZ"
 });
 const STRIPE_PUBLISHABLE_KEY =
   STRIPE_PUBLISHABLE_KEYS[process.env.GCLOUD_PROJECT || ""] || "";

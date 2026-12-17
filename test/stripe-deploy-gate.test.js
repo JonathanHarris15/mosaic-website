@@ -23,8 +23,11 @@ test('the projects with Stripe on are a plain table of publishable keys', () => 
     const keys = JSON.parse(TABLE[1]);
     for (const [project, key] of Object.entries(keys)) {
         assert.match(key, /^pk_(test|live)_[A-Za-z0-9]+$/, `${project}: only a publishable key belongs here`);
-        assert.equal(key.startsWith('pk_live_'), project === 'mosaic-hymn-database',
-            `${project}: live keys on the church project only, test keys everywhere else`);
+        // The church may run Stripe's test mode before it takes real gifts
+        // (Dec 2026); a live key belongs nowhere else.
+        if (key.startsWith('pk_live_')) {
+            assert.equal(project, 'mosaic-hymn-database', `${project}: live keys on the church project only`);
+        }
     }
 });
 
