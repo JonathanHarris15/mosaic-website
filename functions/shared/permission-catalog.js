@@ -163,7 +163,7 @@
             + 'entering gifts and spending, giving statements and settings.',
         'finance.reports': 'Live totals by budget line and fund. '
             + 'Never shows who gave.',
-        'finance.member_report': 'Finance reports once they are published '
+        'finance.member_report': 'Finance reports and budgets once they are published '
             + 'to members. Nothing live, and no names.',
     });
 

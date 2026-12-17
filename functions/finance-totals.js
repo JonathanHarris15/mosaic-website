@@ -46,7 +46,8 @@ const IMPORTED_SPENDING = "finance_import_spending";
  */
 
 /**
- * @typedef {{startMonth: number, years: number[], year: ?number,
+ * @typedef {{startMonth: number, years: number[],
+ *   publishedAt: Record<string, ?string>, year: ?number,
  *   range: ?{start: string, end: string}, lines: TotalsLine[],
  *   budgetTotals: {spending: number, savings: number, revenue: number,
  *   balance: number}, fundBalances: FundBalances,
@@ -153,6 +154,8 @@ async function financeTotals(db, authCtx, data, today) {
   return {
     startMonth,
     years,
+    publishedAt: Object.fromEntries(years
+        .map((y) => [y, budgets[y].publishedAt || null])),
     year,
     range,
     lines: lines

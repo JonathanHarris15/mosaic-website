@@ -28,8 +28,9 @@
 //      General (transfers out of General less transfers back into it; fund to
 //      fund is neither) against the savings target lines, and cash in bank
 //      by fund as of the range end (or today, while the range is running).
-//   5. Member view (top-level lines only) and whether a published copy's
-//      figures still match the live ones.
+//   5. Member view (top-level lines, and the lines under one only where the
+//      budget opens it to members) and whether a published copy's figures
+//      still match the live ones. What is open is frozen into the model.
 //
 // No giver's name or id ever enters the model: rows give it dates, lines,
 // funds and cents only.
@@ -53,7 +54,8 @@
     /** @typedef {{actual: number, planned: ?number, difference: ?number}} Cells */
     /**
      * @typedef {{key: string, lineId: ?string, number: ?number, name: string, depth: number,
-     *   period: Cells, ytd: Cells, children: ReportRow[]}} ReportRow
+     *   period: Cells, ytd: Cells, children: ReportRow[], membersSee?: boolean,
+     *   closedUnder?: {lineId: string, number: number, name: string}}} ReportRow
      */
     /**
      * @typedef {{range: Range, ytd: Range, kind: string, label: string, preparedOn: string, postedThrough: ?string,
@@ -232,17 +234,23 @@
      * @param {*} node a BudgetCore tree node
      * @param {{period: {a: Record<string, number>, p: Record<string, number>}, ytd: {a: Record<string, number>, p: Record<string, number>}}} sums
      * @param {number} depth
+     * @param {*} budget whose `membersSee` says which lines are open to members
      * @return {?ReportRow} null when the line has no money and no plan anywhere
      */
-    function toRow(node, sums, depth) {
+    function toRow(node, sums, depth, budget) {
         const id = node.line.id;
         const period = cells(sums.period.a[id] || 0, sums.period.p[id] || 0);
         const ytd = cells(sums.ytd.a[id] || 0, sums.ytd.p[id] || 0);
         if (!period.actual && !period.planned && !ytd.actual && !ytd.planned) return null;
         const children = /** @type {ReportRow[]} */ (node.children
-            .map((/** @type {*} */ c) => toRow(c, sums, depth + 1))
+            .map((/** @type {*} */ c) => toRow(c, sums, depth + 1, budget))
             .filter(Boolean));
-        return { key: id, lineId: id, number: node.line.number, name: node.line.name, depth, period, ytd, children };
+        /** @type {ReportRow} */
+        const row = { key: id, lineId: id, number: node.line.number, name: node.line.name, depth, period, ytd, children };
+        // Only written when true, so copies published before this existed
+        // still compare equal.
+        if (children.length && Budget.membersSeeUnder(node.line, budget)) row.membersSee = true;
+        return row;
     }
 
     /** @param {ReportRow[]} rows @param {'period'|'ytd'} which @return {Cells} */
@@ -283,6 +291,8 @@
         const lines = b.lines;
         const fy = Budget.fyRange(Budget.periodOf(range.end, startMonth).year, startMonth);
         const ytd = { start: fy.start, end: range.end };
+        // Who sees what follows the budget of the year the range ends in.
+        const shownBy = b.budgets[Budget.periodOf(range.end, startMonth).year] || null;
 
         const periodActual = actual(b.rows, lines, range);
         const ytdActual = actual(b.rows, lines, ytd);
@@ -305,12 +315,18 @@
         const tree = Budget.buildTree(lines);
         const kindOf = (/** @type {*} */ node) => node.line.kind || Budget.kindForNumber(node.line.number);
         const rowsOf = (/** @type {*[]} */ nodes) => /** @type {ReportRow[]} */ (nodes
-            .map((n) => toRow(n, sums, 0)).filter(Boolean));
+            .map((n) => toRow(n, sums, 0, shownBy)).filter(Boolean));
 
         // Revenue reads one level in when its lines sit under a single root.
         const revenueRoots = tree.roots.filter((/** @type {*} */ n) => kindOf(n) === 'revenue');
-        const revenueTop = revenueRoots.flatMap((/** @type {*} */ n) => (n.children.length ? n.children : [n]));
-        const revenueRows = rowsOf(revenueTop);
+        const revenueRows = revenueRoots.flatMap((/** @type {*} */ n) => {
+            if (!n.children.length) return rowsOf([n]);
+            const rows = rowsOf(n.children);
+            if (!Budget.membersSeeUnder(n.line, shownBy)) {
+                for (const r of rows) r.closedUnder = { lineId: n.line.id, number: n.line.number, name: n.line.name };
+            }
+            return rows;
+        });
         if (periodActual.registrations || ytdActual.registrations || regPlan.ytd) {
             const regCells = (/** @type {number} */ a, /** @type {number} */ p) => cells(a, regPlan.ytd ? p : null);
             revenueRows.push({
@@ -364,11 +380,33 @@
     }
 
     /**
-     * What a member reads: the same figures, top-level lines only.
+     * What a member reads: the same figures, top-level lines, and the lines
+     * under one only where it is open to members. Revenue lines whose own top
+     * line is closed come back as that one line.
      * @param {ReportModel} model @return {ReportModel}
      */
     function memberView(model) {
-        const flat = (/** @type {ReportRow[]} */ rows) => rows.map((r) => Object.assign({}, r, { children: [] }));
+        /** @type {(rows: ReportRow[]) => ReportRow[]} */
+        const flat = (rows) => {
+            /** @type {ReportRow[]} */
+            const out = [];
+            for (const r of rows) {
+                const top = r.closedUnder;
+                if (!top) {
+                    out.push(Object.assign({}, r, { children: r.membersSee ? flat(r.children) : [] }));
+                    continue;
+                }
+                const own = out.find((x) => x.key === top.lineId);
+                if (!own) {
+                    out.push({ key: top.lineId, lineId: top.lineId, number: top.number, name: top.name, depth: 0,
+                        period: r.period, ytd: r.ytd, children: [] });
+                } else {
+                    own.period = total([own, r], 'period');
+                    own.ytd = total([own, r], 'ytd');
+                }
+            }
+            return out;
+        };
         return Object.assign({}, model, {
             revenue: Object.assign({}, model.revenue, { rows: flat(model.revenue.rows) }),
             expenses: Object.assign({}, model.expenses, { rows: flat(model.expenses.rows) }),

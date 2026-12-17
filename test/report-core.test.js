@@ -211,3 +211,32 @@ test('changed ignores key order, the prepared day, and the day cash was read on'
     const reordered = Object.fromEntries(Object.entries(a).reverse());
     assert.equal(Report.changed(/** @type {*} */ (reordered), b), false);
 });
+
+// ── Lines open to members ───────────────────────────────────────────────────
+
+/** @param {Record<string, boolean>} membersSee @return {*} */
+const openBooks = (membersSee) => Object.assign({}, books(Q3), { budgets: { 2026: Object.assign({}, BUDGET_2026, { membersSee }) } });
+
+test('Member view opens a line only where the budget does', () => {
+    const m = Report.memberView(Report.build(openBooks({ l1000: true })));
+    const staff = m.expenses.rows.find((/** @type {*} */ r) => r.number === 1000);
+    const buildings = m.expenses.rows.find((/** @type {*} */ r) => r.number === 2000);
+    assert.deepEqual(staff?.children.map((/** @type {*} */ r) => r.number), [1100, 1200]);
+    assert.deepEqual(buildings?.children, []);
+    assert.doesNotMatch(JSON.stringify(m), /Hall Rent/);
+});
+
+test('closing the top revenue line leaves one row with the same sum', () => {
+    const open = Report.memberView(Report.build(openBooks({})));
+    const closed = Report.memberView(Report.build(openBooks({ l6000: false })));
+    const sum = (/** @type {*} */ m) => m.revenue.rows.reduce((/** @type {number} */ a, /** @type {*} */ r) => a + r.ytd.actual, 0);
+    assert.ok(open.revenue.rows.length > 2);
+    assert.deepEqual(closed.revenue.rows.filter((/** @type {*} */ r) => r.lineId).map((/** @type {*} */ r) => r.number), [6000]);
+    assert.equal(sum(closed), sum(open));
+    assert.deepEqual(closed.revenue.total, open.revenue.total);
+    assert.doesNotMatch(JSON.stringify(closed), /Outside Giving/);
+});
+
+test('a copy published before lines could be opened still matches', () => {
+    assert.ok(!/membersSee|closedUnder/.test(JSON.stringify(Report.build(books(Q3)))));
+});

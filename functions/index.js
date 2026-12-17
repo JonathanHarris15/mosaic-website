@@ -4816,6 +4816,22 @@ exports.publishedReports = onCall(
     },
 );
 
+// ADR 0089. The church's budget as members read it: published ones only, and
+// of those only the lines opened to members.
+const {publishedBudgets: publishedBudgetsCore} = require("./finance-budgets");
+
+exports.publishedBudgets = onCall(
+    {cors: true, region: "us-central1"},
+    async (request) => {
+      try {
+        return await publishedBudgetsCore(
+            admin.firestore(), request.auth, request.data || {});
+      } catch (err) {
+        throw financeRefusal(err);
+      }
+    },
+);
+
 // MOS-29, ADR 0087. Deposit matching: link checks and cash to a Bank
 // deposit, unlink them, add an Adjustment. Each settles the deposit in the
 // same transaction, so an item can't land on two deposits.
