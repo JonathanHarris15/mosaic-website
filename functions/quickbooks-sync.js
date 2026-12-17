@@ -163,7 +163,7 @@ async function yearStart(deps) {
 async function start(deps, authCtx, data) {
   const uid = await mustHoldFull(deps, authCtx);
   if (!deps.app || !deps.tokenKey) {
-    // This deployment has no Intuit app yet (QUICKBOOKS isn't on).
+    // This deployment has no Intuit app yet (not in QUICKBOOKS_PROJECTS).
     throw refuse("not-found", "QuickBooks isn't set up for this site yet.");
   }
   const origin = String((data && data.origin) || "");
