@@ -219,6 +219,15 @@
         }
     }
 
+    // When the SDK cannot get a token (say the reCAPTCHA key does not list
+    // the domain the page is on) it rejects a promise no one holds. In
+    // monitor mode the call still goes through, so a page's last-resort
+    // "did not start" handler must let this one pass.
+    /** @param {*} reason @return {boolean} */
+    function isTokenFailure(reason) {
+        return String((reason && reason.code) || '').indexOf('appCheck/') === 0;
+    }
+
     const MosaicAppCheck = {
         configFrom: configFrom,
         collectsTokens: collectsTokens,
@@ -235,6 +244,7 @@
         prepareDebugToken: prepareDebugToken,
         describePath: describePath,
         activate: activate,
+        isTokenFailure: isTokenFailure,
     };
 
     if (typeof module !== 'undefined' && module.exports) {
