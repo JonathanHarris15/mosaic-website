@@ -26,7 +26,11 @@
         if (main) main.hidden = true;
     }
     window.addEventListener('error', (e) => fatal(e && e.message));
-    window.addEventListener('unhandledrejection', (e) => fatal(e && e.reason && e.reason.message));
+    window.addEventListener('unhandledrejection', (e) => {
+        const r = e && e.reason;
+        if (w.MosaicAppCheck && w.MosaicAppCheck.isTokenFailure(r)) return;
+        fatal(r && r.message);
+    });
 
     const config = w.MosaicFirebaseProject && w.MosaicFirebaseProject.form;
     if (!config || !config.projectId) throw new Error('firebase-config.js must load before give.js');

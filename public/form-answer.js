@@ -31,6 +31,7 @@
     window.addEventListener('error', function (e) { fatal(e && e.message); });
     window.addEventListener('unhandledrejection', function (e) {
         var r = e && e.reason;
+        if (window.MosaicAppCheck && window.MosaicAppCheck.isTokenFailure(r)) return;
         fatal((r && r.message) || String(r || ''));
     });
 

@@ -201,3 +201,14 @@ test('a missing site key is a loud no-start, not a hang', () => {
     assert.strictEqual(result.reason, 'no-site-key');
     assert.ok(String(logs[0]).includes('wizard-app-check'));
 });
+
+test('a failed token is not a broken page: the SDK rejects a promise no one holds', () => {
+    // The reCAPTCHA key may not list every domain the site is served on
+    // (mosaicmanagercstx.com, Dec 2026). In monitor mode the call still goes
+    // through, so a stranger's page must not show "did not start" for it.
+    assert.equal(AppCheck.isTokenFailure({code: 'appCheck/fetch-status-error'}), true);
+    assert.equal(AppCheck.isTokenFailure({code: 'appCheck/throttled'}), true);
+    assert.equal(AppCheck.isTokenFailure({code: 'functions/internal'}), false);
+    assert.equal(AppCheck.isTokenFailure(new Error('boom')), false);
+    assert.equal(AppCheck.isTokenFailure(undefined), false);
+});
