@@ -208,6 +208,9 @@ test('a failed token is not a broken page: the SDK rejects a promise no one hold
     // through, so a stranger's page must not show "did not start" for it.
     assert.equal(AppCheck.isTokenFailure({code: 'appCheck/fetch-status-error'}), true);
     assert.equal(AppCheck.isTokenFailure({code: 'appCheck/throttled'}), true);
+    // The refresher's own stop, seen live on mosaicmanagercstx.com.
+    assert.equal(AppCheck.isTokenFailure('cancelled'), true);
+    assert.equal(AppCheck.isTokenFailure('something else'), false);
     assert.equal(AppCheck.isTokenFailure({code: 'functions/internal'}), false);
     assert.equal(AppCheck.isTokenFailure(new Error('boom')), false);
     assert.equal(AppCheck.isTokenFailure(undefined), false);

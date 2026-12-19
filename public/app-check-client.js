@@ -220,11 +220,14 @@
     }
 
     // When the SDK cannot get a token (say the reCAPTCHA key does not list
-    // the domain the page is on) it rejects a promise no one holds. In
-    // monitor mode the call still goes through, so a page's last-resort
-    // "did not start" handler must let this one pass.
+    // the domain the page is on) it rejects promises no one holds: an
+    // `appCheck/*` error, and then its token refresher, stopping, rejects
+    // with the bare string 'cancelled'. In monitor mode the call still goes
+    // through, so a page's last-resort "did not start" handler must let
+    // these pass.
     /** @param {*} reason @return {boolean} */
     function isTokenFailure(reason) {
+        if (reason === 'cancelled') return true;
         return String((reason && reason.code) || '').indexOf('appCheck/') === 0;
     }
 
