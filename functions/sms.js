@@ -117,8 +117,8 @@ const REACTION_LEAD = new RegExp("^(?:" + [
   "(?:Loved|Liked|Disliked|Laughed at|Emphasi[sz]ed|Questioned)",
   "Reacted \\S+ to",
   "Removed (?:an?|the) [^“”\"]{1,40} from",
-  "[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicator}" +
-    "\\u200d\\ufe0f]+ (?:to|removed from)",
+  "(?:\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|" +
+    "\\p{Regional_Indicator}|\\u200d|\\ufe0f)+ (?:to|removed from)",
 ].join("|") + ")$", "u");
 
 /**
