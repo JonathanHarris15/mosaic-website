@@ -14,7 +14,8 @@
 //
 //     PassagePicker.attach(input, value => …, { onClose })
 //
-// Loaded as a classic <script> after passage-picker-core.js. Usage colours
+// Loaded as a classic <script> after passage-picker-core.js and
+// passage-picker-motion.js, which plays the change between two drawings. Usage colours
 // come from UsageStats.scriptureHeatMap, which the page builds at startup;
 // without it the picker works and shows none.
 (function (global) {
@@ -22,6 +23,7 @@
 
     const Core = global.PassagePickerCore;
     const Reference = global.ScriptureReference;
+    const Motion = global.PassagePickerMotion;
 
     const SHEET = global.matchMedia('(max-width: 760px)');
     const WIDTH = 720;
@@ -43,6 +45,8 @@
     // Made on first use. Nothing below reads these before open() has set them.
     /** @type {any} */
     let popup = null;
+    /** @type {any} what dims the page behind a sheet */
+    let shade = null;
     /** @type {any} the input it is open for, or null */
     let field = null;
     /** @type {any} a PickerState */
@@ -86,17 +90,18 @@
 
     /**
      * @param {string} press what pressing one does
+     * @param {string} place the book or chapter they belong to
      * @param {number} count
      * @param {(n: number) => string} stateOf
      * @param {(n: number) => {level: number, label: string}} usageOf
      */
-    function numbers(press, count, stateOf, usageOf) {
+    function numbers(press, place, count, stateOf, usageOf) {
         return `<div class="passage-numbers">${Array.from({ length: count }, (_, i) => {
             const n = i + 1;
             const used = usageOf(n);
             const is = stateOf(n);
             return `<button type="button" class="passage-number passage-number--used${used.level} ${is ? 'is-' + is : ''}"
-                data-press="${press}" data-value="${n}" data-usage="${escapeHtml(used.label)}"
+                data-press="${press}" data-value="${n}" data-number="${escapeHtml(place)} ${n}" data-usage="${escapeHtml(used.label)}"
                 aria-label="${press === 'pressVerse' ? 'Verse' : 'Chapter'} ${n}" aria-pressed="${is === 'here'}">${n}</button>`;
         }).join('')}</div>`;
     }
@@ -106,13 +111,13 @@
         const open = state.openBook === book;
         const used = usage(book);
         const row = `<button type="button" class="passage-book ${open ? 'is-open' : ''} ${Core.touches(state, book) ? 'is-chosen' : ''}"
-            data-press="pressBook" data-value="${escapeHtml(book)}" aria-expanded="${open}">
+            data-move="${escapeHtml(book)}" data-press="pressBook" data-value="${escapeHtml(book)}" aria-expanded="${open}">
             <span class="passage-book__name">${escapeHtml(book)}</span>
-            ${used.count ? `<span class="passage-book__used" title="${escapeHtml(used.label)}">${used.count}×</span>` : ''}
+            ${used.count ? `<span class="passage-book__used passage-number--used${used.level}" title="${escapeHtml(used.label)}">${used.count}×</span>` : ''}
             ${icon('expand_more')}</button>`;
         if (!open) return row;
-        return row + numbers('pressChapter', Reference.chaptersIn(book),
-            n => (Core.touches(state, book, n) ? 'here' : ''), n => usage(book, n));
+        return `<div class="passage-open" data-move="open ${escapeHtml(book)}">${row}${numbers('pressChapter', book, Reference.chaptersIn(book),
+            n => (Core.touches(state, book, n) ? 'here' : ''), n => usage(book, n))}</div>`;
     }
 
     function bookStep() {
@@ -120,14 +125,14 @@
         const lists = TESTAMENTS.map(t => {
             const rows = t.groups.map(([name, from, to]) => {
                 const books = Reference.BOOKS.slice(from, to).filter((/** @type {string} */ b) => !searching || state.like.includes(b));
-                return books.length ? `<div class="passage-group">${name}</div>${books.map(bookRow).join('')}` : '';
+                return books.length ? `<h4 class="passage-group" data-move="group ${name}">${name}</h4>${books.map(bookRow).join('')}` : '';
             }).join('');
             return `<section class="passage-testament ${testament === t.key ? 'is-shown' : ''}" data-testament="${t.key}" aria-label="${t.name}">
                 <h3 class="passage-testament__name">${t.name}</h3>
                 <div class="passage-testament__list" data-keep-scroll="${t.key}">${rows || '<p class="passage-none">No match here.</p>'}</div></section>`;
         }).join('');
         const tabs = TESTAMENTS.map(t => `<button type="button" role="tab" data-tab="${t.key}" aria-selected="${testament === t.key}">${t.name}</button>`).join('');
-        return `${searching ? '' : `<div class="passage-tabs" role="tablist">${tabs}</div>`}
+        return `${searching ? '' : `<div class="passage-tabs" role="tablist">${tabs}<i class="passage-mark" data-move="tab"></i></div>`}
             <div class="passage-testaments ${searching ? 'is-searching' : ''}">${lists}</div>`;
     }
 
@@ -149,7 +154,7 @@
         return `<div class="passage-verses">
             <div class="passage-verses__bar"><p>${escapeHtml(verseHint(ref))}</p>
                 ${next}${whole ? '' : '<button type="button" class="m-btn m-btn--sm m-btn--quiet" data-press="wholeChapter">Whole chapter</button>'}</div>
-            <div class="passage-verses__scroll" data-keep-scroll="verses">${numbers('pressVerse', Reference.versesIn(ref.book, state.chapter),
+            <div class="passage-verses__scroll" data-keep-scroll="verses">${numbers('pressVerse', `${ref.book} ${state.chapter}`, Reference.versesIn(ref.book, state.chapter),
                 n => (whole ? '' : Core.verseIs(state, n)), n => usage(ref.book, state.chapter, n))}</div></div>`;
     }
 
@@ -161,7 +166,7 @@
         const on = index === state.at;
         const name = part.ref ? Reference.format([part.ref]) : part.text;
         const words = part.ref ? escapeHtml(name) : `${escapeHtml(name)}<span class="passage-chip__why">${escapeHtml(part.why)}</span>`;
-        return `<span class="passage-chip ${on ? 'is-on' : ''} ${part.ref ? '' : 'is-unread'}">
+        return `<span data-move="chip ${escapeHtml(name)}" class="passage-chip ${on ? 'is-on' : ''} ${part.ref ? '' : 'is-unread'}">
             <button type="button" data-press="edit" data-value="${index}" aria-current="${on}">${words}</button>
             <button type="button" data-press="remove" data-value="${index}" aria-label="Remove ${escapeHtml(name)}">${icon('close')}</button></span>`;
     }
@@ -178,12 +183,14 @@
 
         popup.querySelector('[data-region="chips"]').innerHTML = `<div class="passage-chips" data-keep-scroll="chips">
                 ${state.parts.map(chip).join('')}
-                ${adding ? '<span class="passage-chip is-on is-new">New passage</span>' : ''}
+                ${adding ? '<span class="passage-chip is-on is-new" data-move="chip">New passage</span>' : ''}
                 ${state.parts.length ? '' : '<p class="passage-none passage-wide">Type a passage, or press one below.</p>'}</div>
-            ${state.parts.length && !adding ? `<button type="button" class="m-btn m-btn--sm m-btn--secondary" data-press="addAnother">${icon('add')}<span>Add<span class="passage-wide"> another</span></span></button>` : ''}
+            ${state.parts.length && !adding ? `<button type="button" class="m-btn m-btn--sm m-btn--secondary" data-move="add" data-press="addAnother">${icon('add')}<span>Add<span class="passage-wide"> another</span></span></button>` : ''}
             <button type="button" class="m-btn m-btn--sm m-btn--primary" data-done>Done</button>`;
         popup.querySelector('[data-region="steps"]').innerHTML =
-            step('book', 'Book and chapter', spot, true) + step('verse', 'Verse', verse, !!ref);
+            step('book', 'Book and chapter', spot, true) + step('verse', 'Verse', verse, !!ref) + '<i class="passage-mark" data-move="step"></i>';
+        popup.dataset.step = state.step;
+        popup.dataset.testament = testament;
         popup.querySelector('[data-region="body"]').innerHTML = state.step === 'verse' && ref ? verseStep() : bookStep();
         popup.querySelector('[data-region="foot"]').innerHTML = `<span data-usage-line></span>${legend}`;
         const box = popup.querySelector('.passage-sheet-field');
@@ -218,7 +225,9 @@
      * @param {Element} last
      */
     function bringIntoView(box, first, last) {
-        const top = first.getBoundingClientRect().top - box.getBoundingClientRect().top;
+        // The group's name stays at the top of the list, over what scrolls.
+        const group = /** @type {any} */ (box.querySelector('.passage-group'));
+        const top = first.getBoundingClientRect().top - box.getBoundingClientRect().top - (group ? group.offsetHeight : 0);
         const over = last.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
         if (top < 0) box.scrollTop += top;
         else if (over > 0) box.scrollTop += Math.min(over + MARGIN, top);
@@ -275,6 +284,7 @@
             tell(field.value);
         }
         if (state.openBook && name !== 'pressBook') testament = testamentOf(state.openBook);
+        const play = Motion.watch(popup);
         redraw();
         popup.querySelector('.passage-sheet-field').value = field.value;
 
@@ -283,6 +293,7 @@
         if (row) row.closest('.passage-testament__list').scrollTop += row.getBoundingClientRect().top - was;
         if (state.step !== step && state.step === 'verse') popup.querySelector('.passage-verses__scroll').scrollTop = 0;
         showOpenBook();
+        play();
     }
 
     // Typed text is passed on as it stands only once it reads as passages, or
@@ -293,8 +304,10 @@
         if (state.openBook) testament = testamentOf(state.openBook);
         const read = Reference.parse(text);
         if (read.ok || !text.trim()) tell(Reference.format(read.refs));
+        const play = Motion.watch(popup);
         redraw();
         showOpenBook();
+        play();
     }
 
     /** @param {any} event */
@@ -329,7 +342,10 @@
                 autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
             <div class="passage-top" data-region="chips"></div><div class="passage-steps" data-region="steps"></div>
             <div class="passage-body" data-region="body"></div><div class="passage-foot" data-region="foot"></div>`;
-        document.body.appendChild(popup);
+        shade = document.createElement('div');
+        shade.className = 'passage-shade';
+        shade.hidden = true;
+        document.body.append(shade, popup);
 
         popup.addEventListener('click', (/** @type {any} */ event) => {
             // The page has outside-click handlers of its own. This is not outside.
@@ -337,7 +353,13 @@
             const button = event.target.closest('button');
             if (!button) return;
             if ('done' in button.dataset) { close(); return; }
-            if (button.dataset.tab) { testament = button.dataset.tab; redraw(); return; }
+            if (button.dataset.tab) {
+                const play = Motion.watch(popup);
+                testament = button.dataset.tab;
+                redraw();
+                play();
+                return;
+            }
             const { press: name, value } = button.dataset;
             if (name) press(name, value !== undefined && /^\d+$/.test(value) ? Number(value) : value);
         });
@@ -391,10 +413,11 @@
         state = Core.start(input.value);
         testament = state.openBook ? testamentOf(state.openBook) : 'old';
         input.classList.add('is-picking');
-        popup.hidden = false;
+        popup.inert = false;
         document.documentElement.classList.toggle('has-passage-sheet', SHEET.matches);
         draw();
         place();
+        Motion.enter(popup, shade, SHEET.matches);
         showOpenBook();
         // The sheet covers the field, so the keyboard stays down until asked.
         if (SHEET.matches) input.blur();
@@ -411,7 +434,9 @@
         }
         tell(input.value);
         field = null;
-        popup.hidden = true;
+        // Out of reach at once, though it is still on its way off the screen.
+        popup.inert = true;
+        Motion.leave(popup, shade, SHEET.matches);
         input.classList.remove('is-picking');
         document.documentElement.classList.remove('has-passage-sheet');
         if (hooks.onClose) hooks.onClose();
@@ -437,7 +462,7 @@
         input.addEventListener('focus', () => { if (!SHEET.matches) open(input); });
         input.addEventListener('click', () => open(input));
         input.addEventListener('input', () => { if (field !== input) open(input); typed(input.value); });
-        input.addEventListener('keydown', event => { 
+        input.addEventListener('keydown', event => {
             if (field === input) onKey(event);
             else if (event.key === 'Enter' || event.key === 'ArrowDown') { event.preventDefault(); open(input); }
         });

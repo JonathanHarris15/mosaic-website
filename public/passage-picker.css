@@ -45,37 +45,51 @@
 
 /* Where you are: the two steps, and what each one holds. */
 .passage-steps { flex: none; display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--outline-variant); }
-.passage-steps button { flex: 1; min-width: 0; height: 38px; padding: 0 4px; border: 0; border-bottom: 3px solid transparent; background: none; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--on-surface-variant); }
+.passage-steps button { flex: 1; min-width: 0; height: 38px; padding: 0 4px; border: 0; background: none; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--on-surface-variant); }
+/* The line under where you are. It slides from one to the other. */
+.passage-steps, .passage-tabs { position: relative; }
+.passage-mark { position: absolute; bottom: -1px; height: 3px; background: var(--primary); }
+.passage-steps .passage-mark { left: 12px; width: calc(50% - 14px); }
+[data-step="verse"] .passage-steps .passage-mark { left: calc(50% + 2px); }
+.passage-tabs .passage-mark { left: 0; width: 50%; }
+[data-testament="new"] .passage-tabs .passage-mark { left: 50%; }
 .passage-steps button b { margin-left: 8px; font-weight: 700; color: var(--on-surface); }
-.passage-steps button[aria-current] { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.passage-steps button[aria-current] { color: var(--primary); font-weight: 600; }
 .passage-steps button:not(:disabled):hover { background: var(--surface-container-low); }
 .passage-steps button:disabled { opacity: .5; }
 
 .passage-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
-/* Books: two lists of plain rows, one to a testament, each on its own
-   ground. A row opens, so it tints; it does not lift. */
+/* Books, in four steps down: the testament, the group, the book, and inside
+   the open book its chapters. Each step is quieter and further in, except the
+   open book, which is a panel of its own. A row opens, so it tints; it does
+   not lift. */
 .passage-tabs { display: none; }
 .passage-testaments { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
-.passage-testament { min-height: 0; display: flex; flex-direction: column; background: var(--surface-container-low); }
-.passage-testament + .passage-testament { border-left: 1px solid var(--outline-variant); background: var(--surface-container-lowest); }
-.passage-testament__name { flex: none; margin: 0; padding: 10px 16px 8px; border-bottom: 1px solid var(--outline-variant); font: 700 15px/20px var(--font-sans); color: var(--primary); }
-.passage-testament__list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
+.passage-testament { --ground: var(--surface-container-low); min-height: 0; display: flex; flex-direction: column; background: var(--ground); }
+.passage-testament + .passage-testament { --ground: var(--surface-container-lowest); border-left: 1px solid var(--outline-variant); }
+.passage-testament__name { flex: none; margin: 0; padding: 12px 16px 8px; font: 700 18px/22px var(--font-sans); color: var(--primary); }
+.passage-testament__list { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
 .passage-testament__list > .passage-none { padding: 14px 16px; }
-.passage-group { padding: 14px 16px 4px; font-size: 13px; color: var(--on-surface-variant); }
-.passage-book { width: 100%; min-height: 40px; padding: 0 12px 0 16px; display: flex; align-items: center; gap: 10px; border: 0; background: none; text-align: left; transition: background-color var(--duration) var(--ease-standard); }
+.passage-group { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 12px 6px 16px; background: var(--ground); font: 700 13px/18px var(--font-sans); color: var(--secondary); }
+.passage-group::after { content: ''; flex: 1; height: 1px; background: var(--outline-variant); }
+.passage-book { width: 100%; min-height: 40px; padding: 0 12px 0 28px; display: flex; align-items: center; gap: 10px; border: 0; background: none; text-align: left; transition: background-color var(--duration) var(--ease-standard); }
 .passage-book:hover { background: var(--surface-container); }
 .passage-book__name { flex: 1; font-family: var(--font-serif); font-size: 18px; line-height: 24px; }
-.passage-book__used { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--on-surface-variant); }
-.passage-book .material-symbols-outlined { font-size: 20px; color: var(--on-surface-variant); transition: transform var(--duration) var(--ease-standard); }
-.passage-book.is-open .material-symbols-outlined { transform: rotate(180deg); }
-.passage-book.is-open .passage-book__name { font-weight: 700; }
+.passage-book__used { padding: 0 8px; border-radius: 999px; font-size: 13px; line-height: 22px; font-variant-numeric: tabular-nums; }
+.passage-book .material-symbols-outlined { font-size: 20px; color: var(--outline); transition: color var(--duration) var(--ease-standard); }
+.passage-book:hover .material-symbols-outlined { color: var(--primary); }
+.passage-book.is-open .material-symbols-outlined { transform: rotate(180deg); color: var(--primary); }
 .passage-book.is-chosen .passage-book__name { color: var(--primary); font-weight: 700; }
+.passage-open { margin: 2px 8px 6px; border: 1px solid var(--outline); border-radius: var(--radius); background: var(--surface-container-lowest); overflow: hidden; }
+.passage-open .passage-book { min-height: 44px; padding: 0 3px 0 19px; background: none; }
+.passage-open .passage-book__name { font-size: 21px; font-weight: 700; color: var(--primary); }
 
 /* Chapters and verses. The tint is how often it has been used; navy is what
    is chosen. */
-.passage-numbers { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 4px 12px 14px 16px; }
-.passage-number { min-height: 40px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-container-lowest); font-size: 15px; font-variant-numeric: tabular-nums; }
+.passage-numbers { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 2px 10px 10px; }
+.passage-open .passage-number { min-height: 36px; }
+.passage-number { min-height: 40px; border: 1px solid var(--outline-variant); border-radius: var(--radius); background: var(--surface-container-lowest); font-size: 15px; font-variant-numeric: tabular-nums; transition: border-color var(--duration) var(--ease-standard), background-color var(--duration) var(--ease-standard); }
 .passage-number--used1 { background: color-mix(in srgb, var(--steel) 16%, var(--surface-container-lowest)); }
 .passage-number--used2 { background: color-mix(in srgb, var(--steel) 32%, var(--surface-container-lowest)); }
 .passage-number--used3 { background: color-mix(in srgb, var(--steel) 50%, var(--surface-container-lowest)); }
@@ -105,11 +119,13 @@
 .passage-field--quiet:focus, .passage-field--quiet.is-picking { outline: none; border-color: var(--tertiary); background: var(--surface-container-lowest); }
 .passage-field--cell { height: 36px; padding: 0 8px; }
 
+/* Everything behind the sheet is out of reach while it is up. */
+.passage-shade { display: none; }
+
 @media (max-width: 760px) {
+    .passage-shade:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 9998; background: color-mix(in srgb, var(--navy-900) 45%, transparent); }
     .passage-picker { left: 0; right: 0; bottom: 0; width: 100%; max-width: none; border-width: 1px 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
-    /* Everything behind the sheet is out of reach while it is up. */
     .has-passage-sheet { overflow: hidden; }
-    .has-passage-sheet body::after { content: ''; position: fixed; inset: 0; z-index: 9998; background: color-mix(in srgb, var(--navy-900) 45%, transparent); }
     .passage-sheet-field { display: block; flex: none; width: auto; margin: 12px 12px 0; }
     .passage-wide { display: none; }
     .passage-steps .passage-wide + b { margin-left: 0; }
@@ -122,7 +138,7 @@
     .passage-tabs button { flex: 1; height: 46px; border: 0; background: var(--surface-container-low); font-size: 15px; color: var(--on-surface-variant); }
     .passage-tabs button[aria-selected="true"] { background: var(--surface-container-lowest); color: var(--primary); font-weight: 700; }
     .passage-testaments { display: flex; }
-    .passage-testament, .passage-testament + .passage-testament { display: none; flex: 1; border: 0; background: var(--surface-container-lowest); }
+    .passage-testament, .passage-testament + .passage-testament { display: none; flex: 1; border: 0; --ground: var(--surface-container-lowest); }
     .passage-testament.is-shown { display: flex; }
     .passage-testament__name { display: none; }
     /* Matches from both testaments, one under the other. */
@@ -131,9 +147,11 @@
     .is-searching .passage-testament__name { display: block; }
     .passage-book { min-height: 48px; }
     .passage-book__name { font-size: 20px; }
+    .passage-open .passage-book { min-height: 52px; }
+    .passage-open .passage-book__name { font-size: 23px; }
     .passage-numbers, .passage-verses .passage-numbers { grid-template-columns: repeat(6, 1fr); gap: 6px; }
-    .passage-number { min-height: 48px; font-size: 17px; }
+    .passage-number, .passage-open .passage-number { min-height: 48px; font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .passage-book, .passage-book .material-symbols-outlined { transition: none; }
+    .passage-picker * { transition: none !important; }
 }
