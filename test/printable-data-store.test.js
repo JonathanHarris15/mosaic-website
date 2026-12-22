@@ -74,6 +74,27 @@ test('a passage wire stores the ESV text under the presentation key', async () =
     assert.match(got.value, /Jonah/);
 });
 
+test('a slot with two disconnected passages prints both, and cites both', async () => {
+    const date = '2026-10-11';
+    const presentation = { style: 'styled', citation: false };
+    /** @type {any} */ (global).fetch = async () => ({
+        ok: true,
+        json: async () => ({ passages: ['Whoever is slow to anger. (ESV)', 'A fool despises. (ESV)'] }),
+    });
+    const bundle = await Store.fetch(serviceDb(date, { keyVerse: 'Proverbs 14:29; 15:5' }), {
+        services: [date],
+        passages: [{
+            source: 'sunday', params: { when: { mode: 'this' } }, field: 'keyVerse',
+            presentation: presentation, today: date,
+        }],
+    }, { level: 'editor' });
+    const bind = { scope: 'global', source: 'sunday', field: 'keyVerse', params: { when: { mode: 'this' } } };
+    const res = Live.resolver({ id: 'guide', pages: [] }, bundle, { today: date, level: 'editor' });
+    assert.equal(/** @type {any} */ (res.valueFor(bind, null)).value, 'Proverbs 14:29; 15:5');
+    const passage = /** @type {any} */ (res.valueFor({ ...bind, reading: 'passage', passage: presentation }, null));
+    assert.match(passage.html, /slow to anger.*A fool despises/);
+});
+
 test('event inputs come off the named occurrence', async () => {
     const db = {
         collection(name) {

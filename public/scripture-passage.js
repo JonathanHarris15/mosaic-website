@@ -8,6 +8,10 @@
 (function (global) {
     'use strict';
 
+    const Reference = (typeof module !== 'undefined' && module.exports)
+        ? require('./scripture-reference-core.js')
+        : /** @type {any} */ (global).ScriptureReference;
+
     // Slots that hold a scripture citation. People-name slots are not here.
     const FIELDS = [
         'keyVerse',
@@ -63,10 +67,13 @@
     }
 
     // The query string for api.esv.org/v3/passage/text/. The key is not here.
+    // A reference we can read is sent written out in full: left as typed, the
+    // service takes "Matthew 16:13-17; 21-23" for all of chapters 21 to 23.
     function query(reference, presentation) {
         const p = normalize(presentation);
         const q = new URLSearchParams();
-        q.set('q', String(reference || '').trim());
+        const read = Reference.parse(reference);
+        q.set('q', read.ok ? Reference.format(read.refs, { explicit: true }) : String(reference || '').trim());
         q.set('include-passage-references', p.citation ? 'true' : 'false');
         q.set('include-verse-numbers', p.numbers ? 'true' : 'false');
         q.set('include-first-verse-numbers', p.numbers ? 'true' : 'false');
@@ -77,6 +84,21 @@
         q.set('include-copyright', 'false');
         q.set('indent-poetry', 'true');
         return q.toString();
+    }
+
+    // The service answers one text per passage. A reference that holds two is
+    // still one element on the page: all of them, in order, with the short
+    // copyright once at the end. A reference we could not read keeps only its
+    // first, because the rest is the service's guess and can be whole chapters.
+    /**
+     * @param {string[]|undefined} passages
+     * @param {string} reference
+     */
+    function join(passages, reference) {
+        const texts = (passages || []).map(t => String(t || '').trim()).filter(Boolean);
+        if (texts.length < 2) return texts[0] || '';
+        if (!Reference.parse(reference).ok) return texts[0];
+        return texts.map((t, i) => i < texts.length - 1 ? t.replace(/\s*\(ESV\)$/, '') : t).join('\n\n');
     }
 
     function escapeHtml(s) {
@@ -131,6 +153,7 @@
         normalize: normalize,
         cacheKey: cacheKey,
         query: query,
+        join: join,
         format: format,
         apiKey: apiKey,
     };

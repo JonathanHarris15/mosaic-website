@@ -344,7 +344,7 @@
             const res = await http(url, { headers: { Authorization: 'Token ' + key } });
             if (!res.ok) return '';
             const data = await res.json();
-            return ((data.passages && data.passages[0]) || '').trim();
+            return Passage.join(data.passages, reference);
         } catch (e) {
             return '';
         }

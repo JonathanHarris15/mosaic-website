@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Passage picker prototypes</title>
+<meta name="claude:search" content="Three clickable prototypes of a Bible passage picker for an order of service: step by step, side by side, and type first. Each accepts typed references and several separate passages, in a popup that stays one size. Below them, an audit of the current picker and a before and after of how two passages print.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- PROTOTYPE. Throwaway. Three pickers on one mock Order of Service, switched
+     by the bar at the bottom or #steps, #columns, #typing. The reading of a
+     reference is the real module; the usage numbers are made up. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=EB+Garamond:wght@400;500;600&family=Libre+Franklin:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--navy:#182F57;--ink:#0E1C36;--ocean:#3E6181;--quiet:#5E6B82;--line:#DAD0C0;--page:#F7F3ED;--low:#FAF5EE;--cell:#F4ECE2;--ot:#F4ECE2;--nt:#E4EEF2;--cream:#F2EAE2;--warn:#F0E2C6;--onwarn:#5A4212;--u1:#D3E5EC;--u2:#A9CDD9;--u3:#7FB3C4;--w:720px;--h:488px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 "Libre Franklin",system-ui,sans-serif;padding-bottom:110px;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
+svg.i{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-.25em}
+header{background:#fff;border-bottom:1px solid var(--line);padding:0 32px;height:64px;display:flex;align-items:center;gap:16px}
+header h1{font:600 20px Cinzel,serif;color:var(--navy);margin:0}header span{margin-left:auto;color:var(--quiet);font-size:13px}
+main{max-width:1240px;margin:0 auto;padding:24px 32px}
+h2{font:600 26px/1.15 "EB Garamond",serif;color:var(--navy);margin:56px 0 6px}h2+p{margin:0 0 18px;color:var(--quiet);max-width:68ch}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px}
+.top{padding:18px 24px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-bottom:18px}
+.top b{font:500 24px "EB Garamond",serif;color:var(--navy)}
+.key{display:flex;align-items:center;gap:8px;color:var(--quiet);font-size:13px}.key .field{width:210px}
+.row{padding:14px 24px;border-top:1px solid var(--cell);display:grid;grid-template-columns:180px minmax(0,1fr);gap:16px;align-items:center}
+.row:first-child{border:0}.row>b{font-weight:600;color:var(--ocean)}.row.plain{color:var(--quiet)}
+.field{display:flex;align-items:center;background:#fff;border:1px solid var(--line);border-radius:8px;transition:border-color .2s}
+.field:hover,.field.on{border-color:var(--navy)}.field.on{box-shadow:0 0 0 2px #D8E2FF}
+.field input{flex:1;border:0;background:none;padding:9px 0 9px 12px;outline:0;text-overflow:ellipsis}.field input::placeholder{color:#8A93A6}
+.field button{padding:8px 11px;color:var(--ocean)}
+.odd{display:block;font-size:13px;color:var(--onwarn);margin-top:4px}
+.plan{overflow-x:auto;margin-top:18px}.plan table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+.plan th,.plan td{text-align:left;padding:9px 14px;border-top:1px solid var(--cell);font-weight:400}.plan th{color:var(--quiet);font-size:13px;border:0}.plan .field{width:176px}.plan .field input{padding:6px 0 6px 9px;font-size:14px}.plan .field button{padding:5px 8px}
+/* the popup: one size everywhere */
+#pop{position:fixed;z-index:20;width:var(--w);height:var(--h);background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 44px -12px #0e1c3655;display:flex;flex-direction:column;overflow:hidden}
+#pop[hidden]{display:none}
+.inner{display:none}
+.got{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);background:var(--low);min-height:52px;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;overflow-y:auto;flex:1;max-height:76px;padding:2px;scrollbar-width:thin}
+.chip{display:flex;align-items:center;flex:none;border:1px solid var(--line);border-radius:99px;background:#fff;font-weight:600;font-size:14px;height:32px}
+.chip>button:first-child,.chip>span{padding:0 4px 0 13px;height:100%;display:flex;align-items:center}.chip .x{padding:0 10px 0 4px;color:var(--quiet);height:100%}
+.chip.on{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}.chip.bad{background:var(--warn);border-color:#d8c08c;color:var(--onwarn);font-weight:500}
+.none{color:var(--quiet);font-size:14px;padding:4px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;height:34px;padding:0 13px;font-weight:600;font-size:14px;color:var(--ocean);flex:none;white-space:nowrap}
+.btn:hover{border-color:var(--navy);color:var(--navy)}.btn.pri{background:var(--navy);color:var(--cream);border-color:var(--navy)}.btn.on{background:#D8E2FF;border-color:var(--navy);color:var(--navy)}
+.foot{height:38px;flex:none;border-top:1px solid var(--line);background:var(--low);padding:0 14px;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--quiet)}
+.foot>span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leg{display:flex;gap:3px;align-items:center}.leg i{width:12px;height:12px;border-radius:3px;background:var(--cell)}.leg .u1{background:var(--u1)}.leg .u2{background:var(--u2)}.leg .u3{background:var(--u3)}
+.c{background:var(--cell);border-radius:6px;font-size:14px;font-weight:500;user-select:none;transition:box-shadow .15s}
+.c:hover{box-shadow:inset 0 0 0 2px var(--ocean)}
+.u1{background:var(--u1)}.u2{background:var(--u2)}.u3{background:var(--u3)}
+.c.sel{background:var(--navy);color:#fff}.c.has{box-shadow:inset 0 0 0 2px var(--navy)}
+.grid{display:grid;gap:4px;align-content:start}.grid .c{height:34px}
+.say{font-size:13px;color:var(--quiet)}
+.body{flex:1;min-height:0;display:flex}
+.head{font-weight:700;font-size:13px;color:var(--navy);display:flex;justify-content:space-between;align-items:baseline}.head small{font-weight:400;font-size:12px;color:var(--quiet)}
+/* A steps */
+.steps{display:flex;gap:4px;padding:8px 12px 0;flex:none}.steps button{flex:1;text-align:left;padding:5px 12px;border-radius:8px 8px 0 0;border-bottom:3px solid var(--line);color:var(--quiet);font-size:13px}.steps button b{color:var(--ink);font-size:15px;margin-left:6px}.steps button.on{border-color:var(--navy);background:var(--low)}.steps button:disabled{opacity:.5;cursor:default}
+.A .books{flex:1;display:grid;grid-template-columns:3fr 2fr}.A .books>div{padding:7px 10px;overflow:auto}.A .books>.ot{background:#FBF6EF;border-right:2px solid var(--line)}.A .books>.nt{background:#EFF5F7}
+.A .flow{display:grid;grid-auto-flow:column;gap:2px 4px;margin-top:4px}.ot .flow{grid-template-rows:repeat(13,20px)}.nt .flow{grid-template-rows:repeat(14,20px)}
+.A .flow .c{font-size:12.5px;text-align:left;padding:0 8px;white-space:nowrap;border-radius:4px;line-height:20px}
+.ot .c:not(.u1,.u2,.u3,.sel){background:#F1E7DA}.nt .c:not(.u1,.u2,.u3,.sel){background:#fff}
+.A .pane{flex:1;display:flex;flex-direction:column;padding:10px 12px;gap:9px}.A .pane .grid{grid-template-columns:repeat(12,1fr);overflow:auto;flex:1}
+.bar{display:flex;gap:8px;align-items:center;min-height:34px;flex:none}.bar .say{flex:1}
+/* B columns */
+.B .body>div{overflow:auto;padding:0 8px 8px;border-right:1px solid var(--line);scrollbar-width:thin}
+.B .ot{width:142px;background:#FBF6EF}.B .nt{width:142px;background:#EFF5F7;border-right-width:2px!important}.B .ch{width:176px}.B .vs{flex:1;border:0!important}
+.B .head{position:sticky;top:0;padding:9px 4px 6px;background:inherit;z-index:1;height:44px;align-items:center}.B .ch,.B .vs{background:#fff}
+.B .grp{font-size:12px;color:var(--quiet);padding:7px 4px 2px}.B .bk{display:block;width:100%;text-align:left;padding:0 8px;height:26px;font-size:13px;margin-bottom:2px;white-space:nowrap}
+.B .view{outline:2px solid var(--navy);outline-offset:1px}
+.B .ch .grid{grid-template-columns:repeat(4,1fr)}.B .vs .grid{grid-template-columns:repeat(6,1fr)}
+/* C typing */
+.C .left{width:236px;border-right:1px solid var(--line);background:var(--low);padding:12px;overflow:auto}.C .right{flex:1;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.C ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.C li{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 6px 7px 11px;display:flex;align-items:center;gap:4px}.C li div{flex:1}.C li b{display:block;font:600 18px/1.2 "EB Garamond",serif;color:var(--navy)}.C li small{color:var(--quiet);font-size:12.5px}.C li.bad{background:var(--warn);border-color:#d8c08c}.C li.bad *{color:var(--onwarn)}.C li button{padding:6px;color:var(--quiet)}
+.shelf{border-radius:10px;padding:7px 9px 9px}.shelf.ot{background:#FBF6EF}.shelf.nt{background:#EFF5F7}
+.shelf .r{display:grid;grid-template-columns:62px 1fr;margin-top:4px;align-items:start}.shelf .r>span{font-size:12px;color:var(--quiet);padding-top:3px}.shelf .t{display:grid;grid-template-columns:repeat(9,1fr);gap:3px}.shelf .c{height:24px;font-size:12px;border-radius:4px}.shelf .c.dim{opacity:.22}.shelf .c.hit{box-shadow:inset 0 0 0 2px var(--navy)}
+.C .right .grid{grid-template-columns:repeat(10,1fr);overflow:auto;flex:1}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:none}.keys .btn{height:44px;padding:0 4px;line-height:1.15;font-size:13px}.keys b{font-size:16px;margin-right:5px}
+#sw{position:fixed;z-index:30;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:99px;display:flex;padding:5px;box-shadow:0 10px 30px #0007;white-space:nowrap}
+#sw button{padding:9px 16px;border-radius:99px;font-weight:600;font-size:14px}#sw .on{background:#fff;color:var(--ink)}
+#why{min-height:3em;max-width:80ch;margin:0 0 16px;color:var(--quiet)}#why b{color:var(--ink)}
+.audit{width:100%;border-collapse:collapse}.audit td,.audit th{text-align:left;vertical-align:top;padding:12px 18px;border-top:1px solid var(--cell)}.audit th{border:0;color:var(--quiet);font-weight:500;font-size:13px}.audit td:first-child{font-weight:600;width:38%}
+.print{display:grid;grid-template-columns:1fr 1fr;gap:18px}.print>div{padding:18px 24px;font:17px/1.45 "EB Garamond",serif}.print h3{font:600 14px "Libre Franklin";margin:0 0 12px;color:var(--ocean)}.print cite{display:block;font-style:normal;font-weight:600;margin-top:10px}.print p{margin:2px 0 0;padding-left:1em}
+@media(max-width:760px){
+ header{padding:0 16px}header span{display:none}main{padding:16px}.row{grid-template-columns:1fr;gap:6px;padding:12px 16px}.top{padding:16px}
+ #pop{left:0!important;right:0;top:auto!important;bottom:0!important;width:100%;height:min(82dvh,640px);border-radius:16px 16px 0 0;z-index:40}
+ .inner{display:flex;margin:12px 12px 4px;font-size:16px}.got .btn.pri{height:40px}
+ .foot .leg,.wide{display:none}.grid .c{height:42px}
+ .A .books{overflow:auto;display:block}.A .books>div{overflow:visible}.A .flow{grid-auto-flow:row;grid-template:none/1fr 1fr!important}.A .flow .c{height:40px;font-size:14px}.A .books .head{position:sticky;top:0;background:inherit;padding:6px 0;z-index:1;margin-top:-7px}
+ .A .pane .grid{grid-template-columns:repeat(6,1fr)}.bar{flex-wrap:wrap}.bar .say{flex-basis:100%}
+ .B .body{flex-direction:column}.B .body>div{width:auto;border-right:0!important;border-bottom:1px solid var(--line);flex:none}.B .ot,.B .nt,.B .ch{display:flex;overflow-x:auto;gap:6px;padding:7px 10px;align-items:center}.B .ot .head,.B .nt .head,.B .ch .head{position:sticky;left:-10px;margin-left:-10px;padding:0 8px 0 10px;height:40px;flex:none}.B .head small{display:none}.B .ch .head small{display:none}
+ .B .grp{display:none}.B .bk{width:auto;flex:none;height:40px;margin:0;font-size:14px;padding:0 12px}.B .ch .grid{display:flex;gap:5px}.B .ch .c{width:42px;height:40px;flex:none}.B .vs{flex:1!important;border:0!important}
+ .C .body{flex-direction:column}.C .left{width:auto;border:0;border-bottom:1px solid var(--line);padding:8px 12px;max-height:104px;flex:none}.C .left .head,.C .left .say{display:none}.C ol{margin:0}.C li{padding:3px 6px 3px 11px}.C .right{min-height:0;overflow:auto}.C .right .grid{grid-template-columns:repeat(6,1fr);overflow:visible;flex:none}.shelf .r{grid-template-columns:1fr}.shelf .t{grid-template-columns:repeat(6,1fr)}.shelf .c{height:38px;font-size:13px}.keys{grid-template-columns:1fr 1fr}
+ .print{grid-template-columns:1fr}.audit td,.audit th{display:block;width:auto!important;border:0;padding:4px 16px}.audit tr{display:block;border-top:1px solid var(--cell);padding:8px 0}.audit tr:first-child{display:none}
+ #sw button{padding:9px 12px;font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Order of Service</h1><span>Prototype. Usage colours are sample data; nothing saves.</span></header>
+<main>
+<p id="why" aria-live="polite"></p>
+<div class="card top"><b>Slow to anger</b><div class="key">Key verse <div class="field" data-f="0"></div></div></div>
+<div class="card">
+ <div class="row plain"><b>Opening hymn</b><span>Come, Thou Fount</span></div>
+ <div class="row"><b>Call to Worship</b><div><div class="field" data-f="1"></div></div></div>
+ <div class="row"><b>Scripture Reading</b><div><div class="field" data-f="2"></div></div></div>
+ <div class="row"><b>Assurance of Pardon</b><div><div class="field" data-f="3"></div></div></div>
+ <div class="row plain"><b>Sermon hymn</b><span>Before the Throne of God Above</span></div>
+</div>
+<div class="card plan"><table><tr><th>Planning view</th><th>Call to Worship</th><th>Sermon</th><th>Benediction</th></tr>
+<tr><td>Jan 3</td><td><div class="field" data-f="4"></div></td><td><div class="field" data-f="5"></div></td><td><div class="field" data-f="6"></div></td></tr></table></div>
+
+<h2>How two passages print</h2>
+<p>Built on this branch, not a mock-up. A printable's reference already copied both. Its verses stopped after the first passage.</p>
+<div class="print"><div class="card"><h3>Live today</h3><cite>Proverbs 14:29</cite><p>Whoever is slow to anger has great understanding,<br>but he who has a hasty temper exalts folly. (ESV)</p></div>
+<div class="card"><h3>On this branch</h3><cite>Proverbs 14:29</cite><p>Whoever is slow to anger has great understanding,<br>but he who has a hasty temper exalts folly.</p><cite>Proverbs 15:5</cite><p>A fool despises his father’s instruction,<br>but whoever heeds reproof is prudent. (ESV)</p></div></div>
+
+<h2>What the audit found</h2>
+<p>I read the code and ran today's picker against all 856 references the church has used.</p>
+<div class="card"><table class="audit"><tr><th>Today</th><th>In these prototypes</th></tr>
+<tr><td>Opening a saved reference and changing it can delete part of it. 36 are at risk: “Hosea 1:10; 2:16-23” becomes “Hosea 1:10”.</td><td>Every part is read and kept.</td></tr>
+<tr><td>“Psalm” is not recognised, only “Psalms”. 116 saved references open to a blank picker, nearly all of them psalms, and those psalms show as never used.</td><td>Common names and short forms work: Psalm, Ps, Jn, 1Peter.</td></tr>
+<tr><td>Pick one verse, then close: nothing is saved. You must press the verse twice.</td><td>The first press on a verse fills the field.</td></tr>
+<tr><td>Open 14:29 and press 30 to correct it: you get 14:29-30.</td><td>Each design says what the next press does.</td></tr>
+<tr><td>One passage per field.</td><td>As many as you like, typed or pressed. Tested to 93 in one field.</td></tr>
+<tr><td>No typing.</td><td>Type in the field. Words that are not a passage are kept as typed, with a note.</td></tr>
+<tr><td>The popup copies its field's width: 288 to over 1,500 pixels.</td><td>720 by 488 everywhere. A bottom sheet on a phone.</td></tr>
+<tr><td>66 books in one run, no Old or New Testament.</td><td>Two labelled areas, each its own ground colour.</td></tr>
+<tr><td>A thin ring marks the first verse only. The darkest usage colour is close to the selection colour.</td><td>Every chosen verse is solid navy. Usage stays pale.</td></tr>
+<tr><td>The picker is written out three times in the code, and the copies have drifted.</td><td>One component when built.</td></tr></table></div>
+</main>
+<div id="pop" hidden role="dialog" aria-label="Choose a passage"></div>
+<nav id="sw" aria-label="Prototype"></nav>
+<script src="../../../public/bible-data.js"></script>
+<script src="../../../public/scripture-reference-core.js"></script>
+<script>{
+const R=ScriptureReference,B=BIBLE_DATA,BOOKS=Object.keys(B),OT=BOOKS.slice(0,39),NT=BOOKS.slice(39);
+const GROUPS={ot:[['Law',0,5],['History',5,17],['Poetry',17,22],['Prophets',22,39]],nt:[['Gospels, Acts',39,44],['Letters',44,65],['Prophecy',65,66]]};
+const V={steps:['A','Step by step','<b>A. Step by step.</b> Closest to today: book, then chapter, then verse. Press a second verse to make a range. “Add another” starts a separate passage.'],
+columns:['B','Side by side','<b>B. Side by side.</b> Book, chapter and verse stay in view. Press verses on and off, or drag across a run. Verses that don\'t touch become separate passages on their own, so there is no “add” button.'],
+typing:['C','Type first','<b>C. Type first.</b> The field leads. The popup follows your typing and offers what comes next; pressing it types it for you.']};
+const VALUES=['Proverbs 14:29','Psalm 100','Proverbs 14:29; 15:5','','Psalm 95:1-7','James 1:19-27','Numbers 6:24-26'];
+let vals=[...VALUES],v='columns',f=null,st={},drag=null,hover='';
+const $=s=>document.querySelector(s),pop=$('#pop'),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const ic={book:'<path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zm0 0v14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>'};
+const svg=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ic[n]}</svg>`;
+const nm=b=>b==='Psalms'?'Psalm':b;
+// sample usage: steady pseudo-random, heavier on books a church leans on
+const heavy=/Psalms|Romans|John$|Matthew|Isaiah|Ephesians/;
+const h=s=>{let n=7;for(const c of s)n=(n*31+c.charCodeAt())>>>0;n^=n>>>13;n=Math.imul(n,1540483477)>>>0;return (n>>>8)%100};
+const use=(b,c,vs)=>{const r=h(b+(c||'')+':'+(vs||'')),lift=heavy.test(b)?22:0;return r+lift>(vs?96:c?84:78)?3:r+lift>(vs?90:c?70:58)?2:r+lift>(vs?80:c?50:30)?1:0};
+const said=(b,c,vs)=>{const n=[0,1,3,7][use(b,c,vs)];return `${vs?`${nm(b)} ${c}:${vs}`:c?`${nm(b)} ${c}`:b}: ${n?`used ${n===1?'once':n+' times'}`:'never used'}`};
+const cell=(act,arg,label,cls,tip)=>`<button class="c ${cls}" data-a="${act}" data-v="${esc(arg)}" data-tip="${esc(tip)}">${label}</button>`;
+const text=()=>vals[f],read=()=>R.parse(text());
+const covers=(r,b,c,vs)=>r.book===b&&(vs===undefined?r.startChapter<=c&&c<=r.endChapter:(c>r.startChapter||(c===r.startChapter&&(r.startVerse===null||vs>=r.startVerse)))&&(c<r.endChapter||(c===r.endChapter&&(r.endVerse===null||vs<=r.endVerse))));
+const one=(b,c,s=null,e=s)=>({book:b,startChapter:c,startVerse:s,endChapter:c,endVerse:e});
+function put(refs){vals[f]=R.format(refs);sync();draw()}
+function sync(){document.querySelectorAll(`[data-f="${f}"] input`).forEach(i=>{if(i.value!==vals[f])i.value=vals[f]});notes()}
+function notes(){document.querySelectorAll('main .field').forEach(e=>{const n=+e.dataset.f,p=R.parse(vals[n]);e.parentNode.querySelector('.odd')?.remove();if(n!==f&&vals[n].trim()&&!p.ok&&e.closest('.row'))e.insertAdjacentHTML('afterend',`<span class="odd">Kept as typed. ${esc(p.parts.find(x=>!x.ref).why)} Its verses may not print.</span>`)})}
+const field=n=>`<input id="in${n}" aria-label="Passage" autocomplete="off" spellcheck="false" placeholder="e.g. Psalm 100" value="${esc(vals[n])}"><button aria-label="Open the picker" data-open="${n}">${svg('book')}</button>`;
+const TOP=(on,extra='')=>{const p=read();let i=-1;return `<div class="field inner" data-f="${f}"><input aria-label="Type a passage" autocomplete="off" spellcheck="false" placeholder="Type, or press below" value="${esc(text())}"></div><div class="got"><div class="chips">${p.parts.map((x,k)=>{if(x.ref)i++;return `<span class="chip ${x.ref?(i===on?'on':''):'bad'}">${x.ref?`<button data-a="edit" data-v="${i}">${esc(R.format([x.ref]))}</button>`:`<span>${esc(x.text)}: ${esc(x.why.toLowerCase())}</span>`}<button class="x" data-a="drop" data-v="${k}" aria-label="Remove ${esc(x.text)}">${svg('x')}</button></span>`}).join('')||'<span class="none">Type above, or choose below.</span>'}</div>${extra}<button class="btn pri" data-a="done">Done</button></div>`};
+const FOOT=()=>`<div class="foot"><span id="tip">${esc(hover||'Point at a book, chapter or verse to see how often it has been used.')}</span><span class="leg">Used less <i></i><i class="u1"></i><i class="u2"></i><i class="u3"></i> more</span></div>`;
+
+/* A */
+function A(){const p=read(),cur=st.i<p.refs.length?p.refs[st.i]:null,b=cur?cur.book:st.b,c=st.c||(cur&&cur.startChapter);
+ const step=st.step;let body='';
+ if(step==='book'){const col=(k,list,t)=>`<div class="${k}"><div class="head">${t}<small>${list.length} books</small></div><div class="flow">${list.map(x=>cell('book',x,x,b===x?'sel':'u'+use(x),said(x))).join('')}</div></div>`;body=`<div class="books">${col('ot',OT,'Old Testament')}${col('nt',NT,'New Testament')}</div>`}
+ if(step==='chapter')body=`<div class="pane"><div class="bar"><span class="say">${B[b].length===1?`${b} has one chapter.`:`Press a chapter of ${b}. That alone chooses the whole chapter.`}</span></div><div class="grid">${B[b].map((_,k)=>cell('chapter',k+1,k+1,cur&&covers(cur,b,k+1)?'sel':'u'+use(b,k+1),said(b,k+1))).join('')}</div></div>`;
+ if(step==='verse'){const n=B[b][c-1],s=!cur||cur.startVerse===null,single=!s&&cur.startVerse===cur.endVerse&&cur.startChapter===cur.endChapter;
+  const say=st.ext?`Press the last verse, in chapter ${c}.`:s?`All of ${nm(b)} ${c} is chosen. Press a verse to narrow it.`:single?`Press another verse to make a range, or verse ${cur.startVerse} again to clear it.`:'Press any verse to start this passage over.';
+  body=`<div class="pane"><div class="bar"><span class="say">${say}</span>${!s&&!st.ext?`<button class="btn" data-a="whole">Whole chapter</button>${c<B[b].length?`<button class="btn" data-a="ext">Into chapter ${c+1}</button>`:''}`:''}</div><div class="grid">${Array.from({length:n},(_,k)=>cell('verse',k+1,k+1,cur&&!s&&covers(cur,b,c,k+1)?'sel':`u${use(b,c,k+1)} ${p.refs.some((r,j)=>j!==st.i&&r.startVerse!==null&&covers(r,b,c,k+1))?'has':''}`,said(b,c,k+1))).join('')}</div></div>`}
+ return TOP(st.i,`<button class="btn" data-a="add" ${p.refs.length?'':'hidden'}>${svg('plus')} Add<span class="wide"> another</span></button>`)+`<div class="steps">${[['book','Book',b],['chapter','Chapter',c],['verse','Verse',cur&&cur.startVerse!==null?R.format([cur]).replace(/^.*?:/,''):'']].map(([k,t,x])=>`<button data-a="step" data-v="${k}" class="${k===step?'on':''}" ${k==='chapter'&&!b||k==='verse'&&!c?'disabled':''}>${t}<b>${x||''}</b></button>`).join('')}</div><div class="body">${body}</div>`+FOOT()}
+const actA={
+ book(b){const p=read();st.b=b;st.c=null;if(st.i<p.refs.length){p.refs.splice(st.i,1);vals[f]=R.format(p.refs);sync();p.refs.length>st.i&&(st.i=p.refs.length)}st.step='chapter';if(B[b].length===1)return actA.chapter(1);draw()},
+ chapter(c){c=+c;const p=read(),b=p.refs[st.i]?.book||st.b;p.refs[st.i]=one(b,c);st.c=c;st.step='verse';put(p.refs)},
+ verse(n){n=+n;const p=read(),r=p.refs[st.i],c=st.c||r.startChapter;
+  if(st.ext){r.endChapter=c;r.endVerse=n;delete r.endPart;st.ext=false;st.c=null;return put(p.refs)}
+  const single=r.startVerse!==null&&r.startVerse===r.endVerse&&r.startChapter===r.endChapter;
+  p.refs[st.i]=single?(r.startVerse===n?one(r.book,c):one(r.book,c,Math.min(n,r.startVerse),Math.max(n,r.startVerse))):one(r.book,c,n);put(p.refs)},
+ whole(){const p=read(),r=p.refs[st.i];p.refs[st.i]=one(r.book,r.startChapter);put(p.refs)},
+ ext(){const r=read().refs[st.i];st.ext=true;st.c=r.startChapter+1;draw()},
+ add(){const p=read(),l=p.refs.at(-1);st={i:p.refs.length,b:l&&l.book,step:l?'chapter':'book'};draw()},
+ step(s){st.step=s;if(s!=='verse'){st.ext=false}draw()},
+ edit(i){st={i:+i,step:'verse'};draw()}};
+
+/* B: verses on and off; touching verses join up */
+const split=refs=>refs.flatMap(r=>{const o=[];for(let c=r.startChapter;c<=r.endChapter;c++){const whole=r.startVerse===null;o.push(whole?one(r.book,c):one(r.book,c,c===r.startChapter?r.startVerse:1,c===r.endChapter?r.endVerse:R.versesIn(r.book,c)))}return o});
+function join(l){const o=[];for(const r of l){const p=o.at(-1);if(p&&p.book===r.book&&p.endVerse!==null&&r.startVerse===1&&r.startChapter===p.endChapter+1&&p.endVerse===R.versesIn(p.book,p.endChapter)){p.endChapter=r.endChapter;p.endVerse=r.endVerse}else o.push({...r})}return o}
+const inCh=(l,b,c)=>{const s=new Set();l.forEach(r=>{if(r.book===b&&r.startChapter===c&&r.startVerse!==null)for(let k=r.startVerse;k<=r.endVerse;k++)s.add(k)});return s};
+function setCh(b,c,set){const l=split(read().refs),at=l.findIndex(r=>r.book===b&&r.startChapter===c),rest=l.filter(r=>!(r.book===b&&r.startChapter===c)),runs=[];
+ [...set].sort((x,y)=>x-y).forEach(k=>{const p=runs.at(-1);p&&p.endVerse===k-1?p.endVerse=k:runs.push(one(b,c,k))});
+ let pos=at<0?-1:l.slice(0,at).length;if(pos<0){pos=rest.findLastIndex(r=>r.book===b&&r.startChapter<c)+1;if(!pos)pos=rest.findIndex(r=>r.book===b);if(pos<0)pos=rest.length}
+ rest.splice(pos,0,...runs);put(join(rest))}
+function Bv(){const p=read(),b=st.b,c=st.c;const has=x=>p.refs.some(r=>r.book===x);
+ const col=(k,t,n)=>`<div class="${k}" data-s="${k}"><div class="head">${t}</div>${GROUPS[k].map(([g,a,z])=>`<div class="grp">${g}</div>${BOOKS.slice(a,z).map(x=>cell('book',x,x,`bk ${has(x)?'sel':'u'+use(x)} ${b===x?'view':''}`,said(x))).join('')}`).join('')}</div>`;
+ const sel=c?inCh(split(p.refs),b,c):new Set(),whole=c&&split(p.refs).some(r=>r.book===b&&r.startChapter===c&&r.startVerse===null);
+ return TOP(-1)+`<div class="body">${col('ot','Old Testament')}${col('nt','New Testament')}<div class="ch" data-s="ch${b}"><div class="head">Chapter</div>${b?`<div class="grid">${B[b].map((_,k)=>cell('chapter',k+1,k+1,`${p.refs.some(r=>covers(r,b,k+1))?'sel':'u'+use(b,k+1)} ${c===k+1?'view':''}`,said(b,k+1))).join('')}</div>`:'<p class="say">Choose a book.</p>'}</div>
+ <div class="vs" data-s="vs${b}${c}"><div class="head">${c?`${nm(b)} ${c}<button class="btn ${whole?'on':''}" data-a="whole" aria-pressed="${!!whole}">Whole chapter</button>`:'Verse'}</div>${c?`<div class="grid">${Array.from({length:B[b][c-1]},(_,k)=>cell('verse',k+1,k+1,whole||sel.has(k+1)?'sel':'u'+use(b,c,k+1),said(b,c,k+1))).join('')}</div>`:'<p class="say">Choose a chapter.</p>'}</div></div>`+FOOT()}
+const actB={book(b){st.b=b;st.c=B[b].length===1?1:null;draw()},chapter(c){st.c=+c;draw()},
+ whole(){const l=split(read().refs),is=l.some(r=>r.book===st.b&&r.startChapter===st.c&&r.startVerse===null),rest=l.filter(r=>!(r.book===st.b&&r.startChapter===st.c));put(join(is?rest:[...rest,one(st.b,st.c)]))},
+ verse(n){n=+n;const s=inCh(split(read().refs),st.b,st.c);s.has(n)?s.delete(n):s.add(n);setCh(st.b,st.c,s)},
+ edit(i){const r=read().refs[+i];st={b:r.book,c:r.startChapter};draw()}};
+
+/* C: the text leads */
+function where(){const t=text(),m=t.match(/^(.*[;,&]\s*)?([^;,&]*)$/s),tail=m[2],before=R.parse(m[1]||''),l=before.refs.at(-1);
+ const n=tail.match(/^\s*((?:\d\s*)?[a-z][a-z.\s]*?)?\s*(\d.*)?$/i)||[],typed=(n[1]||'').trim(),nums=n[2]||'';
+ let like=typed?R.booksLike(typed):[];const p=R.parse(t),lastOk=tail.trim()?p.parts.at(-1)?.ref:null;
+ const book=lastOk?lastOk.book:like.length===1?like[0]:!typed&&l?l.book:null;
+ const comma=/,\s*$/.test(m[1]||'')&&!typed&&l&&l.endVerse!==null&&!/:/.test(nums);
+ const ch=comma?l.endChapter:/:|\./.test(nums)?+nums.match(/(\d+)\s*[:.][^:.]*$/)[1]:lastOk&&lastOk.startVerse!==null?lastOk.endChapter:null;
+ return {head:m[1]||'',tail,typed,nums,like,book,ch,comma,lastOk,done:!!lastOk}}
+const ab={Judges:'Jdg','Song of Solomon':'Song',Philippians:'Php',Philemon:'Phm',John:'Jn',Jonah:'Jon',Jude:'Jude',Job:'Job'};
+const short=b=>ab[b]||b.replace(/^(\d) (.{2,3}).*/,'$1 $2').slice(0,b[0]>'9'?3:5);
+function C(){const p=read(),w=where();let i=-1,right='';
+ const bookDone=!st.other&&w.book&&(w.nums||/\s$/.test(w.tail)||(!w.typed&&w.head));
+ if(!bookDone){right=['ot','nt'].map(k=>`<div class="shelf ${k}"><div class="head">${k==='ot'?'Old':'New'} Testament</div>${GROUPS[k].map(([g,a,z])=>`<div class="r"><span>${g}</span><div class="t">${BOOKS.slice(a,z).map(x=>cell('book',x,short(x),`u${use(x)} ${w.typed?(w.like.includes(x)?'hit':'dim'):''}`,said(x))).join('')}</div></div>`).join('')}</div>`).join('')}
+ else if(!w.ch||w.ch>B[w.book].length)right=`<div class="bar"><span class="say">Chapter of ${w.book}</span><button class="btn" data-a="other">Another book</button></div><div class="grid">${B[w.book].map((_,k)=>cell('chapter',k+1,k+1,p.refs.some(r=>covers(r,w.book,k+1))?'sel':'u'+use(w.book,k+1),said(w.book,k+1))).join('')}</div>`;
+ else right=`<div class="bar"><span class="say">Verse of ${nm(w.book)} ${w.ch}</span></div><div class="grid">${Array.from({length:B[w.book][w.ch-1]},(_,k)=>cell('verse',k+1,k+1,p.refs.some(r=>r.startVerse!==null&&covers(r,w.book,w.ch,k+1))?'sel':'u'+use(w.book,w.ch,k+1),said(w.book,w.ch,k+1))).join('')}</div>`;
+ const k=(x,t,s)=>`<button class="btn" data-a="key" data-v="${esc(x)}"><b>${s}</b>${t}</button>`;
+ if(w.done)right+=`<div class="keys">${w.lastOk.startVerse!==null?k('-','through','–')+k(', ','more verses',','):k(':','verses',':')}${k('; ','more chapters',';')}${k(';  ','another book',';')}</div>`;
+ return `<div class="field inner" data-f="${f}"><input aria-label="Type a passage" autocomplete="off" spellcheck="false" placeholder="Type, or press below" value="${esc(text())}"></div><div class="body"><div class="left"><div class="head">Reads as</div><ol>${p.parts.map((x,n)=>`<li class="${x.ref?'':'bad'}"><div><b>${esc(x.ref?R.format([x.ref]):x.text)}</b><small>${x.ref?esc(said(x.ref.book,x.ref.startChapter,x.ref.startVerse).split(': ').pop()):esc(x.why)}</small></div><button data-a="drop" data-v="${n}" aria-label="Remove ${esc(x.text)}">${svg('x')}</button></li>`).join('')}</ol>${p.parts.length?'':'<p class="say">Start typing: “prov 14:29; 15:5”. Or press a book.</p>'}</div><div class="right">${right}</div></div>`+FOOT().replace('</div>','<button class="btn pri" style="height:28px" data-a="done">Done</button></div>')}
+const type=t=>{vals[f]=t;st.other=0;sync();draw();const i=visibleInput();i.focus();i.setSelectionRange(t.length,t.length)};
+const actC={book(b){const w=where();type(w.head.replace(/\s*$/,w.head?' ':'')+nm(b)+' ')},chapter(c){const w=where();type(w.head.replace(/\s*$/,w.head?' ':'')+(w.typed||!w.head?nm(w.book)+' ':'')+c+':')},
+ verse(n){const w=where(),t=text();if(/[-–,]\s*$/.test(t)||/:\s*$/.test(t))return type(t+n);const m=w.nums.match(/^(.*?[:.])?(.*)$/),pre=w.head+(w.typed?nm(w.book)+' ':'');type(pre+(w.comma?n:`${w.ch}:${n}`))},
+ key(k){if(k===';  '){type(text().trim()+'; ');st.other=1;draw();return}type(text().trimEnd()+k)},other(){st.other=1;draw()}};
+
+const ACT={steps:actA,columns:actB,typing:actC};
+function visibleInput(){const i=pop.querySelector('.inner input');return i&&i.offsetParent?i:$(`#in${f}`)}
+function draw(){if(f===null)return;const keep={};pop.querySelectorAll('[data-s],.grid').forEach((e,n)=>keep[e.dataset.s||'g'+n]=[e.scrollTop,e.scrollLeft]);const typing=document.activeElement?.closest?.('#pop .inner'),pos=typing&&document.activeElement.selectionStart;
+ pop.className=V[v][0];pop.innerHTML=(v==='steps'?A:v==='columns'?Bv:C)();
+ pop.querySelectorAll('[data-s],.grid').forEach((e,n)=>{const k=keep[e.dataset.s||'g'+n];if(k){e.scrollTop=k[0];e.scrollLeft=k[1]}});
+ const on=pop.querySelector('.chip.on')||pop.querySelector('.chip:last-child');if(on)on.parentNode.scrollTop=on.offsetTop-on.parentNode.offsetTop-38;
+ const li=pop.querySelector('.left');if(li)li.scrollTop=li.scrollHeight;
+ if(typing){const i=pop.querySelector('.inner input');i.focus();i.setSelectionRange(pos,pos)}}
+function begin(){const p=read(),r=p.refs.at(-1);st=v==='steps'?{i:r?p.refs.length-1:0,step:r?'verse':'book'}:v==='columns'?{b:r?.book,c:r?.startChapter}:{};}
+function place(){if(f===null)return;const r=$(`main [data-f="${f}"]`).getBoundingClientRect(),W=720,H=488,m=8;let y=r.bottom+6;if(y+H>innerHeight-m)y=r.top-6-H>=m?r.top-6-H:Math.max(m,innerHeight-H-m);pop.style.left=Math.max(m,Math.min(r.left,innerWidth-W-m))+'px';pop.style.top=y+'px'}
+function reveal(){['.view','.vs .sel'].forEach(s=>pop.querySelectorAll(s).forEach((e,i)=>{if(s!=='.view'&&i)return;const p=e.closest('[data-s]');if(p){p.scrollTop=e.offsetTop-p.offsetTop-90;p.scrollLeft=e.offsetLeft-p.offsetLeft-110}}))}
+function open(n){if(f===n)return;close();f=n;hover='';begin();pop.hidden=false;$(`main [data-f="${n}"]`).classList.add('on');
+ const r=$(`main [data-f="${n}"]`).getBoundingClientRect();if(innerWidth>760&&r.bottom+500>innerHeight&&r.top<500)scrollBy(0,r.top-90);
+ place();draw();reveal();notes()}
+function close(){if(f===null)return;$(`main [data-f="${f}"]`).classList.remove('on');f=null;pop.hidden=true;notes()}
+function show(n){v=V[n]?n:'columns';$('#why').innerHTML=V[v][2];$('#sw').innerHTML=Object.entries(V).map(([k,x])=>`<button class="${k===v?'on':''}" data-go="${k}">${x[0]}. ${x[1]}</button>`).join('');if(f!==null){begin();draw();reveal()}}
+document.querySelectorAll('main .field').forEach(e=>e.innerHTML=field(e.dataset.f));
+document.addEventListener('focusin',e=>{const x=e.target.closest('main .field input');if(x)open(+x.parentNode.dataset.f)});
+document.addEventListener('click',e=>{const t=e.target,o=t.closest('[data-open]'),g=t.closest('[data-go]');
+ if(g){if(location.hash==='#'+g.dataset.go)return;location.hash=g.dataset.go;return}
+ if(o){const n=+o.dataset.open;f===n?close():open(n);return}
+ const a=t.closest('#pop [data-a]');if(a){const k=a.dataset.a,x=a.dataset.v;if(k==='done')return close();if(k==='drop'){const p=read(),keep=p.parts.filter((_,n)=>n!==+x);vals[f]=keep.every(y=>y.ref)?R.format(keep.map(y=>y.ref)):keep.map(y=>y.ref?R.format([y.ref]):y.text).join('; ');begin();sync();return draw()}if(k==='verse'&&v==='columns'&&e.detail)return;ACT[v][k](x);if(['edit'].includes(k))reveal();return}
+});
+document.addEventListener('pointerdown',e=>{if(f!==null&&!e.target.closest('#pop,#sw')&&!e.target.closest(`[data-f="${f}"]`))close();
+ const c=v==='columns'&&e.pointerType==='mouse'&&e.target.closest('#pop [data-a=verse]');
+ if(c){e.preventDefault();const s=inCh(split(read().refs),st.b,st.c),n=+c.dataset.v;drag={from:n,base:s,on:!s.has(n)};paint(n)}});
+document.addEventListener('click',e=>{const c=v==='columns'&&e.pointerType&&e.pointerType!=='mouse'&&e.target.closest('#pop [data-a=verse]');if(c)actB.verse(c.dataset.v)},true);
+function paint(to){if(drag.to===to)return;drag.to=to;const s=new Set(drag.base);for(let k=Math.min(drag.from,to);k<=Math.max(drag.from,to);k++)drag.on?s.add(k):s.delete(k);setCh(st.b,st.c,s)}
+addEventListener('pointerup',()=>drag=null);
+pop.addEventListener('pointerover',e=>{const c=e.target.closest('[data-tip]');if(c&&hover!==c.dataset.tip){hover=c.dataset.tip;$('#tip').textContent=hover}if(drag&&c?.dataset.a==='verse')paint(+c.dataset.v)});
+document.addEventListener('input',e=>{const x=e.target.closest('.field');if(!x)return;const n=+x.dataset.f;if(f!==n)open(n);vals[f]=e.target.value;st.other=0;begin();sync();draw();reveal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Enter'&&e.target.matches('input')){const i=e.target;close();i.blur?.()}
+ if(e.key==='Tab'&&v==='typing'&&f!==null&&e.target.matches('input')){const w=where();if(w.typed&&!w.nums&&w.like.length&&!/\s$/.test(w.tail)){e.preventDefault();actC.book(w.like[0])}}});
+addEventListener('resize',place);addEventListener('scroll',place,{passive:true});addEventListener('hashchange',()=>show(location.hash.slice(1)));
+const start=d=>{if(d&&d.vals){vals=d.vals;document.querySelectorAll('main .field').forEach(e=>e.innerHTML=field(e.dataset.f))}show(location.hash.slice(1));notes();if(innerWidth>760)open(2)};
+window.claude?.hot?.snapshot?.(()=>({vals}));window.claude?.hot?.ready?window.claude.hot.ready(start):start({});
+}</script>
+</body>
+</html>
