@@ -379,7 +379,8 @@
                 // only trouble is out for cover has already been put in front of
                 // the church and asks nothing of the editor today. Flagging it
                 // teaches them the glyph usually means nothing.
-                needsAttention: events.some(o => Core.needsEditor(o)),
+                // Nor a date already gone: nobody can fill it now.
+                needsAttention: events.some(o => !o.isPast && Core.needsEditor(o)),
                 outForCover: events.some(o => Core.outForCover(o)),
             });
         }
@@ -937,8 +938,11 @@
 
     // ── Needs sorting ────────────────────────────────────────────────────────
     //
-    // One row per open problem, in plain sentences. Both kinds come from the
-    // same place so the rail cannot disagree with the calendar cells.
+    // One row per declined place, in plain sentences.
+    //
+    // ⚠ NOTHING ALREADY PAST. A place nobody filled last Sunday cannot be filled
+    // now, and somebody who never answered is not a job either. "Did they
+    // serve?" is still asked, quietly, on the date itself — it never counts here.
 
     // `roleDefinitions` for the same reason as the card: a Role keeps the slug
     // it was first saved under when it is renamed, so the slug is no name.
@@ -946,31 +950,18 @@
     function needsSorting(occurrences, people, roleDefinitions) {
         const rows = [];
         (occurrences || []).forEach(o => {
-            ((o && o.assignments) || []).forEach(a => {
+            if (!o || o.isPast) return;
+            (o.assignments || []).forEach(a => {
                 if ((a.state || Core.STATES.PENDING) !== Core.STATES.DECLINED) return;
                 rows.push({
                     date: o.date,
                     occurrenceId: o.id,
-                    kind: 'place',
                     icon: 'error',
                     sentence: nameOf(people, a.personId) + ' declined ' +
                         (a.label || roleNameOf(a.roleSlug, roleDefinitions)) +
                         '. The place still needs someone.',
                 });
             });
-
-            const unconfirmed = Core.unconfirmedCount(o);
-            // Only once the date has passed is silence a question. Before then
-            // it is simply nobody having answered yet, which is normal.
-            if (unconfirmed && o.isPast) {
-                rows.push({
-                    date: o.date,
-                    occurrenceId: o.id,
-                    kind: 'served',
-                    icon: 'help',
-                    sentence: unconfirmedPrompt(o),
-                });
-            }
         });
         return rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     }
