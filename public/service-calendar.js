@@ -2292,150 +2292,36 @@ function setupInlineEdit(el, dateKey, field) {
 
         if (element && element.primitive === 'scripture') {
             const currentVal = el.textContent === '—' ? '' : el.textContent;
-
-            // Fix flicker by checking if already editing this cell
-            if (el.querySelector('.verse-picker-inline')) return;
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = currentVal;
+            input.className = 'm-input passage-field--cell';
+            input.placeholder = 'e.g. Romans 8:28-39';
+            input.setAttribute('aria-label', element.label || 'Passage');
 
             const originalDisplay = el.style.display;
-            const pickerHtml = `
-                <div x-data="versePicker('${currentVal}')" x-init="toggle()"
-                     class="verse-picker-inline relative w-full">
-                    <button type="button" @click="toggle()"
-                        class="w-full flex items-center justify-between gap-2 bg-surface-container-low rounded border border-primary px-2 py-1 text-left cursor-pointer">
-                        <span class="text-sm truncate" :class="value ? '' : 'text-secondary/60'" x-text="value || 'e.g. Romans 8:28-39'"></span>
-                        <span class="material-symbols-outlined text-[18px] text-secondary shrink-0">menu_book</span>
-                    </button>
-                    <div x-show="open" x-transition :style="panelStyle" class="verse-picker-dropdown">
-                        <div class="verse-picker-header">
-                            <div class="verse-picker-breadcrumbs">
-                                <button @click="step = 'book'; if(selectingRangeEnd){rangeBook=''}else{selectedBook=''}" class="verse-picker-btn verse-picker-btn-book" style="padding: 2px 4px; font-size: 10px;" x-text="breadcrumbBook"></button>
-                                <template x-if="activeBook">
-                                    <div class="flex items-center gap-1">
-                                        <span class="material-symbols-outlined text-[12px]">chevron_right</span>
-                                        <button @click="step = 'chapter'; if(selectingRangeEnd){rangeChapter=null}else{selectedChapter=null}" class="verse-picker-btn verse-picker-btn-chapter" style="padding: 2px 4px; font-size: 10px;" x-text="breadcrumbChapter"></button>
-                                    </div>
-                                </template>
-                                <template x-if="activeChapter">
-                                    <div class="flex items-center gap-1">
-                                        <span class="material-symbols-outlined text-[12px]">chevron_right</span>
-                                        <span class="text-secondary" x-text="breadcrumbVerse"></span>
-                                    </div>
-                                </template>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <button x-show="value" @click="clear()" class="text-[10px] font-label-md uppercase tracking-wider text-secondary hover:text-red-600 transition-colors cursor-pointer flex items-center gap-0.5">
-                                    <span class="material-symbols-outlined text-[14px]">backspace</span>
-                                    Clear
-                                </button>
-                                <button @click="open = false" class="text-secondary hover:text-primary cursor-pointer flex items-center">
-                                    <span class="material-symbols-outlined text-sm">close</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="flex items-center justify-end gap-1.5 px-3 py-1.5 border-b border-outline-variant">
-                            <span class="text-[9px] font-label-md uppercase tracking-wider text-secondary/70 mr-1">Usage:</span>
-                            <span class="w-2.5 h-2.5 rounded-[2px] bg-surface-container"></span>
-                            <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-100"></span>
-                            <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-300"></span>
-                            <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-500"></span>
-                            <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-700"></span>
-                            <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-900"></span>
-                        </div>
-
-                        <div class="verse-picker-grid flex-1 min-h-0 overflow-x-hidden" style="grid-template-columns: repeat(4, minmax(0, 1fr))" x-show="step === 'book'">
-                            <template x-for="book in filteredBooks" :key="book">
-                                <button @click="selectBook(book)" @mouseenter="hoverBook(book)" @mouseleave="clearHover()"
-                                    class="verse-picker-btn verse-picker-btn-book leading-tight"
-                                    :class="bookClasses(book)"
-                                    x-text="book"></button>
-                            </template>
-                        </div>
-
-                        <div class="verse-picker-grid flex-1 min-h-0 overflow-x-hidden" style="grid-template-columns: repeat(6, minmax(0, 1fr))" x-show="step === 'chapter'">
-                            <template x-for="chapter in chapters" :key="chapter">
-                                <button @click="selectChapter(chapter)" @mouseenter="hoverChapter(chapter)" @mouseleave="clearHover()"
-                                    class="verse-picker-btn verse-picker-btn-chapter"
-                                    :class="chapterClasses(chapter)"
-                                    x-text="chapter"></button>
-                            </template>
-                        </div>
-
-                        <div class="p-2 flex flex-col flex-1 min-h-0" x-show="step === 'verse'">
-                            <template x-if="!selectingRangeEnd">
-                                <button @click="selectWholeChapter()" class="verse-picker-range-btn mb-2">
-                                    <span class="material-symbols-outlined text-[14px] align-middle mr-1">menu_book</span>
-                                    Use the whole chapter
-                                </button>
-                            </template>
-                            <div class="verse-picker-grid flex-1 min-h-0 overflow-x-hidden" style="grid-template-columns: repeat(6, minmax(0, 1fr))">
-                                <template x-for="verse in verses" :key="verse">
-                                    <button @click="selectVerse(verse)" @mouseenter="hoverVerse(verse)" @mouseleave="clearHover()"
-                                        class="verse-picker-btn verse-picker-btn-verse"
-                                        :class="verseClasses(verse)"
-                                        x-text="verse"></button>
-                                </template>
-                            </div>
-                            <template x-if="selectedVerse !== null && !selectingRangeEnd">
-                                <button @click="startRangeSelection()" class="verse-picker-range-btn">
-                                    <span class="material-symbols-outlined text-[14px] align-middle mr-1">arrow_right_alt</span>
-                                    Range
-                                </button>
-                            </template>
-                        </div>
-
-                        <div class="shrink-0 px-3 py-1.5 border-t border-outline-variant bg-surface-container-low text-[10px] text-secondary min-h-[26px] flex items-center" x-text="footerText"></div>
-                    </div>
-                </div>
-            `;
-            
             el.style.display = 'none';
+            el.parentElement.appendChild(input);
 
-            const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = pickerHtml.trim();
-            const pickerEl = tempDiv.firstChild;
-            
-            el.parentElement.appendChild(pickerEl);
-            
-            const closePicker = async () => {
-                if (!pickerEl.isConnected) return;
-
-                // Read the current value from Alpine before removing the element
-                const alpineData = window.Alpine ? Alpine.$data(pickerEl) : null;
-                const finalVal = (alpineData ? alpineData.value : '').trim();
-
-                pickerEl.remove();
+            // A cell is written once, when the picker closes, however many
+            // passages were pressed on the way.
+            const save = async () => {
+                const finalVal = input.value;
+                input.remove();
                 el.style.display = originalDisplay;
                 PresenceStore.release();
-
-                if (finalVal !== currentVal) {
-                    try {
-                        await writeLiturgyField(dateKey, field, finalVal);
-                        injectServiceData(serviceDataMap);
-                    } catch (err) {
-                        console.error('Error saving scripture reference:', err);
-                        alert('Failed to save.');
-                    }
+                if (finalVal === currentVal) return;
+                try {
+                    await writeLiturgyField(dateKey, field, finalVal);
+                    injectServiceData(serviceDataMap);
+                } catch (err) {
+                    console.error('Error saving scripture reference:', err);
+                    alert('Failed to save.');
                 }
             };
-
-            // Initialize Alpine on the new element. x-init="open = true" on the
-            // component itself opens the dropdown immediately — there's no more
-            // input to focus into (the picker is button-triggered, not typed
-            // into), so nothing else needs doing here.
-            if (window.Alpine) {
-                Alpine.initTree(pickerEl);
-            }
-
-            // Dismiss picker when clicking outside — use capture so it runs before Alpine
-            const outsideClickHandler = (e) => {
-                if (!pickerEl.contains(e.target)) {
-                    closePicker();
-                    document.removeEventListener('click', outsideClickHandler, true);
-                }
-            };
-            // Defer attachment so the opening click doesn't immediately close it
-            setTimeout(() => document.addEventListener('click', outsideClickHandler, true), 50);
+            PassagePicker.attach(input, () => {}, { onClose: save });
+            input.focus();
+            PassagePicker.open(input);
 
             return;
         }
@@ -2554,14 +2440,6 @@ function setupInlineEdit(el, dateKey, field) {
         };
     };
 }
-
-window.openVersePicker = (dateKey, field, current) => {
-    const body = document.querySelector('body');
-    const alpineData = Alpine.$data(body);
-    if (alpineData && alpineData.openVersePicker) {
-        alpineData.openVersePicker(dateKey, field, current);
-    }
-};
 
 /**
  * Shared Person Picker component logic (Alpine.js)

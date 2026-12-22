@@ -56,9 +56,9 @@ function fakeDb(reads) {
 
 // Open the page as somebody, and run the auth callback its init() registers.
 async function open(permissionLevel) {
-    // Read at module-evaluation time (top-level `const { parseBibleReference }
-    // = AnalyticsUtils`), so this has to be set before the import, not after.
-    global.AnalyticsUtils = require('../public/analytics-utils.js');
+    // Read at module-evaluation time (top-level `const { chaptersNamed }
+    // = ScriptureReference`), so this has to be set before the import, not after.
+    global.ScriptureReference = require('../public/scripture-reference-core.js');
     global.AccessCore = require('../public/access-core.js');
     const { analyticsPage } = await import('../public/analytics.js');
 
@@ -153,7 +153,7 @@ test('the page draws nothing but the refusal when it refuses', () => {
 // ── Involvements not yet happened are excluded ─────────────────────────────────
 
 test('involvements for future dates and today are not counted in analytics', async () => {
-    global.AnalyticsUtils = require('../public/analytics-utils.js');
+    global.ScriptureReference = require('../public/scripture-reference-core.js');
     global.AccessCore = require('../public/access-core.js');
     global.ServiceInvolvementCore = require('../public/service-involvement-core.js');
     global.PastoralPrayerCore = { HISTORY_COLLECTION: 'pastoral_prayer_history', normalizeDate: d => d };

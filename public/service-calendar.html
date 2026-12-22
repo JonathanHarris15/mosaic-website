@@ -331,7 +331,7 @@
     <script src="service-dates-core.js"></script>
     <script src="docx-importer.js"></script>
     <script src="bible-data.js"></script>
-    <script src="verse-picker.js"></script>
+    <script src="scripture-reference-core.js"></script>
     <script src="hymn-registry.js"></script>
     <script src="mosaic-identity.js"></script>
     <script src="service-authorship.js"></script>
@@ -339,7 +339,7 @@
     <script src="presence-core.js"></script>
     <script src="service-presence.js"></script>
     <script src="person-photo-core.js"></script>
-    <link href="verse-picker.css" rel="stylesheet" />
+    <link href="passage-picker.css" rel="stylesheet" />
 </head>
 
 <body
@@ -882,11 +882,11 @@
 
     <!-- "Last used / times used" on the hymn, scripture, and person pickers. -->
     <script src="usage-stats-core.js"></script>
-    <!-- Bible-reference parsing for the scripture heat map — shared with
-         analytics.js's own Bible heat map (CLAUDE.md's one ES-module
-         exception), which reads this same global instead of importing it. -->
-    <script src="analytics-utils.js"></script>
     <script src="usage-stats-store.js"></script>
+    <!-- The popup under every scripture field. -->
+    <script src="passage-picker-core.js"></script>
+    <script src="passage-picker-motion.js"></script>
+    <script src="passage-picker.js"></script>
     <!-- Service Theme similarity readout in the table view's Theme cell
          (docs/plans/theme-similarity.md). Scoring itself runs server-side —
          see theme-similarity-store.js's header for why. -->

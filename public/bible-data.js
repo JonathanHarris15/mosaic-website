@@ -72,3 +72,8 @@ const BIBLE_DATA = {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = BIBLE_DATA;
 }
+// A top-level const is not a property of window, and the modules that read
+// this table ask for `global.BIBLE_DATA`.
+if (typeof window !== 'undefined') {
+    /** @type {any} */ (window).BIBLE_DATA = BIBLE_DATA;
+}

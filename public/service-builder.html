@@ -171,14 +171,14 @@
     <script src="access-core.js"></script>
     <script src="mobile/destinations.js"></script>
     <script src="bible-data.js"></script>
-    <script src="verse-picker.js"></script>
+    <script src="scripture-reference-core.js"></script>
     <script src="hymn-registry.js"></script>
     <script src="mosaic-identity.js"></script>
     <script src="service-authorship.js"></script>
     <script src="live-read.js"></script>
     <script src="presence-core.js"></script>
     <script src="service-presence.js"></script>
-    <link href="verse-picker.css" rel="stylesheet" />
+    <link href="passage-picker.css" rel="stylesheet" />
     <!-- Quill Rich Text Editor -->
     <link href="vendor/quill-1.3.7.snow.css" rel="stylesheet">
     <script src="vendor/quill-1.3.7.min.js"></script>
@@ -418,99 +418,13 @@
                             </div>
                         </template>
                     </div>
-                    <!-- Key Verse chip with verse picker -->
+                    <!-- Key Verse chip with the passage picker -->
                     <div class="mt-3 inline-flex items-center gap-2 bg-surface-container-low border border-outline-variant rounded-full pl-3 pr-2 py-1" data-field-key="keyVerse">
                         <span class="material-symbols-outlined text-[15px] text-secondary/70">menu_book</span>
                         <span class="font-label-md text-[11px] text-secondary">Key Verse ·</span>
-                        <div x-data="versePicker(service.keyVerse)" x-modelable="value" x-model="service.keyVerse" class="relative">
-                            <button type="button" id="key-verse-search" @click="toggle()" :disabled="!canEdit"
-                                class="flex items-center gap-1 text-[12px] font-semibold text-graph-ink cursor-pointer disabled:cursor-not-allowed disabled:opacity-60">
-                                <span :class="value ? '' : 'font-normal text-secondary/60'" x-text="value || 'e.g. John 3:16'"></span>
-                                <span class="material-symbols-outlined text-[16px] text-secondary">expand_more</span>
-                            </button>
-                            <div x-show="open" @click.away="open = false" x-transition :style="panelStyle" class="max-w-[calc(100vw-1.5rem)] bg-white border border-outline-variant rounded-xl shadow-2xl overflow-hidden overflow-x-hidden max-h-[min(75vh,400px)] flex flex-col">
-                                <div class="bg-surface-container-low px-4 py-2 border-b border-outline-variant flex items-center justify-between sticky top-0">
-                                    <div class="flex flex-row items-center gap-2 text-[10px] font-label-md uppercase tracking-wider text-secondary">
-                                        <button @click="step = 'book'; if(selectingRangeEnd){rangeBook=''}else{selectedBook=''}" class="hover:text-primary transition-colors cursor-pointer" x-text="breadcrumbBook"></button>
-                                        <template x-if="activeBook">
-                                            <div class="flex items-center gap-1">
-                                                <span class="material-symbols-outlined text-[12px]">chevron_right</span>
-                                                <button @click="step = 'chapter'; if(selectingRangeEnd){rangeChapter=null}else{selectedChapter=null}" class="hover:text-primary transition-colors cursor-pointer" x-text="breadcrumbChapter"></button>
-                                            </div>
-                                        </template>
-                                        <template x-if="activeChapter">
-                                            <div class="flex items-center gap-1">
-                                                <span class="material-symbols-outlined text-[12px]">chevron_right</span>
-                                                <span class="text-secondary" x-text="breadcrumbVerse"></span>
-                                            </div>
-                                        </template>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <button x-show="value" @click="clear()" class="text-[10px] font-label-md uppercase tracking-wider text-secondary hover:text-red-600 transition-colors cursor-pointer flex items-center gap-0.5">
-                                            <span class="material-symbols-outlined text-[14px]">backspace</span>
-                                            Clear
-                                        </button>
-                                        <button @click="open = false" class="text-secondary hover:text-primary cursor-pointer flex items-center">
-                                            <span class="material-symbols-outlined text-sm">close</span>
-                                        </button>
-                                    </div>
-                                </div>
-                                <div class="flex items-center justify-end gap-1.5 px-3 py-1.5 border-b border-outline-variant">
-                                    <span class="text-[9px] font-label-md uppercase tracking-wider text-secondary/70 mr-1">Usage:</span>
-                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-surface-container"></span>
-                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-100"></span>
-                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-300"></span>
-                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-500"></span>
-                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-700"></span>
-                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-900"></span>
-                                </div>
-                                <div class="p-2 grid grid-cols-4 gap-1 overflow-y-auto overflow-x-hidden flex-1 min-h-0" x-show="step === 'book'">
-                                    <template x-for="book in filteredBooks" :key="book">
-                                        <button @click="selectBook(book)" @mouseenter="hoverBook(book)" @mouseleave="clearHover()"
-                                            class="px-1.5 py-2.5 rounded-lg text-xs font-label-md transition-all text-center leading-tight cursor-pointer hover:ring-2 hover:ring-primary/50"
-                                            :class="bookClasses(book)"
-                                            x-text="book"></button>
-                                    </template>
-                                </div>
-                                <div class="p-2 grid grid-cols-6 gap-1 overflow-y-auto overflow-x-hidden flex-1 min-h-0" x-show="step === 'chapter'">
-                                    <template x-for="chapter in chapters" :key="chapter">
-                                        <button @click="selectChapter(chapter)" @mouseenter="hoverChapter(chapter)" @mouseleave="clearHover()"
-                                            class="px-1.5 py-2.5 rounded-lg text-sm font-label-md transition-all text-center cursor-pointer hover:ring-2 hover:ring-primary/50"
-                                            :class="chapterClasses(chapter)"
-                                            x-text="chapter"></button>
-                                    </template>
-                                </div>
-                                <div class="p-2 flex flex-col flex-1 min-h-0" x-show="step === 'verse'">
-                                    <template x-if="!selectingRangeEnd">
-                                        <button @click="selectWholeChapter()" class="mb-2 w-full text-center text-[10px] font-label-md uppercase tracking-wider text-secondary hover:text-primary border border-outline-variant rounded-lg py-1.5 transition-colors cursor-pointer hover:border-primary hover:bg-primary-fixed/20">
-                                            <span class="material-symbols-outlined text-[14px] align-middle mr-1">menu_book</span>
-                                            Use the whole chapter
-                                        </button>
-                                    </template>
-                                    <div class="grid grid-cols-6 gap-1 overflow-y-auto overflow-x-hidden flex-1 min-h-0">
-                                        <template x-for="verse in verses" :key="verse">
-                                            <button @click="selectVerse(verse)" @mouseenter="hoverVerse(verse)" @mouseleave="clearHover()"
-                                                class="px-1.5 py-2.5 rounded-lg text-sm font-label-md transition-all text-center cursor-pointer hover:ring-2 hover:ring-primary/50"
-                                                :class="verseClasses(verse)"
-                                                x-text="verse"></button>
-                                        </template>
-                                    </div>
-                                    <template x-if="selectedVerse !== null && !selectingRangeEnd">
-                                        <button @click="startRangeSelection()" class="mt-2 w-full text-center text-[10px] font-label-md uppercase tracking-wider text-secondary hover:text-primary border border-outline-variant rounded-lg py-1.5 transition-colors cursor-pointer hover:border-primary hover:bg-primary-fixed/20">
-                                            <span class="material-symbols-outlined text-[14px] align-middle mr-1">arrow_right_alt</span>
-                                            Select range end point
-                                        </button>
-                                    </template>
-                                    <div x-show="selectingRangeEnd" class="mt-2 w-full flex items-center justify-center gap-2 text-[10px] font-label-md uppercase tracking-wider text-primary bg-primary-fixed/30 border border-primary-fixed/50 rounded-lg py-1.5">
-                                        <span class="material-symbols-outlined text-[14px]">start</span>
-                                        <span x-text="startLabel"></span>
-                                        <span class="material-symbols-outlined text-[14px]">arrow_right_alt</span>
-                                        <span x-text="rangeVerse ? (rangeBook === selectedBook && rangeChapter === selectedChapter ? rangeChapter + ':' + rangeVerse : (rangeBook === selectedBook ? rangeBook + ' ' + rangeChapter + ':' + rangeVerse : rangeBook + ' ' + rangeChapter + ':' + rangeVerse)) : '...'" class="opacity-60"></span>
-                                    </div>
-                                </div>
-                                <div class="shrink-0 px-3 py-1.5 border-t border-outline-variant bg-surface-container-low text-[10px] text-secondary min-h-[26px] flex items-center" x-text="footerText"></div>
-                            </div>
-                        </div>
+                        <input type="text" id="key-verse-search" name="keyVerse" aria-label="Key Verse" placeholder="e.g. John 3:16" :disabled="!canEdit"
+                            x-init="PassagePicker.attach($el, value => service.keyVerse = value)" x-effect="PassagePicker.show($el, service.keyVerse)"
+                            class="passage-field--quiet">
                     </div>
                 </div>
 
@@ -921,95 +835,8 @@
                                                 <template x-if="item.type === 'verse'">
                                                     <div>
                                                         <div class="font-label-md text-[10px] font-semibold tracking-[.1em] uppercase text-outline mb-2">Scripture Reference</div>
-                                                        <div x-data="versePicker(service.liturgy[item.key])" x-modelable="value" x-model="service.liturgy[item.key]" class="relative">
-                                                            <button type="button" :aria-label="item.label" @click="toggle()" :disabled="!canEdit"
-                                                                class="w-full flex items-center justify-between gap-2 bg-white rounded-lg border border-outline-variant px-3 py-2 text-left cursor-pointer hover:border-primary transition-colors disabled:cursor-not-allowed disabled:opacity-60">
-                                                                <span class="text-sm truncate" :class="value ? 'text-graph-ink' : 'text-secondary/60'" x-text="value || 'e.g. Psalm 100'"></span>
-                                                                <span class="material-symbols-outlined text-[20px] text-secondary shrink-0">menu_book</span>
-                                                            </button>
-                                                            <div x-show="open" @click.away="open = false" x-transition :style="panelStyle" class="min-w-[320px] max-w-[calc(100vw-1.5rem)] bg-white border border-outline-variant rounded-xl shadow-2xl overflow-hidden overflow-x-hidden max-h-[min(75vh,400px)] flex flex-col">
-                                                                <div class="bg-surface-container-low px-4 py-2 border-b border-outline-variant flex items-center justify-between sticky top-0">
-                                                                    <div class="flex flex-row items-center gap-2 text-[10px] font-label-md uppercase tracking-wider text-secondary">
-                                                                        <button @click="step = 'book'; if(selectingRangeEnd){rangeBook=''}else{selectedBook=''}" class="hover:text-primary transition-colors cursor-pointer" x-text="breadcrumbBook"></button>
-                                                                        <template x-if="activeBook">
-                                                                            <div class="flex items-center gap-1">
-                                                                                <span class="material-symbols-outlined text-[12px]">chevron_right</span>
-                                                                                <button @click="step = 'chapter'; if(selectingRangeEnd){rangeChapter=null}else{selectedChapter=null}" class="hover:text-primary transition-colors cursor-pointer" x-text="breadcrumbChapter"></button>
-                                                                            </div>
-                                                                        </template>
-                                                                        <template x-if="activeChapter">
-                                                                            <div class="flex items-center gap-1">
-                                                                                <span class="material-symbols-outlined text-[12px]">chevron_right</span>
-                                                                                <span class="text-secondary" x-text="breadcrumbVerse"></span>
-                                                                            </div>
-                                                                        </template>
-                                                                    </div>
-                                                                    <div class="flex items-center gap-2">
-                                                                        <button x-show="value" @click="clear()" class="text-[10px] font-label-md uppercase tracking-wider text-secondary hover:text-red-600 transition-colors cursor-pointer flex items-center gap-0.5">
-                                                                            <span class="material-symbols-outlined text-[14px]">backspace</span>
-                                                                            Clear
-                                                                        </button>
-                                                                        <button @click="open = false" class="text-secondary hover:text-primary cursor-pointer flex items-center">
-                                                                            <span class="material-symbols-outlined text-sm">close</span>
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                                <div class="flex items-center justify-end gap-1.5 px-3 py-1.5 border-b border-outline-variant">
-                                                                    <span class="text-[9px] font-label-md uppercase tracking-wider text-secondary/70 mr-1">Usage:</span>
-                                                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-surface-container"></span>
-                                                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-100"></span>
-                                                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-300"></span>
-                                                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-500"></span>
-                                                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-700"></span>
-                                                                    <span class="w-2.5 h-2.5 rounded-[2px] bg-blue-900"></span>
-                                                                </div>
-                                                                <div class="p-2 grid grid-cols-4 gap-1 overflow-y-auto overflow-x-hidden flex-1 min-h-0" x-show="step === 'book'">
-                                                                    <template x-for="book in filteredBooks" :key="book">
-                                                                        <button @click="selectBook(book)" @mouseenter="hoverBook(book)" @mouseleave="clearHover()"
-                                                                            class="px-1.5 py-2.5 rounded-lg text-xs font-label-md transition-all text-center leading-tight cursor-pointer hover:ring-2 hover:ring-primary/50"
-                                                                            :class="bookClasses(book)"
-                                                                            x-text="book"></button>
-                                                                    </template>
-                                                                </div>
-                                                                <div class="p-2 grid grid-cols-6 gap-1 overflow-y-auto overflow-x-hidden flex-1 min-h-0" x-show="step === 'chapter'">
-                                                                    <template x-for="chapter in chapters" :key="chapter">
-                                                                        <button @click="selectChapter(chapter)" @mouseenter="hoverChapter(chapter)" @mouseleave="clearHover()"
-                                                                            class="px-1.5 py-2.5 rounded-lg text-sm font-label-md transition-all text-center cursor-pointer hover:ring-2 hover:ring-primary/50"
-                                                                            :class="chapterClasses(chapter)"
-                                                                            x-text="chapter"></button>
-                                                                    </template>
-                                                                </div>
-                                                                <div class="p-2 flex flex-col flex-1 min-h-0" x-show="step === 'verse'">
-                                                                    <template x-if="!selectingRangeEnd">
-                                                                        <button @click="selectWholeChapter()" class="mb-2 w-full text-center text-[10px] font-label-md uppercase tracking-wider text-secondary hover:text-primary border border-outline-variant rounded-lg py-1.5 transition-colors cursor-pointer hover:border-primary hover:bg-primary-fixed/20">
-                                                                            <span class="material-symbols-outlined text-[14px] align-middle mr-1">menu_book</span>
-                                                                            Use the whole chapter
-                                                                        </button>
-                                                                    </template>
-                                                                    <div class="grid grid-cols-6 gap-1 overflow-y-auto overflow-x-hidden flex-1 min-h-0">
-                                                                        <template x-for="verse in verses" :key="verse">
-                                                                            <button @click="selectVerse(verse)" @mouseenter="hoverVerse(verse)" @mouseleave="clearHover()"
-                                                                                class="px-1.5 py-2.5 rounded-lg text-sm font-label-md transition-all text-center cursor-pointer hover:ring-2 hover:ring-primary/50"
-                                                                                :class="verseClasses(verse)"
-                                                                                x-text="verse"></button>
-                                                                        </template>
-                                                                    </div>
-                                                                    <template x-if="selectedVerse !== null && !selectingRangeEnd">
-                                                                        <button @click="startRangeSelection()" class="mt-2 w-full text-center text-[10px] font-label-md uppercase tracking-wider text-secondary hover:text-primary border border-outline-variant rounded-lg py-1.5 transition-colors cursor-pointer hover:border-primary hover:bg-primary-fixed/20">
-                                                                            <span class="material-symbols-outlined text-[14px] align-middle mr-1">arrow_right_alt</span>
-                                                                            Select range end point
-                                                                        </button>
-                                                                    </template>
-                                                                    <div x-show="selectingRangeEnd" class="mt-2 w-full flex items-center justify-center gap-2 text-[10px] font-label-md uppercase tracking-wider text-primary bg-primary-fixed/30 border border-primary-fixed/50 rounded-lg py-1.5">
-                                                                        <span class="material-symbols-outlined text-[14px]">start</span>
-                                                                        <span x-text="startLabel"></span>
-                                                                        <span class="material-symbols-outlined text-[14px]">arrow_right_alt</span>
-                                                                        <span x-text="rangeVerse ? (rangeBook === selectedBook && rangeChapter === selectedChapter ? rangeChapter + ':' + rangeVerse : (rangeBook === selectedBook ? rangeBook + ' ' + rangeChapter + ':' + rangeVerse : rangeBook + ' ' + rangeChapter + ':' + rangeVerse)) : '...'" class="opacity-60"></span>
-                                                                    </div>
-                                                                </div>
-                                                                <div class="shrink-0 px-3 py-1.5 border-t border-outline-variant bg-surface-container-low text-[10px] text-secondary min-h-[26px] flex items-center" x-text="footerText"></div>
-                                                            </div>
-                                                        </div>
+                                                        <input type="text" class="m-input" :aria-label="item.label" placeholder="e.g. Psalm 100" :disabled="!canEdit"
+                                                            x-init="PassagePicker.attach($el, value => service.liturgy[item.key] = value)" x-effect="PassagePicker.show($el, service.liturgy[item.key])">
 
                                                     </div>
                                                 </template>
@@ -1791,11 +1618,11 @@
     <script src="service-dates-core.js"></script>
     <!-- "Last used / times used" on the hymn, scripture, and person pickers. -->
     <script src="usage-stats-core.js"></script>
-    <!-- Bible-reference parsing for the scripture heat map — shared with
-         analytics.js's own Bible heat map (CLAUDE.md's one ES-module
-         exception), which reads this same global instead of importing it. -->
-    <script src="analytics-utils.js"></script>
     <script src="usage-stats-store.js"></script>
+    <!-- The popup under every scripture field. -->
+    <script src="passage-picker-core.js"></script>
+    <script src="passage-picker-motion.js"></script>
+    <script src="passage-picker.js"></script>
     <!-- Service Theme similarity readout (docs/plans/theme-similarity.md).
          theme-similarity-core.js is NOT loaded here — scoring runs
          server-side precisely so the browser never downloads every theme's

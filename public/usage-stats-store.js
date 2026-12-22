@@ -9,7 +9,8 @@
 // people/{id}/pastoral_prayer_history/{date} writes (functions/index.js) —
 // nothing here writes usage stats, it only reads and formats them.
 //
-// Loaded as a classic <script> after usage-stats-core.js and date-utils.js.
+// Loaded as a classic <script> after usage-stats-core.js, date-utils.js and
+// scripture-reference-core.js.
 // Also module.exports for Node tests.
 (function (global) {
     'use strict';
@@ -20,12 +21,9 @@
     const Dates = (typeof module !== 'undefined' && module.exports)
         ? require('./date-utils.js')
         : global.DateUtils;
-    const AnalyticsUtils = (typeof module !== 'undefined' && module.exports)
-        ? require('./analytics-utils.js')
-        : global.AnalyticsUtils;
-    const BibleData = (typeof module !== 'undefined' && module.exports)
-        ? require('./bible-data.js')
-        : global.BIBLE_DATA;
+    const Reference = (typeof module !== 'undefined' && module.exports)
+        ? require('./scripture-reference-core.js')
+        : global.ScriptureReference;
 
     // A cached {count, lastUsed} → what a picker row shows beside a
     // candidate. One formatter, so the wording can't drift between the hymn
@@ -92,7 +90,7 @@
 
     // Every scripture_usage doc, folded into how often each BOOK, CHAPTER,
     // and VERSE has actually been touched — what the verse picker colors
-    // its book/chapter/verse buttons with (public/verse-picker.js), mirrors
+    // its book/chapter/verse buttons with (public/passage-picker.js), mirrors
     // the Analytics page's own Bible heat map (bibleStats.chapters, built by
     // processBibleReferences in analytics.js) so the two read the same way
     // — but built from this collection's pre-aggregated counts rather than
@@ -101,7 +99,7 @@
     // opened on every keystroke of planning a Sunday.
     //
     // A reference spanning a range (`"John 3:16 - 4:5"`) is parsed into one
-    // entry per chapter it touches (AnalyticsUtils.parseBibleReference), and
+    // entry per chapter it touches (ScriptureReference.chaptersNamed), and
     // that reference's count is added to EVERY chapter/verse the range
     // covers — the same "a range lights up its whole span" semantics
     // analytics.js already uses for its own heat map.
@@ -111,7 +109,7 @@
         const verseStats = {};
 
         (references || []).forEach(doc => {
-            const refs = AnalyticsUtils.parseBibleReference(doc.reference, BibleData);
+            const refs = Reference.chaptersNamed(doc.reference);
             const count = doc.count || 0;
             const touchedChapters = new Set();
 
@@ -150,38 +148,11 @@
         };
     }
 
-    // The same 10-step palette analytics.js's getHeatColor/getVerseHeatColor
-    // use, generalized to one function both levels (and the verse picker's
-    // book level, which analytics.js doesn't have) share — a discrete
-    // bucket scale reads more clearly than continuous opacity at this cell
-    // size, and matching it exactly is what makes the two features look
-    // like one system rather than two similar-but-different ones.
-    const HEAT_COLORS = Object.freeze([
-        'bg-blue-50', 'bg-blue-100', 'bg-blue-200', 'bg-blue-300',
-        'bg-blue-400', 'bg-blue-500', 'bg-blue-600', 'bg-blue-700',
-        'bg-blue-800', 'bg-blue-900',
-    ]);
-
-    // 0–9, how far into the palette `count` falls relative to `max`. Shared
-    // by heatColorFor and heatTextColorFor so a cell's background and its
-    // text-contrast decision can never read a different bucket for the same
-    // count — they call this once each, not re-derive a threshold apart.
-    function heatIntensity(count, max) {
-        if (!count) return 0;
-        return Math.min(Math.ceil((count / (max || 1)) * 9), 9);
-    }
-
-    function heatColorFor(count, max) {
-        if (!count) return 'bg-surface-container';
-        return HEAT_COLORS[heatIntensity(count, max)];
-    }
-
-    // Buckets 0–4 (bg-blue-50 through bg-blue-400) are light enough that
-    // white text is hard to read; 5–9 (bg-blue-500 and up) need it. An
-    // unused cell (bg-surface-container) reads with the ordinary body text
-    // color, not this scale at all.
-    function heatTextColorFor(count, max) {
-        return heatIntensity(count, max) >= 5 ? 'text-white' : 'text-on-surface';
+    // How deep a tint a count gets beside the most-used of its kind: 0 for
+    // never, then 1 to 3. Few steps and pale ones, so usage stays a hint
+    // behind the number and what is chosen stays the loudest thing on screen.
+    function heatLevel(count, max) {
+        return count ? Math.min(3, Math.ceil((count / (max || 1)) * 3)) : 0;
     }
 
     const UsageStats = {
@@ -190,8 +161,7 @@
         personStatFor,
         loadScriptureIndex,
         buildScriptureHeatMap,
-        heatColorFor,
-        heatTextColorFor,
+        heatLevel,
     };
 
     if (typeof module !== 'undefined' && module.exports) {

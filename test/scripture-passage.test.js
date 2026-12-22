@@ -65,3 +65,38 @@ test('two presentations of one reference do not share a cache key', () => {
     const b = Passage.cacheKey('John 3:16', { style: 'plain', numbers: true });
     assert.notEqual(a, b);
 });
+
+test('a reference with two passages is asked for in full, so no number is guessed', () => {
+    const q = (/** @type {string} */ text) => new URLSearchParams(Passage.query(text, {})).get('q');
+    assert.equal(q('Proverbs 14:29; 15:5'), 'Proverbs 14:29; Proverbs 15:5');
+    // Left as typed, the service answers with all of Matthew 21 to 23.
+    assert.equal(q('Matthew 16:13-17; 21-23'), 'Matthew 16:13-17; Matthew 16:21-23');
+    assert.equal(q('Our own words'), 'Our own words');
+});
+
+const TWO = [
+    'Proverbs 14:29\n\n    [29] Whoever is slow to anger has great understanding. (ESV)',
+    'Proverbs 15:5\n\n    [5] A fool despises his father’s instruction. (ESV)',
+];
+
+test('every passage of a reference is kept, in order, under one copyright line', () => {
+    const raw = Passage.join(TWO, 'Proverbs 14:29; 15:5');
+    assert.equal(raw.split('(ESV)').length, 2);
+    assert.match(raw, /\(ESV\)$/);
+
+    const styled = Passage.format(raw, { style: 'styled', numbers: true });
+    assert.match(styled.html, /Proverbs 14:29.*slow to anger.*m-scripture__gap.*Proverbs 15:5.*A fool/);
+
+    const plain = Passage.format(raw, { style: 'plain' });
+    assert.match(plain.text, /great understanding\. Proverbs 15:5 A fool/);
+});
+
+test('one passage is what the service sent', () => {
+    assert.equal(Passage.join([RAW], 'John 3:16-17'), RAW);
+    assert.equal(Passage.join([], 'John 3:16'), '');
+});
+
+test('a reference that could not be read keeps only its first passage', () => {
+    // Genesis 19 stops at 38, so the service hears chapters 30 to 39.
+    assert.equal(Passage.join(['Genesis 19:1–22 text', 'Genesis 30–39 text'], 'Genesis 19:1-22; 30-39'), 'Genesis 19:1–22 text');
+});

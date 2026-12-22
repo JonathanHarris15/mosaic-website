@@ -1263,11 +1263,11 @@ The clock a [[Printable]] is resolved against ([ADR 0078](docs/adr/0078-a-printa
 _Avoid_: time travel (the brief's words), as-of date (fine in the control's label), stored clock
 
 **Citation**:
-How a scripture slot reads by default: the reference as typed on the Order of Service. The Sunday stores the reference and nothing else ([ADR 0079](docs/adr/0079-a-scripture-slot-stays-a-reference.md)).
+How a scripture slot reads by default: the reference as typed on the Order of Service. The Sunday stores the reference and nothing else ([ADR 0079](docs/adr/0079-a-scripture-slot-stays-a-reference.md)). One citation may name any number of separate passages: "Proverbs 14:29; 15:5". A bare number after a verse is another verse of that chapter when it can be one (`ScriptureReference`).
 _Avoid_: reference (fine in prose), full reference (that is a [[Passage]])
 
 **Passage**:
-The verses a [[Citation]] names, fetched when the Printable is resolved and not written onto the Sunday ([ADR 0079](docs/adr/0079-a-scripture-slot-stays-a-reference.md)). The wire chooses styled or plain, verse numbers, headings, footnotes, and whether the citation line is shown. Styled is drawn as scripture markup the page generates; the stored element stays one text run. A passage includes the short copyright line. A citation does not.
+The verses a [[Citation]] names, every separate passage of it in order, fetched when the Printable is resolved and not written onto the Sunday ([ADR 0079](docs/adr/0079-a-scripture-slot-stays-a-reference.md)). The wire chooses styled or plain, verse numbers, headings, footnotes, and whether the citation line is shown. Styled is drawn as scripture markup the page generates; the stored element stays one text run. A passage includes the short copyright line. A citation does not.
 _Avoid_: ESV text (the publisher's file, not the choice), scripture block
 
 **Repeat** (an **iterated element**):

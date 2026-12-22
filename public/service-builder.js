@@ -1602,11 +1602,10 @@ function serviceForm() {
         },
 
         // Every scripture reference ever used, folded into the book/chapter/
-        // verse heat map the picker colors its buttons with
-        // (usage-stats-store.js). Read off the shared UsageStats global
-        // rather than kept on this component — verse-picker.js's inline
-        // instances on the Service Calendar have no Alpine parent to thread
-        // it through, so both pages populate the same one place.
+        // verse heat map the passage picker tints its numbers with
+        // (usage-stats-store.js). Kept on the shared UsageStats global,
+        // because the picker is one popup for the whole page and belongs to
+        // no component.
         async loadScriptureIndex() {
             try {
                 const references = await UsageStats.loadScriptureIndex(db);

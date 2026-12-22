@@ -1,8 +1,7 @@
-// AnalyticsUtils is a classic-script global (public/analytics-utils.js),
-// not an ES import — this file is the one sanctioned ES-module exception
-// in the codebase (CLAUDE.md), but its dependency isn't, so the verse
-// picker's heat-map coloring (public/verse-picker.js) can share it too.
-const { parseBibleReference } = AnalyticsUtils;
+// A classic-script global (public/scripture-reference-core.js), not an ES
+// import. This file is the one sanctioned ES-module exception in the codebase
+// (CLAUDE.md), and the pages that share the reader are not.
+const { chaptersNamed } = ScriptureReference;
 
 export function analyticsPage() {
     return {
@@ -491,7 +490,7 @@ export function analyticsPage() {
 
             versePickerFields.forEach(field => {
                 if (field.value && this.bibleFilters[field.key]) {
-                    const refs = parseBibleReference(field.value, BIBLE_DATA);
+                    const refs = chaptersNamed(field.value);
                     refs.forEach(ref => {
                         const chapterKey = `${ref.book}-${ref.chapter}`;
                         if (!chapters[chapterKey]) {
