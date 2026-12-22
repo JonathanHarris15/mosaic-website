@@ -145,10 +145,12 @@ test('the key verse is one slot of the tally on the door and in the editor', () 
 test('a Sunday with everything but the key verse is not finished', () => {
     const service = reportedSunday();
     service.removedHymns = [];
+    /** @type {Record<string, any>} */
+    const liturgy = service.liturgy;
     ['preparatoryHymn', 'hymn1', 'hymn2', 'hymnMid1', 'hymnMid2', 'hymnEnd1', 'hymnEnd2']
-        .forEach(function (id, i) { service.liturgy[id] = hymn('Hymn ' + i, String(i + 1)); });
+        .forEach(function (id, i) { liturgy[id] = hymn('Hymn ' + i, String(i + 1)); });
     ['callToWorship', 'callToConfession', 'assuranceOfPardon', 'scriptureReading', 'benediction']
-        .forEach(function (id) { service.liturgy[id] = 'Psalm 23'; });
+        .forEach(function (id) { liturgy[id] = 'Psalm 23'; });
     const door = Home.readiness(flattenServiceForSave(service));
     assert.equal(door.notReady, true);
     assert.deepEqual(door.blanks, ['Key Verse']);
