@@ -384,10 +384,10 @@
     return {
       id: doc.id,
       date: d.date || doc.id,
-      theme: d.theme || d.title || "(no theme)",
-      // Both counted in the readiness tally, same as on the desktop home. The
-      // tally reads the theme as stored: `theme` above is never empty.
-      themeStored: typeof d.theme === "string" ? d.theme : "",
+      // Empty when nobody has written one. Each screen words that gap itself:
+      // a placeholder here read as a theme to the calendar card and the tally.
+      theme: typeof d.theme === "string" ? d.theme.trim() : "",
+      // Counted in the readiness tally with the theme, as on the desktop home.
       keyVerse: d.keyVerse || "",
       // Older inline-calendar saves wrote 'liturgy.sermon' as a literal dotted
       // key rather than a nested path, so read both shapes.
