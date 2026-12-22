@@ -2613,11 +2613,11 @@ function serviceForm() {
         },
 
         // "X of Y set" — the same tally the home card and the phone use
-        // (home-dashboard-core). This page used to add theme and every
-        // optional prayer leader on its own, and to count a hymn name as
-        // finished before it was linked, so the two screens disagreed. The
-        // key verse is counted, in the shared tally. An optional prayer
-        // leader is in that tally only once one is added.
+        // (home-dashboard-core). This page used to add every optional prayer
+        // leader on its own, and to count a hymn name as finished before it
+        // was linked, so the two screens disagreed. The theme and the key
+        // verse are counted, in the shared tally. An optional prayer leader
+        // is in that tally only once one is added.
         get filledLabel() {
             const ready = window.HomeDashboard.readiness(
                 flattenServiceForSave(this.service), this.liturgyCatalog);

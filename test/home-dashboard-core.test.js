@@ -31,6 +31,7 @@ function fullLiturgy(overrides) {
 
 test('a finished Sunday is every field set', () => {
     const ready = Home.readiness({
+        theme: 'The Lord Is My Shepherd',
         keyVerse: 'Psalm 23:1',
         serviceLeader: 'Mark',
         musicLeader: 'Hannah',
@@ -43,27 +44,32 @@ test('a finished Sunday is every field set', () => {
     assert.equal(ready.short, '');
 });
 
-test('a blank key verse keeps a Sunday from being finished; theme does not', () => {
+test('a blank theme or key verse keeps a Sunday from being finished', () => {
     const rest = {
         serviceLeader: 'Mark',
         musicLeader: 'Hannah',
         preacher: 'Daniel',
         liturgy: fullLiturgy(),
     };
-    const without = Home.readiness(rest);
-    assert.equal(without.notReady, true);
-    assert.deepEqual(without.blanks, ['Key Verse']);
-    assert.equal(without.short, 'Key Verse is blank');
-    assert.equal(Home.checklist(rest)[0].key, 'keyVerse', 'it leads, as it does on the page');
+    const neither = Home.readiness(rest);
+    assert.equal(neither.notReady, true);
+    assert.deepEqual(neither.blanks, ['Theme', 'Key Verse']);
+    assert.equal(neither.short, 'Theme and Key Verse are blank');
+    assert.deepEqual(Home.checklist(rest).slice(0, 2).map(function (item) { return item.key; }),
+        ['theme', 'keyVerse'], 'they lead, as they do on the page');
 
-    const withVerse = Home.readiness(Object.assign({ keyVerse: 'John 3:16' }, rest));
-    assert.equal(withVerse.notReady, false);
-    assert.equal(withVerse.total, without.total);
-    assert.equal(withVerse.set, without.set + 1);
+    const noVerse = Home.readiness(Object.assign({ theme: 'The God Who Raises Up' }, rest));
+    assert.deepEqual(noVerse.blanks, ['Key Verse']);
+    assert.equal(noVerse.short, 'Key Verse is blank');
+    assert.equal(noVerse.total, neither.total);
+    assert.equal(noVerse.set, neither.set + 1);
 
-    const themed = Home.readiness(Object.assign({ theme: 'The God Who Raises Up' }, rest));
-    assert.equal(themed.total, without.total);
-    assert.equal(themed.set, without.set);
+    const noTheme = Home.readiness(Object.assign({ keyVerse: 'John 3:16' }, rest));
+    assert.deepEqual(noTheme.blanks, ['Theme']);
+
+    const both = Home.readiness(Object.assign({ theme: 'The God Who Raises Up', keyVerse: 'John 3:16' }, rest));
+    assert.equal(both.notReady, false);
+    assert.equal(both.set, both.total);
 });
 
 test('blank fields are named, and an unlinked hymn is not called blank', () => {
@@ -73,6 +79,7 @@ test('blank fields are named, and an unlinked hymn is not called blank', () => {
         hymn1: hymn('Amazing Grace', ''),
     });
     const ready = Home.readiness({
+        theme: 'The Lord Is My Shepherd',
         keyVerse: 'Psalm 23:1',
         serviceLeader: 'Mark',
         musicLeader: 'Hannah',
@@ -199,6 +206,7 @@ test('MS-808 — optional prayer leaders stay out of N of M until one is added',
     const praiseId = praise.element.id;
     const confessionId = confession.element.id;
     const finished = {
+        theme: 'The Lord Is My Shepherd',
         keyVerse: 'Psalm 23:1',
         serviceLeader: 'Mark',
         musicLeader: 'Hannah',

@@ -385,7 +385,9 @@
       id: doc.id,
       date: d.date || doc.id,
       theme: d.theme || d.title || "(no theme)",
-      // Counted in the readiness tally, same as on the desktop home.
+      // Both counted in the readiness tally, same as on the desktop home. The
+      // tally reads the theme as stored: `theme` above is never empty.
+      themeStored: typeof d.theme === "string" ? d.theme : "",
       keyVerse: d.keyVerse || "",
       // Older inline-calendar saves wrote 'liturgy.sermon' as a literal dotted
       // key rather than a nested path, so read both shapes.

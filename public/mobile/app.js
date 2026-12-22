@@ -300,7 +300,7 @@
     var sermon = svc && svc.sermon ? svc.sermon : "";
     var themeLine = [theme, sermon].filter(Boolean).join(" · ");
     var dateLabel = HD && svc && svc.date ? HD.dayMonth(svc.date, HD.todayKey(new Date())) : "";
-    var ready = HD && svc ? HD.readiness(svc, liturgyState.data) : null;
+    var ready = HD && svc ? HD.readiness(Object.assign({}, svc, { theme: svc.themeStored }), liturgyState.data) : null;
     var canFix = !!(user && window.AccessCore && window.AccessCore.canFixSundayService(user));
     var notReady = !!(ready && ready.notReady && canFix);
     var blanksHref = svc && svc.date
