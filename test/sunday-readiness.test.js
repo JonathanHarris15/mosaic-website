@@ -208,19 +208,27 @@ test('the phone home passes the key verse into the same tally', () => {
     assert.match(fn, /keyVerse:/);
 });
 
-test('the phone home scores the theme as stored, not the placeholder it shows', () => {
+test('the phone home scores a Sunday with no theme as missing one', () => {
     const src = fs.readFileSync(path.join(__dirname, '../public/mobile/data.js'), 'utf8');
-    const start = src.indexOf('function mapService');
-    const mapService = new Function('liturgyForHome',
-        src.slice(start, src.indexOf('function loadServices')) + '; return mapService;')(function () { return {}; });
-    const bare = mapService({ id: '2026-10-11', data() { return {}; } });
-    assert.equal(bare.theme, '(no theme)');
-    assert.equal(bare.themeStored, '');
-    const themed = mapService({ id: '2026-10-11', data() { return { theme: 'Grace' }; } });
-    assert.equal(themed.themeStored, 'Grace');
+    const mapService = new Function(
+        src.slice(src.indexOf('function litField'), src.indexOf('function loadServices')) + '; return mapService;')();
+    function phone(/** @type {Record<string, any>} */ fields) {
+        return mapService({ id: '2026-10-11', data() { return fields; } });
+    }
 
-    const app = fs.readFileSync(path.join(__dirname, '../public/mobile/app.js'), 'utf8');
-    assert.match(app, /HD\.readiness\(Object\.assign\(\{\}, svc, \{ theme: svc\.themeStored \}\)/);
+    // The phone hands the tally the service as it read it: no placeholder to
+    // un-pick, and no second copy of the theme kept for scoring.
+    const stored = { serviceLeader: 'Mark', liturgy: { sermon: 'Psalm 23' } };
+    const bare = phone(stored);
+    assert.equal(bare.theme, '');
+    assert.equal('themeStored' in bare, false);
+    assert.ok(Home.readiness(bare).blanks.indexOf('Theme') !== -1);
+    assert.equal(Home.readiness(bare).fraction, Home.readiness(stored).fraction);
+
+    const themed = phone(Object.assign({ theme: 'Grace' }, stored));
+    assert.equal(themed.theme, 'Grace');
+    assert.equal(Home.readiness(themed).blanks.indexOf('Theme'), -1);
+    assert.equal(Home.readiness(themed).set, Home.readiness(bare).set + 1);
 });
 
 test('the editor marks the theme and the key verse so fix the blanks can land on them', () => {

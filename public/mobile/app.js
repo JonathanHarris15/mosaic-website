@@ -296,11 +296,11 @@
     // moved to gating by registry key, Home's keyless tiles all vanished.
     var tiles = window.MosaicDestinations.homeTiles(user);
     var HD = window.HomeDashboard;
-    var theme = svc && svc.theme && svc.theme !== "(no theme)" ? svc.theme : "";
+    var theme = svc && svc.theme ? svc.theme : "";
     var sermon = svc && svc.sermon ? svc.sermon : "";
     var themeLine = [theme, sermon].filter(Boolean).join(" · ");
     var dateLabel = HD && svc && svc.date ? HD.dayMonth(svc.date, HD.todayKey(new Date())) : "";
-    var ready = HD && svc ? HD.readiness(Object.assign({}, svc, { theme: svc.themeStored }), liturgyState.data) : null;
+    var ready = HD && svc ? HD.readiness(svc, liturgyState.data) : null;
     var canFix = !!(user && window.AccessCore && window.AccessCore.canFixSundayService(user));
     var notReady = !!(ready && ready.notReady && canFix);
     var blanksHref = svc && svc.date
