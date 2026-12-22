@@ -861,6 +861,17 @@ test('the past-event prompt renders nothing when there is nothing to ask', () =>
     assert.match(page.unconfirmedPrompt, /never confirmed\. Did they serve\?$/);
 });
 
+test('the Event page asks for somebody to fill a declined place only until the Event is over', () => {
+    const page = loadComponent('calendar-event.js', 'eventDetailPage');
+    page.rank = 'editor';
+    page.assignments = [{ personId: 'p1', roleSlug: 'kids', slotId: 's1', state: 'declined' }];
+
+    page.occurrence = { id: 'x', date: '2099-01-01', visibility: 'participant' };
+    assert.strictEqual(page.needsEditor, true);
+    page.occurrence = { id: 'x', date: '2020-01-01', visibility: 'participant' };
+    assert.strictEqual(page.needsEditor, false);
+});
+
 test('the past-event prompt never appears on a future Event', () => {
     // Before the date, silence is simply nobody having answered yet.
     const page = loadComponent('calendar-event.js', 'eventDetailPage');
@@ -8189,8 +8200,18 @@ test('needs sorting is an editor\'s list, and a member is shown none of it', () 
     const page = calendarWith([DECLINED], 'editor');
     assert.strictEqual(page.needsSorting.length, 1);
     assert.strictEqual(page.sortingLabel, '1 needs sorting');
-    assert.strictEqual(page.sortingGroups.length, 1);
-    assert.strictEqual(page.sortingGroups[0].heading, 'Places that need someone');
+});
+
+test('a past date asks "Did they serve?" on its own row without counting as needing sorting', () => {
+    const gone = { id: 'g', date: '2026-12-13', isPast: true, assignments: [
+        { personId: 'p1', roleSlug: 'sound', state: 'pending' },
+        { personId: 'p1', roleSlug: 'kids', state: 'declined' },
+    ] };
+    const page = calendarWith([gone, DECLINED], 'editor');
+    assert.strictEqual(page.sortingLabel, '1 needs sorting');
+    assert.strictEqual(page.asksIfServed(gone), true);
+    assert.strictEqual(page.asksIfServed(DECLINED), false);
+    assert.strictEqual(calendarWith([gone], 'member').asksIfServed(gone), false);
 });
 
 test('the List starts at this week, with the weeks before it folded away', () => {

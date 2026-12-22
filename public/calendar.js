@@ -371,7 +371,8 @@
                     // Each row is annotated once, here, so no template ever has
                     // to work out what kind of thing it is looking at.
                     this.occurrences = rows.map(o => Object.assign({}, o, {
-                        isPast: o.date < this.today,
+                        // By its LAST day: a retreat on its second day is still on.
+                        isPast: (Core.endDateOf(o) || o.date) < this.today,
                         isSunday: o.seriesId === Core.SUNDAY_SERVICE_ID,
                         service: o.seriesId === Core.SUNDAY_SERVICE_ID ? (serviceOn[o.date] || null) : null,
                         mine: this.myRoleOn(o, o.seriesId === Core.SUNDAY_SERVICE_ID ? serviceOn[o.date] : null),
@@ -382,7 +383,9 @@
                         //
                         // ⚠ EDITORS ONLY. It is a job, and a member cannot do
                         // it, the same as the places still to fill.
-                        needsAttention: this.isEditor && Core.needsEditor(o),
+                        // Nor on a date already gone, which nobody can fill now.
+                        needsAttention: this.isEditor && Core.needsEditor(o)
+                            && (Core.endDateOf(o) || o.date) >= this.today,
                         outForCover: Core.outForCover(o),
                     }));
 
@@ -801,17 +804,6 @@
                 return n + (n === 1 ? ' needs sorting' : ' need sorting');
             },
 
-            // Two different questions, so two headings: somebody to find, and
-            // something to answer about a day already gone.
-            get sortingGroups() {
-                return [
-                    { kind: 'place', heading: 'Places that need someone', act: 'Find someone' },
-                    { kind: 'served', heading: 'Did they serve?', act: 'Answer' },
-                ].map(g => Object.assign({}, g, {
-                    rows: this.needsSorting.filter((/** @type {any} */ r) => r.kind === g.kind),
-                })).filter(g => g.rows.length);
-            },
-
             // Hung off the button on a desktop, along the bottom on a phone.
             get sortingStyle() {
                 return this.phone ? '' : 'left:' + this.sortingAt.x + 'px; top:' + this.sortingAt.y + 'px';
@@ -835,11 +827,11 @@
 
             closeSorting() { this.sortingOpen = false; },
 
-            // Whether this date is one of the "Did they serve?" ones.
+            // Whether to say "Did they serve?" on this date. A quiet word on its
+            // own row, and never part of what needs sorting.
             /** @param {any} occurrence */
             asksIfServed(occurrence) {
-                return this.needsSorting.some((/** @type {any} */ r) =>
-                    r.kind === 'served' && r.occurrenceId === occurrence.id);
+                return this.isEditor && !!occurrence.isPast && Core.unconfirmedCount(occurrence) > 0;
             },
 
             /** @param {any} row */

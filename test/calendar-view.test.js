@@ -767,16 +767,19 @@ test('a decline names the Role by its name, not the id it was first saved under'
         'Bethany Croft declined Setup & Teardown. The place still needs someone.');
 });
 
-test('silence is only a question once the date has passed', () => {
-    // Before then it is simply nobody having answered yet, which is normal and
-    // must not be dressed up as a problem.
+test('nobody having answered yet is not a problem', () => {
     const future = [{ id: 'a', date: '2030-01-01', assignments: [{ personId: 'p1', state: 'pending' }] }];
     assert.deepStrictEqual(View.needsSorting(future, PEOPLE), []);
+});
 
-    const past = [{ id: 'a', date: '2020-01-01', isPast: true, assignments: [{ personId: 'p1', state: 'pending' }] }];
-    const rows = View.needsSorting(past, PEOPLE);
-    assert.strictEqual(rows.length, 1);
-    assert.strictEqual(rows[0].icon, 'help');
+test('a date already gone needs no sorting, whether declined or never answered', () => {
+    const past = [{ id: 'a', date: '2020-01-01', isPast: true, visibility: 'participant', assignments: [
+        { personId: 'p1', state: 'pending' },
+        { personId: 'p9', roleSlug: 'kids', state: 'declined' },
+    ] }];
+    assert.deepStrictEqual(View.needsSorting(past, PEOPLE), []);
+    const flagged = View.monthGrid('2020-01', past).filter(c => c.needsAttention);
+    assert.strictEqual(flagged.length, 0, 'the red glyph outlived the date');
 });
 
 test('a calm month produces no rows at all', () => {

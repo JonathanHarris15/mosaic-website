@@ -1019,20 +1019,16 @@
             </button>
         </div>
         <div class="m-pane__scroll">
-            <template x-for="group in sortingGroups" :key="group.kind">
-                <div>
-                    <h3 x-text="group.heading"></h3>
-                    <template x-for="row in group.rows" :key="row.occurrenceId + row.sentence">
-                        <button type="button" @click="openSortingRow(row)" class="cal-line cal-sorting__row cal-focus">
-                            <span class="cal-date">
-                                <small x-text="formatDayMonthShort(row.date).split(' ')[1]"></small>
-                                <b x-text="dayNumber(row.date)"></b>
-                            </span>
-                            <span class="cal-line__main" x-text="row.sentence"></span>
-                            <span class="m-pane__link" x-text="group.act"></span>
-                        </button>
-                    </template>
-                </div>
+            <h3>Places that need someone</h3>
+            <template x-for="row in needsSorting" :key="row.occurrenceId + row.sentence">
+                <button type="button" @click="openSortingRow(row)" class="cal-line cal-sorting__row cal-focus">
+                    <span class="cal-date">
+                        <small x-text="formatDayMonthShort(row.date).split(' ')[1]"></small>
+                        <b x-text="dayNumber(row.date)"></b>
+                    </span>
+                    <span class="cal-line__main" x-text="row.sentence"></span>
+                    <span class="m-pane__link">Find someone</span>
+                </button>
             </template>
         </div>
     </div>

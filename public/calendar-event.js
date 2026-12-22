@@ -922,7 +922,12 @@
                     { assignments: this.assignments });
             },
             get outForCover() { return Core.outForCover(this.withAssignments); },
-            get needsEditor() { return Core.needsEditor(this.withAssignments); },
+            // Not once its last day has gone: nobody can fill the place now.
+            get needsEditor() {
+                const o = this.occurrence;
+                if (o && (Core.endDateOf(o) || o.date) < window.DateUtils.todayStr()) return false;
+                return Core.needsEditor(this.withAssignments);
+            },
 
             get declined() {
                 return this.assignments.filter(a => (a.state || Core.STATES.PENDING) === Core.STATES.DECLINED);
