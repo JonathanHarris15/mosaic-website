@@ -8,6 +8,7 @@ const {
     interpretQuota,
     interpretSend,
     parseInboundReply,
+    isReactionText,
     verifyTextbeltSignature,
 } = require('../functions/sms.js');
 
@@ -154,4 +155,31 @@ test('verifyTextbeltSignature: missing headers/key → false (no throw)', () => 
         apiKey: 'k', timestamp: String(Math.floor(nowMs / 1000)),
         signature: 'short', rawBody: '{}', nowMs,
     }), false);
+});
+
+test('isReactionText: what phones send for a reaction', () => {
+    for (const text of [
+        "Loved “Thank you, Tyler. We'll be lifting this up in prayer this Sunday. — Mosaic Church”",
+        'Liked "Thank you"',
+        'Laughed at “Thank you”',
+        'Emphasized “Two\nlines”',
+        'Reacted 🙏🏽 to “Thank you”',
+        'Removed a heart from “Thank you”',
+        'Removed an exclamation mark from “Thank you”',
+        '👍 to “Thank you”',
+        '\u200b❤️\u200b to “\u200aThank you\u200a”',
+        '👍 removed from “Thank you”',
+    ]) assert.strictEqual(isReactionText(text), true, text);
+});
+
+test('isReactionText: words somebody wrote are kept', () => {
+    for (const text of [
+        '',
+        'Loved ones who are grieving',
+        'Loved “Amazing Grace” on Sunday. Pray for my mom.',
+        'Questioned “why” a lot this week, and “how long”',
+        'Pray for my friend who said “I am done”',
+        '🙏 for my dad',
+        '5 to “6”',
+    ]) assert.strictEqual(isReactionText(text), false, text);
 });

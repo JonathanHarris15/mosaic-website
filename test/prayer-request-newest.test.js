@@ -250,6 +250,28 @@ test('an empty reply does not fill the request', async () => {
     assert.equal((await notes(db).get()).size, 0);
 });
 
+test('a reaction to our thank-you leaves the request and its note alone', async () => {
+    const db = memoryDb();
+    await seed(db);
+    await writes.applyReply(db, {
+        personId: JANE, serviceDate: SERVICE, replyText: 'Pray for my mom', now: NOW,
+    });
+    const reaction = await writes.applyReply(db, {
+        personId: JANE,
+        serviceDate: SERVICE,
+        replyText: 'Loved “Thank you, Jane. We\'ll be lifting this up in prayer this Sunday. — Mosaic Church”',
+        now: LATER,
+    });
+    // Not filled is also what stops a second thank-you going out.
+    assert.equal(reaction.filled, false);
+    const req = (await request(db).get()).data();
+    assert.equal(req.prayerRequest, 'Pray for my mom');
+    assert.equal(req.changedAt, NOW);
+    const stored = await notes(db).get();
+    assert.equal(stored.size, 1);
+    assert.equal(stored.docs[0].data().content, 'Pray for my mom');
+});
+
 test('an elder-typed request is not replaced by a reply or a form', async () => {
     const db = memoryDb();
     await seed(db);
