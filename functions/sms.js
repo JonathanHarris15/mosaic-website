@@ -109,6 +109,37 @@ function parseInboundReply(body) {
 }
 
 /**
+ * What a phone writes in place of a reaction when the other end is plain SMS.
+ * iPhone: Loved “…”, Reacted 🙏 to “…”, Removed a heart from “…”.
+ * Android: 👍 to “…”, 👍 removed from “…”.
+ */
+const REACTION_LEAD = new RegExp("^(?:" + [
+  "(?:Loved|Liked|Disliked|Laughed at|Emphasi[sz]ed|Questioned)",
+  "Reacted \\S+ to",
+  "Removed (?:an?|the) [^“”\"]{1,40} from",
+  "(?:\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|" +
+    "\\p{Regional_Indicator}|\\u200d|\\ufe0f)+ (?:to|removed from)",
+].join("|") + ")$", "u");
+
+/**
+ * Whether a text is a phone's stand-in for a reaction, not words somebody
+ * wrote. Only a text that is nothing but the lead and one quoted message
+ * counts, so a real reply that merely starts with "Loved" is kept.
+ * @param {string} text
+ * @return {boolean}
+ */
+function isReactionText(text) {
+  // Android pads the emoji and the quote with zero-width and hair spaces.
+  // The zero-width joiner stays: it holds some emoji together.
+  const plain = String(text || "")
+      .replace(/[\u200b\u200c\u2060\ufeff]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const quoted = /^([^“”"]+) (?:“[^“”]*”|"[^"]*")$/.exec(plain);
+  return !!quoted && REACTION_LEAD.test(quoted[1]);
+}
+
+/**
  * Verifies a Textbelt reply webhook so forged POSTs can't inject fake replies.
  * Textbelt signs (timestamp + raw JSON body) with the account's API key as the
  * HMAC-SHA256 secret and sends the hex digest in X-textbelt-signature, plus the
@@ -155,6 +186,7 @@ if (typeof module !== "undefined" && module.exports) {
     interpretQuota,
     interpretSend,
     parseInboundReply,
+    isReactionText,
     verifyTextbeltSignature,
   };
 }

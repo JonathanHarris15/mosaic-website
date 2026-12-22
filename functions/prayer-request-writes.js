@@ -13,6 +13,7 @@
 const pr = require("./prayer-request");
 const liturgyCatalog = require("./liturgy-catalog");
 const LiturgyOrders = require("./shared/liturgy-order-core");
+const {isReactionText} = require("./sms");
 
 /**
  * @param {FirebaseFirestore.Firestore} db
@@ -134,12 +135,16 @@ async function writeMemberChannel(db, args) {
 
 /**
  * Apply a texted reply. A later reply replaces a form answer or an
- * earlier reply. An elder-typed request is left alone.
+ * earlier reply. An elder-typed request is left alone. A reaction to one of
+ * our texts ("Loved “Thank you…”") is not a reply and changes nothing.
  * @param {FirebaseFirestore.Firestore} db
  * @param {Object} args personId, serviceDate, replyText, now
  * @return {Promise<{filled: boolean, noteId: ?string, replaced: boolean}>}
  */
 async function applyReply(db, args) {
+  if (isReactionText(args.replyText)) {
+    return {filled: false, noteId: null, replaced: false};
+  }
   const written = await writeMemberChannel(db, {
     personId: args.personId,
     serviceDate: args.serviceDate,
