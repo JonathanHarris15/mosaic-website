@@ -17,7 +17,8 @@ function hymn(name, id) {
 
 // The Sunday in the report: three leaders and the sermon are in, three hymns
 // are linked but pulled out of the order, and the header fields the editor
-// used to count on its own (theme, key verse, prayer leaders) are empty.
+// used to count on its own (theme, prayer leaders) are empty. So is the key
+// verse, which both surfaces now count.
 function reportedSunday() {
     return {
         theme: '',
@@ -88,11 +89,12 @@ test('the reported Sunday is one tally on the door and in the editor', () => {
     const service = reportedSunday();
     const door = Home.readiness(flattenServiceForSave(service));
     const editor = editorForm(service).form.filledLabel;
-    assert.equal(door.fraction, '4 of 13 set');
+    assert.equal(door.fraction, '4 of 14 set');
     assert.equal(editor, door.fraction);
     assert.equal(door.notReady, true);
-    // Blanks are named in the order the Sunday follows (ADR-0080).
-    assert.deepEqual(door.blanks.slice(0, 2), ['Preparatory Hymn', 'Call to Worship']);
+    // The key verse leads, as it does on the page. The rest are named in the
+    // order the Sunday follows (ADR-0080).
+    assert.deepEqual(door.blanks.slice(0, 3), ['Key Verse', 'Preparatory Hymn', 'Call to Worship']);
 });
 
 test('a hymn pulled out of the order is not work left and not work done', () => {
@@ -117,12 +119,46 @@ test('an unlinked hymn is unfinished on both surfaces, and theme does not change
     service.liturgy.hymn2 = hymn('', null);
     service.liturgy.hymnMid1 = hymn('', null);
     service.theme = 'A full theme';
-    service.keyVerse = 'Psalm 23:1';
     service.carriedBy = { prayerOfPraise: { name: 'Ada', id: 'ada' } };
     const door = Home.readiness(flattenServiceForSave(service));
     assert.deepEqual(door.literals, ['Hymn of Praise']);
     assert.equal(door.set, 4);
     assert.equal(editorForm(service).form.filledLabel, door.fraction);
+});
+
+test('the key verse is one slot of the tally on the door and in the editor', () => {
+    const service = reportedSunday();
+    const blank = Home.readiness(flattenServiceForSave(service));
+    assert.ok(blank.blanks.indexOf('Key Verse') !== -1);
+
+    service.keyVerse = '   ';
+    assert.equal(Home.readiness(flattenServiceForSave(service)).set, blank.set);
+
+    service.keyVerse = 'Psalm 23:1';
+    const chosen = Home.readiness(flattenServiceForSave(service));
+    assert.equal(chosen.total, blank.total);
+    assert.equal(chosen.set, blank.set + 1);
+    assert.equal(chosen.blanks.indexOf('Key Verse'), -1);
+    assert.equal(editorForm(service).form.filledLabel, chosen.fraction);
+});
+
+test('a Sunday with everything but the key verse is not finished', () => {
+    const service = reportedSunday();
+    service.removedHymns = [];
+    ['preparatoryHymn', 'hymn1', 'hymn2', 'hymnMid1', 'hymnMid2', 'hymnEnd1', 'hymnEnd2']
+        .forEach(function (id, i) { service.liturgy[id] = hymn('Hymn ' + i, String(i + 1)); });
+    ['callToWorship', 'callToConfession', 'assuranceOfPardon', 'scriptureReading', 'benediction']
+        .forEach(function (id) { service.liturgy[id] = 'Psalm 23'; });
+    const door = Home.readiness(flattenServiceForSave(service));
+    assert.equal(door.notReady, true);
+    assert.deepEqual(door.blanks, ['Key Verse']);
+    assert.equal(door.short, 'Key Verse is blank');
+    assert.equal(door.set, door.total - 1);
+
+    service.keyVerse = 'John 3:16';
+    const done = Home.readiness(flattenServiceForSave(service));
+    assert.equal(done.notReady, false);
+    assert.equal(editorForm(service).form.filledLabel, done.fraction);
 });
 
 test('fix the blanks lands on the first slot the tally still calls unfinished', () => {
@@ -133,7 +169,8 @@ test('fix the blanks lands on the first slot the tally still calls unfinished', 
         return null;
     };
     loaded.form.validateForm();
-    assert.deepEqual(asked.slice(0, 3), [
+    assert.deepEqual(asked.slice(0, 4), [
+        '[data-field-key="keyVerse"]',
         '[data-field-key="preparatoryHymn"]',
         '[data-field-key="callToWorship"]',
         '[data-field-key="callToConfession"]',
@@ -144,6 +181,17 @@ test('the phone home passes removed hymns into the same tally', () => {
     const src = fs.readFileSync(path.join(__dirname, '../public/mobile/data.js'), 'utf8');
     const fn = src.slice(src.indexOf('function mapService'), src.indexOf('function loadServices'));
     assert.match(fn, /removedHymns/);
+});
+
+test('the phone home passes the key verse into the same tally', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../public/mobile/data.js'), 'utf8');
+    const fn = src.slice(src.indexOf('function mapService'), src.indexOf('function loadServices'));
+    assert.match(fn, /keyVerse:/);
+});
+
+test('the editor marks the key verse chip so fix the blanks can land on it', () => {
+    const html = fs.readFileSync(path.join(__dirname, '../public/service-builder.html'), 'utf8');
+    assert.match(html, /data-field-key="keyVerse"/);
 });
 
 test('the editor does not count a may-pray prayer until a leader is added', () => {

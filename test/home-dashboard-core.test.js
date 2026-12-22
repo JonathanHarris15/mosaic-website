@@ -31,6 +31,7 @@ function fullLiturgy(overrides) {
 
 test('a finished Sunday is every field set', () => {
     const ready = Home.readiness({
+        keyVerse: 'Psalm 23:1',
         serviceLeader: 'Mark',
         musicLeader: 'Hannah',
         preacher: 'Daniel',
@@ -42,6 +43,29 @@ test('a finished Sunday is every field set', () => {
     assert.equal(ready.short, '');
 });
 
+test('a blank key verse keeps a Sunday from being finished; theme does not', () => {
+    const rest = {
+        serviceLeader: 'Mark',
+        musicLeader: 'Hannah',
+        preacher: 'Daniel',
+        liturgy: fullLiturgy(),
+    };
+    const without = Home.readiness(rest);
+    assert.equal(without.notReady, true);
+    assert.deepEqual(without.blanks, ['Key Verse']);
+    assert.equal(without.short, 'Key Verse is blank');
+    assert.equal(Home.checklist(rest)[0].key, 'keyVerse', 'it leads, as it does on the page');
+
+    const withVerse = Home.readiness(Object.assign({ keyVerse: 'John 3:16' }, rest));
+    assert.equal(withVerse.notReady, false);
+    assert.equal(withVerse.total, without.total);
+    assert.equal(withVerse.set, without.set + 1);
+
+    const themed = Home.readiness(Object.assign({ theme: 'The God Who Raises Up' }, rest));
+    assert.equal(themed.total, without.total);
+    assert.equal(themed.set, without.set);
+});
+
 test('blank fields are named, and an unlinked hymn is not called blank', () => {
     const liturgy = fullLiturgy({
         benediction: '',
@@ -49,6 +73,7 @@ test('blank fields are named, and an unlinked hymn is not called blank', () => {
         hymn1: hymn('Amazing Grace', ''),
     });
     const ready = Home.readiness({
+        keyVerse: 'Psalm 23:1',
         serviceLeader: 'Mark',
         musicLeader: 'Hannah',
         preacher: 'Daniel',
@@ -174,6 +199,7 @@ test('MS-808 — optional prayer leaders stay out of N of M until one is added',
     const praiseId = praise.element.id;
     const confessionId = confession.element.id;
     const finished = {
+        keyVerse: 'Psalm 23:1',
         serviceLeader: 'Mark',
         musicLeader: 'Hannah',
         preacher: 'Daniel',
