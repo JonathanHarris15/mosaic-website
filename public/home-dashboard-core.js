@@ -4,15 +4,17 @@
 // home, the phone home, and the service editor's progress all call readiness,
 // so they cannot disagree about how much of a Sunday is left.
 //
-// Counted: the three leaders, then each Liturgy Element in the Sunday's
-// Liturgy Order, in that order (ADR-0080). A song pulled out of this Sunday is
+// Counted: the theme, the key verse, the three leaders, then each Liturgy
+// Element in the Sunday's Liturgy Order, in that order (ADR-0080). The theme
+// and the key verse lead because they sit above the leaders on the page, and
+// both are printed on the guide's title page. A song pulled out of this Sunday is
 // not work left and not work done. A song typed in but not linked to the book
 // is not blank, and it is not set either. A people element (Baptism) counts
 // only once somebody is on it — most Sundays have nobody, and that is not a
-// blank. A person event is unfinished until the person is named. Theme and
-// the key verse are not part of the tally. A prayer the order allows someone
-// else to pray stays out until that Sunday has a carriedBy entry for it. The
-// entry is the prayer leader: unset while nobody is named, set when a person is.
+// blank. A person event is unfinished until the person is named. A prayer the
+// order allows someone else to pray stays out until that Sunday has a
+// carriedBy entry for it. The entry is the prayer leader: unset while nobody
+// is named, set when a person is.
 //
 // Pass the congregation's catalog (LiturgyOrderStore.loadCatalog) as the
 // second argument; without one, every Sunday is read against Standard.
@@ -156,6 +158,8 @@
             items.push(item);
         }
 
+        add('theme', 'Theme', filledText(service.theme) ? 'set' : 'blank');
+        add('keyVerse', 'Key Verse', filledText(service.keyVerse) ? 'set' : 'blank');
         add('serviceLeader', 'Service Leader', personSet(service.serviceLeader) ? 'set' : 'blank');
         add('musicLeader', 'Music Leader', personSet(service.musicLeader) ? 'set' : 'blank');
         add('preacher', 'Preacher', personSet(service.preacher) ? 'set' : 'blank');
