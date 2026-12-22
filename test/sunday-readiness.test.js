@@ -16,8 +16,9 @@ function hymn(name, id) {
 }
 
 // The Sunday in the report: three leaders and the sermon are in, three hymns
-// are linked but pulled out of the order, and the header fields the editor
-// used to count on its own (theme, key verse, prayer leaders) are empty.
+// are linked but pulled out of the order, and the optional prayer leaders the
+// editor used to count on its own are empty. So are the theme and the key
+// verse, which both surfaces count.
 function reportedSunday() {
     return {
         theme: '',
@@ -88,11 +89,12 @@ test('the reported Sunday is one tally on the door and in the editor', () => {
     const service = reportedSunday();
     const door = Home.readiness(flattenServiceForSave(service));
     const editor = editorForm(service).form.filledLabel;
-    assert.equal(door.fraction, '4 of 13 set');
+    assert.equal(door.fraction, '4 of 15 set');
     assert.equal(editor, door.fraction);
     assert.equal(door.notReady, true);
-    // Blanks are named in the order the Sunday follows (ADR-0080).
-    assert.deepEqual(door.blanks.slice(0, 2), ['Preparatory Hymn', 'Call to Worship']);
+    // The theme and the key verse lead, as they do on the page. The rest are
+    // named in the order the Sunday follows (ADR-0080).
+    assert.deepEqual(door.blanks.slice(0, 4), ['Theme', 'Key Verse', 'Preparatory Hymn', 'Call to Worship']);
 });
 
 test('a hymn pulled out of the order is not work left and not work done', () => {
@@ -110,19 +112,71 @@ test('a hymn pulled out of the order is not work left and not work done', () => 
     assert.equal(ready.set, 2);
 });
 
-test('an unlinked hymn is unfinished on both surfaces, and theme does not change the tally', () => {
+test('an unlinked hymn is unfinished on both surfaces, and an optional prayer leader nobody added is not counted', () => {
     const service = reportedSunday();
     service.removedHymns = [];
     service.liturgy.hymn1 = hymn('Amazing Grace', null);
     service.liturgy.hymn2 = hymn('', null);
     service.liturgy.hymnMid1 = hymn('', null);
-    service.theme = 'A full theme';
-    service.keyVerse = 'Psalm 23:1';
     service.carriedBy = { prayerOfPraise: { name: 'Ada', id: 'ada' } };
     const door = Home.readiness(flattenServiceForSave(service));
     assert.deepEqual(door.literals, ['Hymn of Praise']);
     assert.equal(door.set, 4);
     assert.equal(editorForm(service).form.filledLabel, door.fraction);
+});
+
+test('the key verse is one slot of the tally on the door and in the editor', () => {
+    const service = reportedSunday();
+    const blank = Home.readiness(flattenServiceForSave(service));
+    assert.ok(blank.blanks.indexOf('Key Verse') !== -1);
+
+    service.keyVerse = '   ';
+    assert.equal(Home.readiness(flattenServiceForSave(service)).set, blank.set);
+
+    service.keyVerse = 'Psalm 23:1';
+    const chosen = Home.readiness(flattenServiceForSave(service));
+    assert.equal(chosen.total, blank.total);
+    assert.equal(chosen.set, blank.set + 1);
+    assert.equal(chosen.blanks.indexOf('Key Verse'), -1);
+    assert.equal(editorForm(service).form.filledLabel, chosen.fraction);
+});
+
+test('the theme is one slot of the tally on the door and in the editor', () => {
+    const service = reportedSunday();
+    const blank = Home.readiness(flattenServiceForSave(service));
+    assert.ok(blank.blanks.indexOf('Theme') !== -1);
+
+    service.theme = '   ';
+    assert.equal(Home.readiness(flattenServiceForSave(service)).set, blank.set);
+
+    service.theme = 'The God Who Raises Up';
+    const written = Home.readiness(flattenServiceForSave(service));
+    assert.equal(written.total, blank.total);
+    assert.equal(written.set, blank.set + 1);
+    assert.equal(written.blanks.indexOf('Theme'), -1);
+    assert.equal(editorForm(service).form.filledLabel, written.fraction);
+});
+
+test('a Sunday with everything but the key verse is not finished', () => {
+    const service = reportedSunday();
+    service.theme = 'The God Who Raises Up';
+    service.removedHymns = [];
+    /** @type {Record<string, any>} */
+    const liturgy = service.liturgy;
+    ['preparatoryHymn', 'hymn1', 'hymn2', 'hymnMid1', 'hymnMid2', 'hymnEnd1', 'hymnEnd2']
+        .forEach(function (id, i) { liturgy[id] = hymn('Hymn ' + i, String(i + 1)); });
+    ['callToWorship', 'callToConfession', 'assuranceOfPardon', 'scriptureReading', 'benediction']
+        .forEach(function (id) { liturgy[id] = 'Psalm 23'; });
+    const door = Home.readiness(flattenServiceForSave(service));
+    assert.equal(door.notReady, true);
+    assert.deepEqual(door.blanks, ['Key Verse']);
+    assert.equal(door.short, 'Key Verse is blank');
+    assert.equal(door.set, door.total - 1);
+
+    service.keyVerse = 'John 3:16';
+    const done = Home.readiness(flattenServiceForSave(service));
+    assert.equal(done.notReady, false);
+    assert.equal(editorForm(service).form.filledLabel, done.fraction);
 });
 
 test('fix the blanks lands on the first slot the tally still calls unfinished', () => {
@@ -133,7 +187,9 @@ test('fix the blanks lands on the first slot the tally still calls unfinished', 
         return null;
     };
     loaded.form.validateForm();
-    assert.deepEqual(asked.slice(0, 3), [
+    assert.deepEqual(asked.slice(0, 5), [
+        '[data-field-key="theme"]',
+        '[data-field-key="keyVerse"]',
         '[data-field-key="preparatoryHymn"]',
         '[data-field-key="callToWorship"]',
         '[data-field-key="callToConfession"]',
@@ -144,6 +200,33 @@ test('the phone home passes removed hymns into the same tally', () => {
     const src = fs.readFileSync(path.join(__dirname, '../public/mobile/data.js'), 'utf8');
     const fn = src.slice(src.indexOf('function mapService'), src.indexOf('function loadServices'));
     assert.match(fn, /removedHymns/);
+});
+
+test('the phone home passes the key verse into the same tally', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../public/mobile/data.js'), 'utf8');
+    const fn = src.slice(src.indexOf('function mapService'), src.indexOf('function loadServices'));
+    assert.match(fn, /keyVerse:/);
+});
+
+test('the phone home scores the theme as stored, not the placeholder it shows', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../public/mobile/data.js'), 'utf8');
+    const start = src.indexOf('function mapService');
+    const mapService = new Function('liturgyForHome',
+        src.slice(start, src.indexOf('function loadServices')) + '; return mapService;')(function () { return {}; });
+    const bare = mapService({ id: '2026-10-11', data() { return {}; } });
+    assert.equal(bare.theme, '(no theme)');
+    assert.equal(bare.themeStored, '');
+    const themed = mapService({ id: '2026-10-11', data() { return { theme: 'Grace' }; } });
+    assert.equal(themed.themeStored, 'Grace');
+
+    const app = fs.readFileSync(path.join(__dirname, '../public/mobile/app.js'), 'utf8');
+    assert.match(app, /HD\.readiness\(Object\.assign\(\{\}, svc, \{ theme: svc\.themeStored \}\)/);
+});
+
+test('the editor marks the theme and the key verse so fix the blanks can land on them', () => {
+    const html = fs.readFileSync(path.join(__dirname, '../public/service-builder.html'), 'utf8');
+    assert.match(html, /data-field-key="theme"/);
+    assert.match(html, /data-field-key="keyVerse"/);
 });
 
 test('the editor does not count a may-pray prayer until a leader is added', () => {
