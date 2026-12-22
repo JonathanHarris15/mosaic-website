@@ -94,3 +94,18 @@ test('there is no limit to how many passages one reference strings together', ()
     assert.equal(read.refs.length, 94);
     assert.equal(Reference.format(read.refs), text);
 });
+
+test('usage is counted by every chapter and verse a reference touches', () => {
+    assert.deepEqual(Reference.chaptersNamed('Proverbs 14:29; 15:5'), [
+        { book: 'Proverbs', chapter: 14, verses: [29] },
+        { book: 'Proverbs', chapter: 15, verses: [5] },
+    ]);
+    const across = Reference.chaptersNamed('John 3:35-4:2');
+    assert.deepEqual(across.map(c => [c.chapter, c.verses.length]), [[3, 2], [4, 2]]);
+    assert.equal(Reference.chaptersNamed('Psalm 23')[0].verses.length, 6);
+    assert.equal(Reference.chaptersNamed('Ephesians 1-6').length, 6);
+    // A reader's name after the reference, and a part that is not one.
+    assert.equal(Reference.chaptersNamed('Psalm 103 – A Reader')[0].book, 'Psalms');
+    assert.equal(Reference.chaptersNamed('Romans 8:1; and so on').length, 1);
+    assert.deepEqual(Reference.chaptersNamed('Our own words'), []);
+});

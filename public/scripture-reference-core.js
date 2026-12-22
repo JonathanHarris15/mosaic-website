@@ -24,8 +24,9 @@
      */
 
     /**
-     * One stretch of the typed text between separators.
-     * @typedef {{text: string, ref: PassageRef|null, why: string}} ReferencePart
+     * One stretch of the typed text between separators, and the separator
+     * typed before it.
+     * @typedef {{text: string, mark: string, ref: PassageRef|null, why: string}} ReferencePart
      */
 
     /** @type {Record<string, number[]>} */
@@ -88,6 +89,11 @@
      */
     function versesIn(book, chapter) {
         return (BIBLE[book] || [])[chapter - 1] || 0;
+    }
+
+    /** @param {string} book */
+    function chaptersIn(book) {
+        return (BIBLE[book] || []).length;
     }
 
     // chapter, :verse, half — then a range's own chapter:, number, half.
@@ -188,9 +194,9 @@
         let book = '';
         /** @type {PassageRef|null} */
         let last = null;
-        let comma = false;
+        let mark = '';
         typed.split(/([;,&]|\band\b)/i).forEach((piece, i) => {
-            if (i % 2) { comma = piece === ','; return; }
+            if (i % 2) { mark = piece; return; }
             const part = piece.trim();
             if (!part) return;
             const named = part.match(/^((?:\d\s*)?[a-z][a-z.\s]*?)\s*(\d.*)?$/i);
@@ -199,7 +205,7 @@
                 if (!found) {
                     last = null;
                     book = '';
-                    parts.push({ text: part, ref: null, why: booksLike(named[1]).length > 1
+                    parts.push({ text: part, mark: mark, ref: null, why: booksLike(named[1]).length > 1
                         ? 'More than one book starts that way.' : 'No book by that name.' });
                     return;
                 }
@@ -207,15 +213,15 @@
                 last = null;
             }
             if (!book) {
-                parts.push({ text: part, ref: null, why: 'Name a book first.' });
+                parts.push({ text: part, mark: mark, ref: null, why: 'Name a book first.' });
                 return;
             }
             const numbers = named ? (named[2] || (BIBLE[book].length === 1 ? '1' : '')) : part;
             const ref = numbers ? readNumbers(book, numbers.trim(), last && {
-                afterVerse: last.endVerse || 0, chapter: last.endChapter, comma: comma,
+                afterVerse: last.endVerse || 0, chapter: last.endChapter, comma: mark === ',',
             }) : null;
             const why = ref ? problemWith(ref) : (numbers ? 'Not a chapter and verse.' : 'Add a chapter.');
-            parts.push({ text: part, ref: why ? null : ref, why: why });
+            parts.push({ text: part, mark: mark, ref: why ? null : ref, why: why });
             if (!why) last = ref;
         });
         const refs = /** @type {PassageRef[]} */ (parts.map(p => p.ref).filter(Boolean));
@@ -261,7 +267,28 @@
         }).join('');
     }
 
-    const ScriptureReference = { parse, format, booksLike, versesIn };
+    /**
+     * Every chapter a reference touches, with the verses it names there. This
+     * is what usage is counted by. It counts the parts it can read, and looks
+     * past a note after a dash: "Romans 1:21-25 – a name".
+     * @param {string} text
+     * @returns {Array<{book: string, chapter: number, verses: number[]}>}
+     */
+    function chaptersNamed(text) {
+        const plain = String(text || '').replace(/\s+[‐-―-]\s+[a-z][^\d;,]*$/i, '');
+        return parse(plain).refs.flatMap(ref => {
+            const count = ref.endChapter - ref.startChapter + 1;
+            return Array.from({ length: count }, (_, i) => {
+                const chapter = ref.startChapter + i;
+                const from = chapter === ref.startChapter ? ref.startVerse || 1 : 1;
+                const to = (chapter === ref.endChapter && ref.endVerse) || versesIn(ref.book, chapter);
+                const verses = Array.from({ length: to - from + 1 }, (__, v) => from + v);
+                return { book: ref.book, chapter: chapter, verses: verses };
+            });
+        });
+    }
+
+    const ScriptureReference = { BOOKS, parse, format, booksLike, chaptersIn, versesIn, nameOf, chaptersNamed };
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = ScriptureReference;

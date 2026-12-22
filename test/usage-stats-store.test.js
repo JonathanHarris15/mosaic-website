@@ -94,23 +94,20 @@ test('maxBookCount/maxChapterCount/maxVerseCount are the true maxima, never zero
     assert.strictEqual(heatMap.maxChapterCount, 5);
 });
 
-test('heatColorFor buckets 0 to the empty color and scales the rest across the 10-step palette', () => {
-    assert.strictEqual(UsageStats.heatColorFor(0, 10), 'bg-surface-container');
-    assert.strictEqual(UsageStats.heatColorFor(10, 10), 'bg-blue-900');
-    assert.strictEqual(UsageStats.heatColorFor(1, 10), 'bg-blue-100');
+test('a tint has three steps, and never-used has none', () => {
+    assert.strictEqual(UsageStats.heatLevel(0, 10), 0);
+    assert.strictEqual(UsageStats.heatLevel(1, 10), 1);
+    assert.strictEqual(UsageStats.heatLevel(5, 10), 2);
+    assert.strictEqual(UsageStats.heatLevel(10, 10), 3);
+    assert.strictEqual(UsageStats.heatLevel(0, 0), 0);
 });
 
-test('heatColorFor never divides by zero when nothing has been used yet', () => {
-    assert.strictEqual(UsageStats.heatColorFor(0, 0), 'bg-surface-container');
-});
-
-test('heatTextColorFor stays dark on the light half of the palette and turns white only once the background is dark enough to need it', () => {
-    // Buckets 1-4 (light blues) — dark text.
-    assert.strictEqual(UsageStats.heatTextColorFor(1, 10), 'text-on-surface');
-    assert.strictEqual(UsageStats.heatTextColorFor(4, 10), 'text-on-surface');
-    // Buckets 5-9 (mid-to-dark blues) — white text.
-    assert.strictEqual(UsageStats.heatTextColorFor(5, 10), 'text-white');
-    assert.strictEqual(UsageStats.heatTextColorFor(10, 10), 'text-white');
-    // Unused cell — dark text, same as light buckets.
-    assert.strictEqual(UsageStats.heatTextColorFor(0, 10), 'text-on-surface');
+test('every passage of a reference is counted, and a psalm is a psalm', () => {
+    const heatMap = UsageStats.buildScriptureHeatMap([
+        { reference: 'Psalm 23', count: 2, lastUsed: '2026-01-04' },
+        { reference: 'Proverbs 14:29; 15:5', count: 1, lastUsed: '2026-02-01' },
+    ]);
+    assert.strictEqual(heatMap.bookCounts['Psalms'], 2);
+    assert.strictEqual(heatMap.verseStats['Proverbs-14-29'].count, 1);
+    assert.strictEqual(heatMap.verseStats['Proverbs-15-5'].count, 1);
 });

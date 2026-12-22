@@ -226,6 +226,17 @@ So load `emulator-connect.js` before `auth.js` and `emulator-signin.js` after it
 
 Review a gated page this way rather than describing what it would look like.
 
+## A long list you pick from (MOS-42)
+
+Choosing from a long set of names, such as the books of the Bible, is a plain list, not a wall of buttons. Each name is a full-width row in EB Garamond with a chevron: 40px tall with a mouse, 48px on a phone. A row opens, so it tints and does not lift. What is inside it opens in place, underneath, and the row goes bold.
+
+- **Halves sit side by side.** Two kinds of thing (Old and New Testament) are two lists with a heading and a ground colour each. On a phone they are two tabs over one list.
+- **Numbers are a grid.** Chapters and verses are equal squares. Navy is what is chosen. A pale steel tint, in three steps, is how often it has been used, and never competes with navy.
+- **Typing narrows the same list.** The field is the search box. There is no second one.
+- **The popup is one size.** 720 × 488 from a field, or a sheet at the foot of the screen below 760px. What does not fit scrolls inside it.
+
+`public/passage-picker.js` and `.css` are the worked example.
+
 ## States
 
 Every list and every reading page has four states, using the same components:
